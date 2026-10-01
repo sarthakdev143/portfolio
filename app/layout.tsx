@@ -1,6 +1,7 @@
 // app/layout.tsx
 import type { Metadata } from "next";
 import { JetBrains_Mono, Geist } from "next/font/google";
+import Script from "next/script";
 import SmoothScroll from "@/components/SmoothScroll";
 import "./globals.css";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={cn(jetbrainsMono.variable, geist.variable, "dark")}>
+
       <body className="antialiased bg-[#0f0f11] text-white">
         <noscript>
           <div style={{ padding: "2rem", fontFamily: "monospace", color: "var(--color-brand)", background: "#0f0f11" }}>
@@ -48,6 +50,20 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <HUD />
           <main>{children}</main>
         </SmoothScroll>
+        {/* Google tag (gtag.js) */}
+        <Script
+          src="https://www.googletagmanager.com/gtag/js?id=G-JH022B3HQH"
+          strategy="afterInteractive"
+        />
+        <Script id="google-analytics" strategy="afterInteractive">
+          {`
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+
+            gtag('config', 'G-JH022B3HQH');
+          `}
+        </Script>
       </body>
     </html>
   );
