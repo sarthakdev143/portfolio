@@ -194,7 +194,7 @@ Chapters, with the default order per role:
 - **Privacy line in the check-in:** "I use this only to know who's visiting. It's never shared or sold." It links to a short privacy note in the footer that says what is stored, where, and how to ask for deletion by email.
 - **No third-party footage.** The Doomscroller phones show printed, generated frames (caption bars, motion), not clips cut from other creators' videos. Downbeat uses only Sarthak's own song, not the sample's stock clips.
 - **No skip on the check-in**, as chosen: it is option B, not the soft gate. Visitors without JavaScript, and crawlers, still see the full content.
-- **Age:** the origins chapter states it in words once ("at 17, while Head Boy…"). Pending Sarthak's answer on the exact age or birth date.
+- **Age, kept low-key** (Sarthak: "don't highlight age much"). It is mentioned once, in the origins chapter, in body-size text, never as a headline or stat: for example, "…while still in school (17), Head Boy by day…". It is computed from the birth year and month (May 2008) so it never goes stale. Only the year and month are stored in the public repo, not the full date of birth. For reference: 17 during the RavWolf internship, the Head Boy year and the start at Augment; 18 at 8x.
 
 ## Left to the builder
 
