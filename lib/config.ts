@@ -2,9 +2,9 @@
 
 export const SITE_CONFIG = {
     name: "Sarthak Parulekar",
-    title: "Sarthak Parulekar • Full-Stack Engineer",
+    title: "Sarthak Parulekar • Full-Stack & AI Engineer",
     description:
-        "Full-Stack Engineer — Java/Spring Boot backends, Go microservices, React/Next.js frontends, and production AI/LLM integrations. Shipped systems across seven enterprise accounts.",
+        "Full-Stack & AI Engineer. Owned 8x's customer support platform end to end, and builds autonomous AI systems — from in-browser music-video editing to agents that ship open-source fixes.",
     // Single source of truth for metadataBase, sitemap, robots and OG tags.
     url: "https://sarthakdev.vercel.app",
     email: "sarthakdev143.official@gmail.com",
@@ -13,22 +13,57 @@ export const SITE_CONFIG = {
         github: "https://github.com/sarthakdev143-lite",
         linkedin: "https://linkedin.com/in/sarthak-parulekar",
     },
+    // Served from /public — the terminal's `resume` command links here.
+    resumePath: "/Sarthak_Parulekar_Resume.pdf",
     accent: "var(--color-brand)",
-    marqueeText: "FULL STACK ENGINEER // SARTHAK PARULEKAR // ",
+    marqueeText: "FULL STACK & AI ENGINEER // SARTHAK PARULEKAR // ",
 } as const;
 
 export const EXPERIENCE_DATA = [
     {
+        role: "Software Engineer",
+        company: "8x",
+        location: "Remote · Contract",
+        period: "October 2026 — November 2026",
+        techStack: [
+            "Next.js 16", "React 19", "TypeScript", "Prisma", "PostgreSQL", "Supabase",
+            "Gemini", "MCP", "Resend", "Slack API", "Playwright", "Sentry", "Vercel",
+        ],
+        highlights: [
+            "Hired out of 8x's Playmakers trial on the strength of Downbeat (below), then handed full ownership of the customer support platform behind every 8x play and vertical.",
+            "Took it from an email inbox to Intercom-style support: an embeddable chat widget shipped as an installable SDK, signed visitor identity, a public help center, and AI that answers from approved knowledge and hands over to a person.",
+            "Built the AI layer: reply drafts grounded in the thread, help articles and the creator's live account data, with an answer-quality eval set, the evidence shown beside every draft, and per-client daily budgets.",
+            "Hardened it for production: signed webhooks behind an SSRF guard and a transactional outbox, idempotent mail sends, a nonce-based CSP, data erasure on request, and a read-only MCP server for teammates' AI clients.",
+            "Ran delivery as an agentic pipeline: I directed a planner agent that briefed coding agents in isolated worktrees, and every merge passed green CI, an AI code review and a separate AI security audit.",
+        ],
+        metrics: [
+            { value: "273", label: "Merged PRs" },
+            { value: "23", label: "Days" },
+            { value: "4", label: "Creator languages" },
+        ],
+    },
+    {
+        role: "AI Quality Analyst (GenAI)",
+        company: "iMerit · Ango Scholars",
+        location: "Remote",
+        period: "September 2026 — Present",
+        techStack: ["GenAI Evaluation", "Rubric Scoring", "Groundedness", "PII & Safety", "Hallucination Detection"],
+        highlights: [
+            "Evaluating multi-turn GenAI customer-support conversations for a Fortune 5 consumer-electronics client, 10+ hours of production data a week under strict brand guidelines.",
+            "Scoring against 10-point rubrics for relevance, groundedness, correctness, coherence, context persistence and tone; flagging PII leaks, temporal hallucinations and guardrail mis-triggers.",
+        ],
+    },
+    {
         role: "Founding Engineer",
         company: "Augment Infotech",
         location: "On-site, Indore",
-        period: "April 2026 — Present",
+        period: "April 2026 — September 2026",
         techStack: [
             "Java", "Spring Boot", "Go", "React", "Next.js", "Blazor/.NET",
             "Python", "PostgreSQL", "Redis", "ScyllaDB", "Kubernetes/EKS", "AWS",
         ],
         highlights: [
-            "Founding engineer in a zero-process startup — owning delivery end to end, across seven enterprise accounts and four timezones.",
+            "Founding engineer in a zero-process startup — owned delivery end to end, across seven enterprise accounts and four timezones.",
         ],
         // One signature line per account — a caption, not a résumé bullet list.
         clients: [
@@ -73,6 +108,72 @@ export const EXPERIENCE_DATA = [
 export const PROJECTS = [
     {
         id: "01",
+        title: "DOWNBEAT",
+        tagline: "SONG IN, MUSIC VIDEO OUT",
+        hook: "Drop in a song and raw phone footage, and it cuts a music video on the beat — without a byte leaving your browser.",
+        desc: "It finds the song's beats, bars and sections, scores every shot for blur, shake and exposure, and a deterministic director cuts to the song's structure. Whisper times the lyrics, BlazeFace follows faces and CLIP tags each shot, all on-device in Web Workers; WebGL2 grades the result and WebCodecs exports a frame-exact MP4. Built solo in 8x's Playmakers trial — it got me hired.",
+        tech: ["Next.js", "TypeScript", "WebGL2", "WebCodecs", "Web Workers", "ONNX/WASM", "Whisper", "CLIP"],
+        link: "https://sarthakdev-downbeat.vercel.app",
+        accent: "var(--color-brand)",
+        diagram: {
+            kind: "fanout",
+            caption: "3 on-device models · nothing uploaded",
+            groupLabel: "on-device",
+            source: { label: "SONG + FOOTAGE", sub: "stays local" },
+            agents: [
+                { label: "WHISPER", sub: "lyrics" },
+                { label: "BLAZEFACE", sub: "faces" },
+                { label: "CLIP", sub: "shot tags" },
+            ],
+            sink: { label: "DIRECTOR", sub: "beat-locked" },
+            out: { label: "MP4", sub: "WebCodecs" },
+        },
+    },
+    {
+        id: "02",
+        title: "DOOMSCROLLER",
+        tagline: "A SHORTS STUDIO THAT RUNS ITSELF",
+        hook: "Turns long videos into captioned Shorts and runs several YouTube channels on its own, learning what to post from its own analytics.",
+        desc: "AI picks the best moments in a long video, tightens the pauses and burns in word-by-word captions, Hindi included. A growth loop then posts across several channels and keeps testing posting window, title style, length and format, with a Bayesian model fed by YouTube Analytics. Quota guards, takedown-aware pauses, 1,100+ tests, and a phone-installable control panel.",
+        tech: ["Python", "FastAPI", "APScheduler", "FFmpeg", "Deepgram", "YouTube APIs", "SQLite", "PWA"],
+        link: "https://github.com/sarthakdev143-lite/doomscroller",
+        accent: "var(--color-brand)",
+        diagram: {
+            kind: "loop",
+            caption: "multi-channel · learns from analytics",
+            nodes: [
+                { label: "CLIP", sub: "AI moments" },
+                { label: "CAPTION" },
+                { label: "APPROVE", sub: "or auto" },
+                { label: "POST" },
+                { label: "LEARN", sub: "A/B" },
+            ],
+        },
+    },
+    {
+        id: "03",
+        title: "OSS-SCOUT",
+        tagline: "OPEN SOURCE, ON AUTOPILOT",
+        hook: "Finds open-source issues worth fixing, writes a failing test and the fix in a sandbox, opens the PR, and keeps re-proving the fix.",
+        desc: "It screens repos for maintainer activity, merge rate and AI policy, picks unclaimed issues, then writes a failing test and a minimal fix inside a Docker sandbox. A verification gate and a separate critic model must both pass it. By default every PR waits for my approval; on autopilot it runs daily on GitHub Actions, and a nightly audit re-runs each claim — the fix must pass and reverting it must fail — closing any PR that doesn't reproduce. Its PRs have gone to OWASP, Wagtail, Rocket.Chat and djangoproject.com, and the first is merged at OWASP.",
+        tech: ["TypeScript", "Bun", "opencode", "Docker", "GitHub API", "GitHub Actions"],
+        link: "https://github.com/sarthakdev143-lite/oss-scout",
+        accent: "var(--color-brand)",
+        diagram: {
+            kind: "pipeline",
+            caption: "failing test first · claims re-verified",
+            nodes: [
+                { label: "SCREEN", sub: "repo health" },
+                { label: "PICK", sub: "issue" },
+                { label: "FIX", sub: "sandbox" },
+                { label: "VERIFY" },
+                { label: "CRITIC", sub: "2nd model" },
+                { label: "PR", sub: "re-verified" },
+            ],
+        },
+    },
+    {
+        id: "04",
         title: "WINGMAN",
         tagline: "IT ANSWERS BEFORE YOU DO",
         hook: "It hears the interview through your own system audio and has the answer forming before the question ends.",
@@ -93,7 +194,7 @@ export const PROJECTS = [
         },
     },
     {
-        id: "02",
+        id: "05",
         title: "SHADOW",
         tagline: "A LANGUAGE MODEL, NOTHING BORROWED",
         hook: "A 2.2M-parameter language model, architected and trained from scratch — no HuggingFace anywhere.",
@@ -113,7 +214,7 @@ export const PROJECTS = [
         },
     },
     {
-        id: "03",
+        id: "06",
         title: "TOOFAN EXPRESS",
         tagline: "A NEWSROOM THAT NEVER SLEEPS",
         hook: "A crew of AI agents runs an entire newspaper end to end, and reflows the page live as stories change.",
@@ -135,7 +236,7 @@ export const PROJECTS = [
         },
     },
     {
-        id: "04",
+        id: "07",
         title: "SEEKCODE",
         tagline: "A CHAT LLM, GIVEN HANDS",
         hook: "Turns an ordinary chat model into a coding agent that parses the repo, plans, refactors, tests and commits.",
@@ -157,28 +258,7 @@ export const PROJECTS = [
         },
     },
     {
-        id: "05",
-        title: "DOOMSCROLLER",
-        tagline: "IT FEEDS THE ALGORITHM WHILE YOU SLEEP",
-        hook: "Finds, scores, cuts and ships three short-form videos to YouTube a day — entirely on its own.",
-        desc: "A hands-off content engine: it finds rising short-form clips, scores them for velocity, cuts them with FFmpeg, writes the metadata with an LLM, and ships three a day to YouTube — all on a scheduler that just keeps running.",
-        tech: ["Python", "FastAPI", "APScheduler", "Playwright", "FFmpeg", "MongoDB"],
-        link: "https://github.com/sarthakdev143-lite/doomscroller",
-        accent: "var(--color-brand)",
-        diagram: {
-            kind: "loop",
-            caption: "3 uploads / day · autonomous",
-            nodes: [
-                { label: "SCRAPE" },
-                { label: "SCORE" },
-                { label: "FFMPEG" },
-                { label: "METADATA" },
-                { label: "UPLOAD" },
-            ],
-        },
-    },
-    {
-        id: "06",
+        id: "08",
         title: "SENTINEL C2",
         tagline: "WINDOWS, STUDIED FROM THE INSIDE",
         hook: "A red-team implant that treats Windows as its subject, phoning home over an encrypted channel.",
@@ -202,34 +282,38 @@ export const SKILLS = [
         category: "Backend",
         items: [
             "Spring Boot", "Spring Security", "Spring Data JPA", "Hibernate", "Maven",
-            "REST API Design", "JWT", "OAuth2", "RBAC", "Microservices", "FastAPI", "Flask",
+            "REST API Design", "JWT", "OAuth2", "RBAC", "Microservices", "FastAPI", "Flask", "Prisma", "Webhooks",
         ],
     },
     {
         category: "Frontend",
-        items: ["React 18/19", "Next.js (App Router)", "TypeScript", "Blazor", ".NET", "Tailwind CSS", "Electron", "Vite"],
+        items: [
+            "React 18/19", "Next.js (App Router)", "TypeScript", "Blazor", ".NET", "Tailwind CSS",
+            "Electron", "Vite", "WebGL2", "WebCodecs", "Web Workers",
+        ],
     },
     {
         category: "AI / ML",
         items: [
-            "LLM Integration", "Multi-Agent Systems (CrewAI)", "RAG", "Groq API",
-            "Whisper STT", "PyTorch", "Transformers (from scratch)", "AWS Bedrock", "Copilot Studio",
+            "LLM Integration", "Agentic Coding Pipelines", "MCP Servers", "LLM Evals & Grounding",
+            "Multi-Agent Systems (CrewAI)", "RAG", "Gemini", "Groq API", "Whisper STT",
+            "On-device ML (ONNX/WASM)", "PyTorch", "Transformers (from scratch)", "AWS Bedrock", "Copilot Studio",
         ],
     },
     {
         category: "Databases",
-        items: ["PostgreSQL", "MySQL", "MongoDB", "Redis", "ScyllaDB", "SQLite", "Schema Design", "Query Optimisation"],
+        items: ["PostgreSQL", "MySQL", "MongoDB", "Redis", "ScyllaDB", "SQLite", "Supabase", "Schema Design", "Query Optimisation"],
     },
     {
         category: "Cloud & DevOps",
         items: [
-            "AWS (EKS · Kinesis · SQS · S3 · Aurora)", "Kubernetes", "Docker",
-            "GitHub Actions", "CI/CD", "Prometheus", "Grafana", "Loki", "Linux",
+            "AWS (EKS · Kinesis · SQS · S3 · Aurora)", "Kubernetes", "Docker", "Vercel",
+            "GitHub Actions", "CI/CD", "Playwright E2E", "Sentry", "PostHog", "Prometheus", "Grafana", "Linux",
         ],
     },
     {
         category: "Security",
-        items: ["AES-256-GCM", "HMAC-SHA256", "Windows Internals", "IPC Security", "Penetration Testing"],
+        items: ["AES-256-GCM", "HMAC-SHA256", "SSRF Defence", "Content Security Policy", "Windows Internals", "Penetration Testing"],
     },
 ];
 
@@ -258,23 +342,23 @@ export const HERO_PANELS = {
     panel1: {
         tag: "[ CORE ]",
         meta: "01 // STACK",
-        title: "FULL STACK ENGINEER",
+        title: "FULL STACK & AI ENGINEER",
         desc: "I engineer experiences from API contracts to pixel-perfect motion, shipped to production and built to last.",
         stack: [
-            "Java", "Spring Boot", "Go", "React/Next.js", "TypeScript",
-            "Python", "FastAPI", "PostgreSQL", "Redis", "Kubernetes", "AWS", "Docker",
+            "TypeScript", "Next.js", "Java", "Spring Boot", "Go", "Python",
+            "FastAPI", "PostgreSQL", "Prisma", "LLMs", "AWS", "Docker",
         ],
     },
     panel2: {
-        tag: "[ MISSION ]",
-        meta: "02 // CORE",
-        headline: "Two startups,\nreal projects",
-        subtext: "Founding engineer — Building production software across a stack of real client projects.",
+        tag: "[ SHIPPED ]",
+        meta: "02 // 8X",
+        headline: "273 PRs,\n23 days",
+        subtext: "Owned 8x's customer support platform end to end, shipped through a pipeline of coding agents I directed.",
     },
     panel3: {
         tag: "[ CURRENT STATUS ]",
         title: "SHIPPING_\nIN PROD",
-        desc: "Founding Engineer in Indore, India — building production systems for enterprise clients worldwide.",
+        desc: "Evaluating GenAI at iMerit and building autonomous AI tools, from Indore, India.",
     },
     panel4: {
         tag: "[ OPEN TO COLLABORATE ]",

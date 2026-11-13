@@ -14,7 +14,7 @@ export type Diagram =
     | { kind: "stack"; caption: string; nodes: Node[] }
     | { kind: "loop"; caption: string; nodes: Node[] }
     | { kind: "graph"; caption: string; nodes: Node[] }
-    | { kind: "fanout"; caption: string; source: Node; agents: Node[]; sink: Node; out: Node }
+    | { kind: "fanout"; caption: string; groupLabel?: string; source: Node; agents: Node[]; sink: Node; out: Node }
     | { kind: "secure"; caption: string; left: Node; right: Node; tunnel: string };
 
 function Node({ label, sub, accent = false, className = "" }: { label: string; sub?: string; accent?: boolean; className?: string }) {
@@ -86,7 +86,7 @@ export default function ProjectSchematic({ diagram }: { diagram: Diagram }) {
                     <Node label={diagram.source.label} sub={diagram.source.sub} className="flex-1 min-w-0 flex flex-col justify-center" />
                     <Conn />
                     <div className="flex-1 min-w-0 rounded-xl border border-brand/25 bg-brand/[0.03] p-2 flex flex-col gap-1.5">
-                        <span className="font-mono text-[9px] text-white/35 tracking-[0.25em] uppercase text-center">agents</span>
+                        <span className="font-mono text-[9px] text-white/35 tracking-[0.25em] uppercase text-center">{diagram.groupLabel ?? "agents"}</span>
                         {diagram.agents.map((a, i) => (
                             <Node key={i} label={a.label} sub={a.sub} accent />
                         ))}

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, FormEvent, useCallback, ReactNode } from "react";
 import { X, Copy, Check, Terminal as TerminalIcon, Volume2, VolumeX, Send, Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
+import { PROJECTS, SITE_CONFIG } from "@/lib/config";
 
 interface TerminalProps {
     onClose: () => void;
@@ -178,8 +179,9 @@ function buildAbout(): Segment[][] {
     return [
         [s("┌─ ", C.dim), s("SYSTEM INFO", C.cyan, true)],
         [s("│ ", C.dim), s("TARGET   ", C.blue), s("Sarthak Parulekar", C.bright, true)],
-        [s("│ ", C.dim), s("ROLE     ", C.blue), s("Creative Software Engineer", C.purple)],
-        [s("│ ", C.dim), s("STATUS   ", C.blue), s("Crafting high-performance web apps & fluid interactive interfaces", C.white)],
+        [s("│ ", C.dim), s("ROLE     ", C.blue), s("Full-Stack & AI Engineer", C.purple)],
+        [s("│ ", C.dim), s("LAST     ", C.blue), s("Owned 8x's customer support platform — 273 merged PRs in 23 days", C.white)],
+        [s("│ ", C.dim), s("NOW      ", C.blue), s("GenAI evaluation at iMerit · building autonomous AI tools", C.white)],
         [s("└─ ", C.dim), s("LOCATION ", C.blue), s("Indore, Madhya Pradesh, India", C.yellow)],
     ];
 }
@@ -198,27 +200,22 @@ function buildContact(): Segment[][] {
 function buildStack(): Segment[][] {
     return [
         [s("CORE ARCHITECTURE", C.yellow, true)],
-        [s("  ► ", C.orange), s("Frontend  ", C.blue), s("Next.js · React · TypeScript · Tailwind CSS", C.white)],
-        [s("  ► ", C.orange), s("Backend   ", C.blue), s("Spring Boot · Node.js · REST APIs", C.white)],
-        [s("  ► ", C.orange), s("Motion    ", C.blue), s("GSAP · Lenis · Framer Motion · Canvas", C.white)],
-        [s("  ► ", C.orange), s("Systems   ", C.blue), s("Git Workflows · Deployment Pipelines", C.white)],
+        [s("  ► ", C.orange), s("Frontend  ", C.blue), s("Next.js · React · TypeScript · Tailwind · WebGL2", C.white)],
+        [s("  ► ", C.orange), s("Backend   ", C.blue), s("Spring Boot · Go · FastAPI · Prisma · PostgreSQL", C.white)],
+        [s("  ► ", C.orange), s("AI        ", C.blue), s("LLM apps · evals · MCP · on-device ML · agentic pipelines", C.white)],
+        [s("  ► ", C.orange), s("Systems   ", C.blue), s("Docker · Kubernetes · AWS · Vercel · GitHub Actions", C.white)],
     ];
 }
 
+// Reads the same PROJECTS list the gallery renders, so the terminal can't drift from it.
 function buildProjects(): Segment[][] {
-    const projects = [
-        { name: "Portfolio 3D", tech: "Next.js · Three.js · GSAP", desc: "Immersive 3D portfolio with physics-based interactions" },
-        { name: "DevFlow", tech: "React · Node.js · MongoDB", desc: "Developer workflow automation & CI/CD dashboard" },
-        { name: "PixelForge", tech: "TypeScript · Canvas API", desc: "Browser-based pixel art editor with layer support" },
-        { name: "API Nexus", tech: "Spring Boot · PostgreSQL", desc: "High-throughput REST API gateway with rate limiting" },
-    ];
     return [
         [s("PORTFOLIO PROJECTS", C.yellow, true)],
         [s("═".repeat(40), C.dim)],
-        ...projects.flatMap((p) => [
-            [s("  ◆ ", C.orange), s(p.name, C.cyan, true)],
-            [s("    "), s("Stack  ", C.dim), s(p.tech, C.white)],
-            [s("    "), s("About  ", C.dim), s(p.desc, C.white)],
+        ...PROJECTS.flatMap((p) => [
+            [s("  ◆ ", C.orange), s(p.title, C.cyan, true, p.link)],
+            [s("    "), s("Stack  ", C.dim), s(p.tech.slice(0, 5).join(" · "), C.white)],
+            [s("    "), s("About  ", C.dim), s(p.hook, C.white)],
             [s("")],
         ]),
     ];
@@ -277,9 +274,9 @@ function buildLs(): Segment[][] {
 function buildCat(args: string): Segment[][] {
     const file = args.trim().toLowerCase();
     switch (file) {
-        case "about.txt": return [[s("Sarthak Parulekar — Creative Software Engineer", C.bright, true)], [s("Based in Indore, MP, India.", C.white)], [s("Building high-performance web apps with modern tooling.", C.white)]];
+        case "about.txt": return [[s("Sarthak Parulekar — Full-Stack & AI Engineer", C.bright, true)], [s("Based in Indore, MP, India.", C.white)], [s("Ships production platforms and autonomous AI systems.", C.white)]];
         case "resume.pdf": return [[s("⚠  Binary file. Use ", C.yellow), s("resume", C.green, true), s(" command to download.", C.yellow)]];
-        case "stack.json": return [[s("{", C.dim)], [s('  "frontend": ["Next.js","React","TypeScript","Tailwind"],', C.white)], [s('  "backend":  ["Spring Boot","Node.js","REST"],', C.white)], [s('  "motion":   ["GSAP","Lenis","Framer Motion"],', C.white)], [s('  "systems":  ["Git","CI/CD","Docker"]', C.white)], [s("}", C.dim)]];
+        case "stack.json": return [[s("{", C.dim)], [s('  "frontend": ["Next.js","React","TypeScript","Tailwind","WebGL2"],', C.white)], [s('  "backend":  ["Spring Boot","Go","FastAPI","Prisma","PostgreSQL"],', C.white)], [s('  "ai":       ["LLM apps","evals","MCP","on-device ML"],', C.white)], [s('  "systems":  ["Docker","Kubernetes","AWS","Vercel"]', C.white)], [s("}", C.dim)]];
         default: return [[s(`cat: ${file}: No such file or directory`, C.red)]];
     }
 }
@@ -290,9 +287,8 @@ function buildEcho(args: string): Segment[][] {
 
 function buildResumeDownload(): Segment[][] {
     return [
-        [s("📄 ", C.yellow), s("Preparing resume download...", C.white)],
-        [s("⚠  ", C.orange), s("Resume PDF is not yet uploaded to this build.", C.dim)],
-        [s("   "), s("Contact via ", C.dim), s("email", C.green), s(" to request a copy.", C.dim)],
+        [s("📄 ", C.yellow), s("Resume ready.", C.white)],
+        [s("   "), s("Open ", C.dim), s("Sarthak_Parulekar_Resume.pdf", C.green, true, SITE_CONFIG.resumePath)],
     ];
 }
 

@@ -50,7 +50,7 @@ function RepoLink({ href, accent }: { href: string; accent: string }) {
             className="magnetic-target group/cta inline-flex h-11 md:h-12 px-6 md:px-7 rounded-full items-center justify-center gap-2 text-[11px] md:text-xs font-mono font-bold tracking-wider transition-all duration-300 border hover:bg-brand/10 shrink-0"
             style={{ color: accent, borderColor: "color-mix(in srgb, var(--color-brand) 28%, transparent)" }}
         >
-            INSPECT_REPO
+            {href.includes("github.com") ? "INSPECT_REPO" : "OPEN_LIVE"}
             <span className="transition-transform duration-300 group-hover/cta:translate-x-1">↗</span>
         </Link>
     );
