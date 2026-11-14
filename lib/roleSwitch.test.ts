@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { holdFor, readingSection } from "./roleSwitch";
 import type { ChapterId } from "./roles";
 

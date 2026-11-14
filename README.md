@@ -1,36 +1,29 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sarthak Parulekar: portfolio
 
-## Getting Started
+The source of [sarthakdev.vercel.app](https://sarthakdev.vercel.app), a one-page portfolio set as a print shop: paper, two inks and registration marks.
 
-First, run the development server:
+- A short opening, then a check-in where the host asks who's visiting. Their role (founder, recruiter, engineer, or just exploring) sets the order and framing of the chapters.
+- Four flagship chapters (8x, Downbeat, OSS-Scout, Doomscroller), each with a printed 3D scene in three.js. Then Career, Origins, a work index, the skills and a conversational ending with a message form.
+- Everything is in the server HTML, so visitors without JavaScript, and crawlers, see the whole page. A terminal easter egg opens with the <kbd>`</kbd> key.
+
+Built with Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, GSAP with ScrollTrigger, Lenis and three.js, and tested with Vitest.
+
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev     # the dev server, at http://localhost:3000
+npm run build   # a production build (then `npm start` to serve it)
+npm test        # the unit tests (Vitest)
+npm run lint    # ESLint
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Check-ins
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The check-in posts to `POST /api/checkin`, which saves each one as a row in a Google Sheet through an Apps Script web app (`scripts/checkin-sheet.gs`). The web app's URL goes in one server-only environment variable:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```
+CHECKIN_SHEET_URL=https://script.google.com/macros/s/…/exec
+```
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Without it the check-in still works and lets visitors in, but nothing is saved, and the server logs a warning. [docs/CHECKIN_SETUP.md](docs/CHECKIN_SETUP.md) walks through creating the Sheet, deploying the script and checking that rows arrive.

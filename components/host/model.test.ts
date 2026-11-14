@@ -1,5 +1,7 @@
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { FACE_ART, FACE_ORDER, faceCrop, faceSrc, poseSrc, typedState } from "./model";
+import { FACE_ART, FACE_ORDER, POSE_SIZE, faceCrop, faceSrc, poseSrc, typedState, type HostPose } from "./model";
 
 describe("typedState", () => {
     it("never shows or finishes a new, shorter line from a stale count", () => {
@@ -18,6 +20,12 @@ describe("host asset helpers", () => {
     it("maps poses to cut-out paths", () => {
         expect(poseSrc("wave")).toBe("/character/g-wave.webp");
         expect(poseSrc("laptop")).toBe("/character/g-laptop.webp");
+    });
+    it("ships a cut-out for every pose, and no pose cut-out the site doesn't use", () => {
+        const dir = fileURLToPath(new URL("../../public/character", import.meta.url));
+        const onDisk = readdirSync(dir).filter((f) => f.startsWith("g-"));
+        const poses = (Object.keys(POSE_SIZE) as HostPose[]).map((p) => poseSrc(p).replace("/character/", ""));
+        expect(onDisk.sort()).toEqual(poses.sort());
     });
     it("maps faces to indexed heads in order", () => {
         expect(faceSrc("neutral")).toBe("/character/f-0.webp");

@@ -1,3 +1,4 @@
+import { expect, test } from "vitest";
 import { PROJECTS, BIRTH } from "./config";
 // 8x is an experience entry (EXPERIENCE_DATA[0]), not a project, so PROJECTS holds three flagships.
 test("flagship projects", () =>

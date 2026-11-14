@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { BUBBLE_AFTER_HOST_MS, HOST_IN_DELAY_MS, bubbleLine, entranceClock, greetingFor } from "./rules";
 
 describe("BUBBLE_AFTER_HOST_MS", () => {

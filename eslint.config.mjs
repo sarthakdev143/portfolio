@@ -12,6 +12,11 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Local tooling scratch (agent worktrees, logs, browser captures), never committed.
+    ".claude/**",
+    ".claude-logs/**",
+    ".playwright-mcp/**",
+    ".superpowers/**",
   ]),
 ]);
 

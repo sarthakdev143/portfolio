@@ -1,4 +1,5 @@
-import { ROLES, CHAPTER_ORDER, FLAGSHIP_IDS, byRole, chapterNo, chaptersFor, isFlagship, isFlipped, skillsModeFor } from "./roles";
+import { expect, test } from "vitest";
+import { ROLES, CHAPTER_ORDER, FLAGSHIP_IDS, chapterNo, chaptersFor, isFlagship, isFlipped, skillsModeFor } from "./roles";
 const ALL = ["8x","downbeat","oss-scout","doomscroller","career","origins","index"];
 test("labels", () => expect(ROLES.map(r => r.label)).toEqual(["Founder","Recruiter / Hiring","Engineer","Just exploring"]));
 test("every role sees every chapter exactly once", () => {
@@ -33,7 +34,4 @@ test("flagships alternate sides along each path, whatever sits between them", ()
   expect(isFlipped("founder", "downbeat")).toBe(true);
   expect(isFlipped(null, "8x")).toBe(true); // explorer: downbeat, 8x, oss-scout, doomscroller
   expect(isFlipped(null, "career")).toBe(false); // not a flagship
-});
-test("byRole asks once per role", () => {
-  expect(byRole((r) => r.toUpperCase())).toEqual({ founder: "FOUNDER", recruiter: "RECRUITER", engineer: "ENGINEER", explorer: "EXPLORER" });
 });

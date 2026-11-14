@@ -45,11 +45,3 @@ export function chapterNo(role: Role | null, id: ChapterId): string {
 export function isFlipped(role: Role | null, id: ChapterId): boolean {
     return chaptersFor(role).filter(isFlagship).indexOf(id as FlagshipId) % 2 === 1;
 }
-
-/** One value per role: the server hands a role's island every role's version, and the
- *  island prints the reader's (the explorer's until they pick). */
-export type ByRole<T> = Record<Role, T>;
-
-export function byRole<T>(of: (role: Role) => T): ByRole<T> {
-    return { founder: of("founder"), recruiter: of("recruiter"), engineer: of("engineer"), explorer: of("explorer") };
-}

@@ -2,7 +2,8 @@
 // bubble's typing state. (Named model.ts, not host.ts: on a case-insensitive disk
 // "./Host" would otherwise resolve to it.)
 
-export type HostPose = "idle" | "wave" | "talk" | "think" | "celebrate" | "laptop" | "point";
+/** The poses the site uses, each a cut-out at /character/g-<pose>.webp. */
+export type HostPose = "wave" | "talk" | "think" | "celebrate" | "laptop";
 
 export type HostFace =
     | "neutral"
@@ -67,13 +68,11 @@ export function faceCrop(f: HostFace, chip: number) {
 
 /** Real pixel sizes of the cut-outs, so next/image reserves the right box. */
 export const POSE_SIZE: Record<HostPose, { width: number; height: number }> = {
-    idle: { width: 346, height: 1083 },
     wave: { width: 535, height: 1193 },
     talk: { width: 542, height: 1194 },
     think: { width: 418, height: 1194 },
     celebrate: { width: 542, height: 1201 },
     laptop: { width: 771, height: 1059 },
-    point: { width: 577, height: 1195 },
 };
 
 export function poseSrc(p: HostPose): string {

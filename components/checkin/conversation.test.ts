@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { checkinReducer, initialCheckin, type CheckinState } from "@/lib/checkin/flow";
 import { REFERRER_MAX, validateCheckin, validateField, isLikelyBot } from "@/lib/checkin/schema";
 import {

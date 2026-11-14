@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { CHAPTER_COPY, type ChapterCopy } from "./chapterCopy";
 import {
     CHECKIN_PROMPTS,
