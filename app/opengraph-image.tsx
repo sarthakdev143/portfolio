@@ -14,7 +14,7 @@ const BLUE = "#2a3cc0";
 const ORANGE = "#ff5b2e";
 const MUTED = "#6f655c";
 
-// Every string the image prints, by face, so each font is subset to exactly these glyphs.
+// What the image prints.
 const LINE_1 = "I BUILD THINGS THAT";
 const LINE_2 = "run themselves.";
 const NAME = SITE_CONFIG.name.toUpperCase();
@@ -24,14 +24,18 @@ const URL_TEXT = SITE_CONFIG.url.replace(/^https?:\/\//, "").toUpperCase();
 
 type Font = { name: string; data: ArrayBuffer; weight: 400 | 600 | 900; style: "normal" | "italic" };
 
+// A fixed, generic glyph set for every face. Deliberately not the strings above: the
+// subset request goes to Google, and it shouldn't carry the site owner's name or URL.
+const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,:;&-/'’!?()";
+
 /**
  * A static, subset TTF instance from Google Fonts (Satori can't read woff2 or variable
  * fonts). Any failure returns null and the image falls back to the default face, so a
  * network blip can never fail the build.
  */
-async function googleFont(family: string, text: string): Promise<ArrayBuffer | null> {
+async function googleFont(family: string): Promise<ArrayBuffer | null> {
     try {
-        const cssUrl = `https://fonts.googleapis.com/css2?family=${family}&text=${encodeURIComponent(text)}`;
+        const cssUrl = `https://fonts.googleapis.com/css2?family=${family}&text=${encodeURIComponent(GLYPHS)}`;
         const css = await (await fetch(cssUrl)).text();
         const src = css.match(/src: url\((.+?)\) format\('(?:opentype|truetype)'\)/)?.[1];
         if (!src) return null;
@@ -44,10 +48,10 @@ async function googleFont(family: string, text: string): Promise<ArrayBuffer | n
 
 async function loadFonts(): Promise<Font[]> {
     const [display, body, serif, mono] = await Promise.all([
-        googleFont("Archivo:wdth,wght@68,900", LINE_1 + NAME),
-        googleFont("Archivo:wght@400", PROOF),
-        googleFont("Instrument+Serif:ital@1", LINE_2),
-        googleFont("JetBrains+Mono:wght@600", ROLE + URL_TEXT + "/"),
+        googleFont("Archivo:wdth,wght@68,900"),
+        googleFont("Archivo:wght@400"),
+        googleFont("Instrument+Serif:ital@1"),
+        googleFont("JetBrains+Mono:wght@600"),
     ]);
     const fonts: Font[] = [];
     if (display) fonts.push({ name: "Archivo Display", data: display, weight: 900, style: "normal" });

@@ -8,11 +8,13 @@ import ChapterLabel from "./ChapterLabel";
 // stale and the server and client always agree.
 const INTERNSHIP_START = new Date(2025, 9, 1);
 
-/** "Title — detail" entries from config, split at the first em dash. */
+/** "Title — detail" entries from config, split at the first em dash. The detail stands
+ *  on its own line, so it starts with a capital. */
 function split(entry: string): { title: string; detail?: string } {
     const at = entry.indexOf(" — ");
     if (at === -1) return { title: entry };
-    return { title: entry.slice(0, at), detail: entry.slice(at + 3) };
+    const detail = entry.slice(at + 3);
+    return { title: entry.slice(0, at), detail: detail.charAt(0).toUpperCase() + detail.slice(1) };
 }
 
 export default function Origins({ no }: { no: string }) {
