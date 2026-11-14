@@ -283,8 +283,8 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
             hook: "Doomscroller turns long videos into captioned Shorts, posts them across several YouTube channels on a paced schedule, and learns from its own analytics what to post next.",
             proof: [
                 "Several channels, no one at the controls",
-                "A/B tests on timing, titles, length, format",
-                "1,100+ tests",
+                "Experiments with post timing, titles, length, format",
+                "1,100+ automated tests",
             ],
         },
         recruiter: {
@@ -300,7 +300,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         engineer: {
             kicker: "Scheduler · Bayesian A/B · quota guards",
             headline: "It A/B-tests *its own posts.*",
-            hook: "Python end to end, on FastAPI, APScheduler, FFmpeg and SQLite, with word-level captions from Deepgram (Sarvam for Hindi) and a Bayesian model fed by YouTube Analytics that picks what to try next.",
+            hook: "Built in Python on FastAPI, APScheduler, FFmpeg and SQLite, with word-level captions from Deepgram (Sarvam for Hindi) and a Bayesian model fed by YouTube Analytics that picks what to try next.",
             proof: ["Quota guards, takedown-aware pauses", "1,100+ tests", "Installable PWA control panel"],
         },
         explorer: {
@@ -415,7 +415,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
             proof: [
                 "A newspaper that lays itself out",
                 "A language model trained on a CPU",
-                "A bug found in ReportLab's AES-256 encryption",
+                "A ReportLab bug that gets the right password rejected",
             ],
         },
     },
