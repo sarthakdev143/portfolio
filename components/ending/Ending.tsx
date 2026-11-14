@@ -1,5 +1,6 @@
 import { SITE_CONFIG } from "@/lib/config";
 import RegistrationMark from "@/components/print/RegistrationMark";
+import MagneticButton from "@/components/print/MagneticButton";
 
 // The shared ending: an invitation, and every way to answer it. Task 14 brings the
 // host with his laptop, the per-role closing line and the inline DM form.
@@ -35,9 +36,9 @@ export default function Ending() {
                             notes, write to me.
                         </p>
                         <div className="mt-10 flex flex-wrap gap-4">
-                            <a href={`mailto:${SITE_CONFIG.email}`} className="btn-ink">
+                            <MagneticButton href={`mailto:${SITE_CONFIG.email}`} className="btn-ink">
                                 Write to me <span aria-hidden="true">→</span>
-                            </a>
+                            </MagneticButton>
                             <a href={SITE_CONFIG.resumePath} download className="btn-paper">
                                 Resume <span aria-hidden="true">↓</span>
                             </a>

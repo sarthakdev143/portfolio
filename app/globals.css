@@ -349,6 +349,64 @@
   .overprint {
     mix-blend-mode: multiply;
   }
+
+  /* ── Motion primitives (components/print) ────────────────────────────────── */
+
+  /* MaskReveal: every line rises out of its own mask. Display type is set at
+     line-heights under 1, so the inner line carries a pad below for descenders, and
+     the mask gives it straight back as a negative margin: the line pitch, and the
+     heading's footprint, stay exactly as set. The clip reaches past the top and
+     sides so accents, italic overhang and misregistered plates aren't cut. */
+  .mask-line {
+    display: block;
+    margin-bottom: -0.16em;
+    clip-path: inset(-0.3em -1em 0 -1em);
+  }
+
+  .mask-line-inner {
+    display: block;
+    padding-bottom: 0.16em;
+  }
+
+  /* Misregister: the key (ink) copy is the real text; two colour plates print
+     behind it in multiply, each nudged off register. Plates take one flat ink,
+     whatever colours the children set, like a real separation. */
+  .misreg {
+    position: relative;
+    display: inline-block;
+  }
+
+  .misreg-plate {
+    position: absolute;
+    inset: 0;
+    mix-blend-mode: multiply;
+    pointer-events: none;
+    user-select: none;
+    transform: translate(var(--misreg-x), var(--misreg-y));
+  }
+
+  .misreg-plate,
+  .misreg-plate * {
+    color: var(--misreg-ink) !important;
+  }
+
+  /* Positioned, and last in source, so it prints over the transformed plates. */
+  .misreg-key {
+    position: relative;
+  }
+
+  /* Where motion will play, the server HTML already holds each primitive's first
+     frame, so nothing flashes in its final state before hydration. Without scripts,
+     or with reduced motion, the rules don't apply and everything rests in place. */
+  @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+    .mask-line-inner {
+      transform: translateY(110%); /* MaskReveal's FROM_Y_PERCENT */
+    }
+
+    .misreg-plate {
+      transform: translate(var(--misreg-from-x), var(--misreg-from-y));
+    }
+  }
 }
 
 /* Reduced-motion safety net: anyone with the OS setting gets a calm, static page.

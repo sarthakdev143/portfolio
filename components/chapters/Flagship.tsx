@@ -3,6 +3,7 @@ import { EXPERIENCE_DATA, PROJECTS } from "@/lib/config";
 import type { ChapterId } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import RegistrationMark from "@/components/print/RegistrationMark";
+import MagneticButton from "@/components/print/MagneticButton";
 import ChapterLabel, { CHAPTER_NAMES } from "./ChapterLabel";
 import HowItWorks, { Steps } from "./HowItWorks";
 import type { Diagram } from "@/components/ProjectSchematic";
@@ -166,10 +167,15 @@ export default function Flagship({
                     </div>
 
                     {v.link && (
-                        <a href={v.link.href} target="_blank" rel="noopener noreferrer" className="btn-ink mt-9">
+                        <MagneticButton
+                            href={v.link.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn-ink mt-9"
+                        >
                             {v.link.label}
                             <span aria-hidden="true">↗</span>
-                        </a>
+                        </MagneticButton>
                     )}
 
                     <HowItWorks open={howItWorksOpen}>
