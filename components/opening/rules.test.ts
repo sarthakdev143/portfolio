@@ -1,4 +1,4 @@
-import { BUBBLE_AFTER_HOST_MS, HOST_IN_DELAY_MS, bubbleLine, entranceClock, isReturning } from "./rules";
+import { BUBBLE_AFTER_HOST_MS, HOST_IN_DELAY_MS, bubbleLine, entranceClock, greetingFor } from "./rules";
 
 describe("BUBBLE_AFTER_HOST_MS", () => {
     it("leaves a beat after the host lands, and never mounts in hydration's own tick", () => {
@@ -9,27 +9,34 @@ describe("BUBBLE_AFTER_HOST_MS", () => {
 
 describe("bubbleLine", () => {
     it("greets a first-time visitor", () => {
-        expect(bubbleLine(null)).toBe("Hey, I'm Sarthak. Before the tour: who's visiting?");
+        expect(bubbleLine({ kind: "first" })).toBe("Hey, I'm Sarthak. Before the tour: who's visiting?");
     });
 
-    it("welcomes a returning visitor by name", () => {
-        expect(bubbleLine("Asha")).toBe("Welcome back, Asha.");
+    it("welcomes a returning visitor by first name", () => {
+        expect(bubbleLine({ kind: "returning", name: "Asha" })).toBe("Welcome back, Asha.");
+        expect(bubbleLine({ kind: "returning", name: "  Asha Rao " })).toBe("Welcome back, Asha.");
+    });
+
+    it("sends someone just checked in on into the tour", () => {
+        expect(bubbleLine({ kind: "met", name: "Asha Rao" })).toBe("Good to meet you, Asha. The tour starts below.");
     });
 });
 
-describe("isReturning", () => {
+describe("greetingFor", () => {
     const visitor = { name: "Asha" };
 
-    it("is a returning visitor when one is stored before the opening finishes", () => {
-        expect(isReturning(visitor, false)).toBe(true);
+    it("is a returning visitor whenever one is stored, whenever the opening finished", () => {
+        // The race this replaces: restored past the opening, `onDone` fires before the
+        // stored visitor loads. Nothing about timing goes in, so it can't misfire.
+        expect(greetingFor(visitor, false)).toEqual({ kind: "returning", name: "Asha" });
     });
 
-    it("is not one when the visitor only arrived through the check-in, after the opening", () => {
-        expect(isReturning(visitor, true)).toBe(false);
+    it("is not one when this visit's check-in created the visitor", () => {
+        expect(greetingFor(visitor, true)).toEqual({ kind: "met", name: "Asha" });
     });
 
-    it("is not one with nobody stored", () => {
-        expect(isReturning(null, false)).toBe(false);
+    it("asks who's visiting with nobody stored", () => {
+        expect(greetingFor(null, false)).toEqual({ kind: "first" });
     });
 });
 

@@ -10,9 +10,8 @@ import MaskReveal from "@/components/print/MaskReveal";
 import Misregister from "@/components/print/Misregister";
 import Preload from "@/components/print/Preload";
 import { prefersReducedMotion } from "@/components/print/useReducedMotion";
-import { useRole } from "@/components/role/RoleProvider";
 import { OPENING_COPY } from "@/lib/copy";
-import { BUBBLE_AFTER_HOST_MS, bubbleLine, entranceClock, isReturning } from "./rules";
+import { BUBBLE_AFTER_HOST_MS, bubbleLine, entranceClock, type Greeting } from "./rules";
 
 // The cover sheet: the same for everyone, about ten seconds.
 //
@@ -26,7 +25,9 @@ import { BUBBLE_AFTER_HOST_MS, bubbleLine, entranceClock, isReturning } from "./
 //    back into its masks, plates slipping off register as it goes, and leaves the host
 //    and his question on the sheet. At the end, `onDone` (the check-in docks, Task 7).
 //
-// Returning visitors are greeted by name and `onDone` fires at once.
+// Returning visitors are greeted by name and `onDone` fires at once. Who's visiting is
+// decided by OpeningFlow from the visitor itself (rules.ts, `greetingFor`), never from
+// when this finished.
 // Reduced motion: no preload, no pin, no scrub, everything at rest; `onDone` fires once
 // the visitor has scrolled most of the way past the opening.
 
@@ -34,6 +35,8 @@ type Props = {
     /** Called once: at the end of the scrub, at once for a returning visitor, or (reduced
      *  motion) once the visitor has scrolled past the opening. */
     onDone: () => void;
+    /** Who the host is talking to. */
+    greeting: Greeting;
 };
 
 /** Each headline line rides inside its mask; the scrub moves this, the CSS intro moves the mask's inner line. */
@@ -70,11 +73,10 @@ function hostEntrance(el: HTMLElement): Animation | undefined {
     return el.getAnimations?.().find((a) => (a as CSSAnimation).animationName === "opening-host-in");
 }
 
-export default function Opening({ onDone }: Props) {
+export default function Opening({ onDone, greeting }: Props) {
     const sectionRef = useRef<HTMLElement>(null);
     const stageRef = useRef<HTMLDivElement>(null);
     const figureRef = useRef<HTMLDivElement>(null);
-    const { visitor } = useRole();
 
     // `onDone` fires exactly once, whichever of its triggers comes first.
     const doneRef = useRef(false);
@@ -91,13 +93,12 @@ export default function Opening({ onDone }: Props) {
     }, []);
 
     // A visitor stored on an earlier visit arrives from RoleProvider's effect, just after
-    // hydration. Greet them by name and skip the check-in.
-    const [returningName, setReturningName] = useState<string | null>(null);
+    // hydration (or after `finish`, on a page restored past the opening). Either way
+    // they're greeted by name and skip the check-in.
+    const returning = greeting.kind === "returning";
     useEffect(() => {
-        if (!visitor || !isReturning(visitor, doneRef.current)) return;
-        setReturningName(visitor.name);
-        finish();
-    }, [visitor, finish]);
+        if (returning) finish();
+    }, [returning, finish]);
 
     // The host waits for his picture (globals.css holds him hidden until `data-ready`), so
     // it is never first painted already visible: a decorative figure arriving late on a
@@ -249,7 +250,7 @@ export default function Opening({ onDone }: Props) {
                                 {hostReady && !bubbleOn && <HostFacesPrefetch faces={[BUBBLE_FACE]} />}
                                 {bubbleOn && (
                                     <HostBubble
-                                        text={bubbleLine(returningName)}
+                                        text={bubbleLine(greeting)}
                                         face={BUBBLE_FACE}
                                         side="right"
                                         // Tip over his head: the face is ~0.256 × height in from

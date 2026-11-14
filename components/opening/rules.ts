@@ -1,4 +1,4 @@
-import { HOST_LINES } from "@/lib/copy";
+import { HOST_LINES, firstName } from "@/lib/copy";
 
 // The opening's rules, kept pure so they can be tested.
 //
@@ -27,16 +27,27 @@ export function entranceClock(msSinceFirstPaint: number): number {
     return Math.min(Math.max(msSinceFirstPaint, 0), HOST_IN_DELAY_MS);
 }
 
-/** What the host says: a returning visitor is greeted by name, anyone else is asked in. */
-export function bubbleLine(returningName: string | null): string {
-    return returningName ? HOST_LINES.returning(returningName) : HOST_LINES.greeting;
-}
+/** Who the host is talking to in the opening. */
+export type Greeting =
+    | { kind: "first" }
+    /** Stored on an earlier visit: greeted by name, and never shown the check-in. */
+    | { kind: "returning"; name: string }
+    /** Met through the check-in on this visit. */
+    | { kind: "met"; name: string };
 
 /**
- * A visitor known before the opening has finished was stored on an earlier visit.
- * One who appears afterwards has just come through the check-in, which only opens
- * once the opening is done, so they are not "back".
+ * Derived from the visitor alone, never from when the opening happened to finish: a
+ * page restored past the opening can finish it before RoleProvider has read the
+ * stored visitor. Any visitor this visit's check-in didn't create was stored before.
  */
-export function isReturning(visitor: { name: string } | null, openingDone: boolean): boolean {
-    return visitor !== null && !openingDone;
+export function greetingFor(visitor: { name: string } | null, checkedInThisVisit: boolean): Greeting {
+    if (!visitor) return { kind: "first" };
+    return { kind: checkedInThisVisit ? "met" : "returning", name: visitor.name };
+}
+
+/** What the host says: a returning visitor is greeted by name, anyone else is asked in. */
+export function bubbleLine(g: Greeting): string {
+    if (g.kind === "returning") return HOST_LINES.returning(firstName(g.name));
+    if (g.kind === "met") return HOST_LINES.met(firstName(g.name));
+    return HOST_LINES.greeting;
 }
