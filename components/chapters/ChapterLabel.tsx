@@ -13,7 +13,7 @@ export const CHAPTER_NAMES: Record<ChapterId, string> = {
 };
 
 /** The running head every chapter opens with: "02 / DOWNBEAT ———— meta". */
-export default function ChapterLabel({ no, name, meta }: { no: string; name: string; meta?: ReactNode }) {
+export default function ChapterLabel({ no, name, meta }: { no: ReactNode; name: string; meta?: ReactNode }) {
     // Mono labels are uppercase, except brand names that are lowercase by design.
     const keepCase = name !== name.toUpperCase() && name === name.toLowerCase();
     return (

@@ -1,31 +1,29 @@
 import type { ReactNode } from "react";
 import { EXPERIENCE_DATA, PROJECTS } from "@/lib/config";
-import { CHAPTER_COPY, type ChapterCopy } from "@/lib/copy";
-import type { ChapterId, Role } from "@/lib/roles";
+import type { FlagshipId } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import RegistrationMark from "@/components/print/RegistrationMark";
 import MagneticButton from "@/components/print/MagneticButton";
 import ChapterLabel, { CHAPTER_NAMES } from "./ChapterLabel";
 import ChapterFooter from "./ChapterFooter";
-import { Headline, Kicker, ProofList } from "./Framing";
+import { framingFor, type RoleFraming } from "./framingFor";
 import HowItWorks, { Steps } from "./HowItWorks";
+import { ChapterNo, RoleHeadline, RoleKicker, RoleProof, RoleText } from "./RoleCopy";
 import type { Diagram } from "@/lib/schematic";
 
-export type FlagshipId = Extract<ChapterId, "8x" | "downbeat" | "oss-scout" | "doomscroller">;
-
-export const FLAGSHIP_IDS: readonly FlagshipId[] = ["8x", "downbeat", "oss-scout", "doomscroller"];
-
-export function isFlagship(id: ChapterId): id is FlagshipId {
-    return (FLAGSHIP_IDS as readonly ChapterId[]).includes(id);
-}
+// A flagship spread, server-rendered once for every role. What changes with the reader
+// is left to small islands (RoleCopy): the framing's words, the chapter's number, the
+// running foot, and whether "How it works" opens (engineers). Which side the plate sits
+// on follows the chapter's place in the path: PathOrder marks the section `data-flip`,
+// and the `.flagship-*` placement rules in globals.css read it.
 
 type StepNode = { label: string; sub?: string };
 type Metric = { value: string; label: string };
 
-/** Everything a flagship spread prints: the role's framing (lib/copy) over the record
- *  (lib/config). The framing is the headline, kicker, lede and proof; the record is the
- *  rest, and it prints the same for every role. */
-type FlagshipView = ChapterCopy & {
+/** Everything a flagship spread prints: the role's framing (lib/copy, every role's) over
+ *  the record (lib/config), which prints the same for every role. */
+type FlagshipView = {
+    framing: RoleFraming;
     name: string;
     meta: string;
     /** A mono line under the headline: role, company, dates. */
@@ -49,15 +47,15 @@ function stepsOf(d: Diagram): StepNode[][] {
     }
 }
 
-function view(id: FlagshipId, role: Role): FlagshipView {
-    const framing = CHAPTER_COPY[id][role];
+function view(id: FlagshipId): FlagshipView {
+    const framing = framingFor(id);
     if (id === "8x") {
         const job = EXPERIENCE_DATA[0];
         // highlights[0] (hired from the trial, full ownership) is this job's line in Career;
         // here the role's lede says it in that reader's terms.
         const [, built, ...internals] = job.highlights;
         return {
-            ...framing,
+            framing,
             name: CHAPTER_NAMES["8x"],
             meta: "Flagship · Work",
             byline: (
@@ -77,7 +75,7 @@ function view(id: FlagshipId, role: Role): FlagshipView {
     // The project's own write-up (desc) and its diagram sit in "How it works"; the lede
     // and proof above it are the role's.
     return {
-        ...framing,
+        framing,
         name: CHAPTER_NAMES[id],
         meta: "Flagship · Project",
         body: [],
@@ -89,52 +87,42 @@ function view(id: FlagshipId, role: Role): FlagshipView {
 
 export default function Flagship({
     id,
-    no,
-    role,
-    flip = false,
     scene,
-    howItWorksOpen,
 }: {
     id: FlagshipId;
-    /** Two-digit position in the visitor's path, e.g. "02". */
-    no: string;
-    /** Whose framing to print. */
-    role: Role;
-    /** Mirror the spread so consecutive flagships alternate sides. */
-    flip?: boolean;
     /** The printed-3D centrepiece (Tasks 9–12). Without one, the plate shows a proof. */
     scene?: ReactNode;
-    howItWorksOpen: boolean;
 }) {
-    const v = view(id, role);
+    const v = view(id);
     const titleId = `${id}-title`;
-    const textCol = flip ? "lg:col-start-8 lg:col-span-5" : "lg:col-start-1 lg:col-span-5";
-    const stageCol = flip ? "lg:col-start-1 lg:col-span-6" : "lg:col-start-7 lg:col-span-6";
     const rowA = v.metrics ? "lg:row-start-3" : "lg:row-start-2";
     const rowB = v.metrics ? "lg:row-start-4" : "lg:row-start-3";
     // The plate spans rows A and B; any slack it creates belongs under B, not between them.
     const rows = v.metrics ? "lg:grid-rows-[auto_auto_auto_1fr]" : "lg:grid-rows-[auto_auto_1fr]";
+    const no = <ChapterNo id={id} />;
 
     return (
         <div className="wrap py-[clamp(72px,10vw,150px)]">
             <ChapterLabel no={no} name={v.name} meta={v.meta} />
 
             <div className={cn("mt-10 grid grid-cols-1 gap-y-10 lg:mt-14 lg:grid-cols-12 lg:gap-x-12 lg:gap-y-12", rows)}>
-                <header className={cn("lg:col-span-11 lg:row-start-1", flip && "lg:col-start-2 lg:text-right")}>
-                    <div className={cn("flex flex-wrap items-baseline gap-x-5 gap-y-2", flip && "lg:justify-end")}>
+                <header className="flagship-head lg:row-start-1">
+                    <div className="flagship-kicker flex flex-wrap items-baseline gap-x-5 gap-y-2">
                         <p className="t-signature">{v.name}</p>
-                        <Kicker text={v.kicker} />
+                        <RoleKicker texts={v.framing.kicker} />
                     </div>
                     <h2 id={titleId} className="t-chapter mt-4">
-                        <Headline text={v.headline} />
+                        <RoleHeadline texts={v.framing.headline} />
                     </h2>
                     {v.byline && <p className="t-label mt-6">{v.byline}</p>}
                 </header>
 
                 {v.metrics && <Metrics metrics={v.metrics} />}
 
-                <div className={cn(textCol, rowA)}>
-                    <p className="t-lede">{v.hook}</p>
+                <div className={cn("flagship-text", rowA)}>
+                    <p className="t-lede">
+                        <RoleText texts={v.framing.hook} />
+                    </p>
                     {v.body.map((t) => (
                         <p key={t} className="t-body mt-5">
                             {t}
@@ -142,14 +130,15 @@ export default function Flagship({
                     ))}
                 </div>
 
-                <div className={cn(stageCol, rowA, "lg:row-span-2 lg:self-start")}>
+                <div className={cn("flagship-stage", rowA, "lg:row-span-2 lg:self-start")}>
                     <Stage no={no} name={v.name} scene={scene} />
                 </div>
 
-                <div className={cn(textCol, rowB)}>
-                    {v.proof.length > 0 && <ProofList items={v.proof} />}
+                <div className={cn("flagship-text", rowB)}>
+                    {/* Every role's framing has proof lines (lib/copy.test.ts). */}
+                    <RoleProof lists={v.framing.proof} />
 
-                    <div className={v.proof.length > 0 ? "mt-8" : undefined}>
+                    <div className="mt-8">
                         <p className="t-label">Stack</p>
                         <ul aria-label="Stack" className="mt-3 flex flex-wrap gap-1.5">
                             {v.stack.map((s) => (
@@ -172,7 +161,8 @@ export default function Flagship({
                         </MagneticButton>
                     )}
 
-                    <HowItWorks open={howItWorksOpen}>
+                    {/* Open by default for engineers (HowItWorks reads the role). */}
+                    <HowItWorks openFor="engineer">
                         {v.how.paragraphs.map((t) => (
                             <p key={t} className="t-body">
                                 {t}
@@ -193,7 +183,7 @@ export default function Flagship({
                 </div>
             </div>
 
-            <ChapterFooter id={id} role={role} />
+            <ChapterFooter id={id} />
         </div>
     );
 }
@@ -217,7 +207,7 @@ function Metrics({ metrics }: { metrics: Metric[] }) {
 /** The plate a printed scene lands on. Until one does, it shows a two-ink proof. A
  *  scene's plate is square on phones: at 4:3 it would be too short to hold the scene
  *  and its controls. */
-function Stage({ no, name, scene }: { no: string; name: string; scene?: ReactNode }) {
+function Stage({ no, name, scene }: { no: ReactNode; name: string; scene?: ReactNode }) {
     return (
         <figure>
             <div className="relative">
@@ -246,7 +236,7 @@ function Stage({ no, name, scene }: { no: string; name: string; scene?: ReactNod
 const fadeTo = (at: string) => `radial-gradient(115% 95% at ${at}, #000 0%, transparent 68%)`;
 
 /** Halftone screens in blue and orange, overprinted and a touch out of register. */
-function Proof({ no }: { no: string }) {
+function Proof({ no }: { no: ReactNode }) {
     return (
         <div aria-hidden="true" className="absolute inset-0">
             <div

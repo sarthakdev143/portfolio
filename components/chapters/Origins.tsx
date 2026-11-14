@@ -1,11 +1,10 @@
 import { ACHIEVEMENTS, EDUCATION } from "@/lib/config";
 import { ageOn } from "@/lib/age";
-import { CHAPTER_COPY } from "@/lib/copy";
-import type { Role } from "@/lib/roles";
 import RegistrationMark from "@/components/print/RegistrationMark";
 import ChapterLabel from "./ChapterLabel";
 import ChapterFooter from "./ChapterFooter";
-import { Headline, Kicker, ProofList } from "./Framing";
+import { framingFor } from "./framingFor";
+import { ChapterNo, RoleHeadline, RoleKicker, RoleProof, RoleText } from "./RoleCopy";
 
 // The one place age appears: once, in body text, never as a headline or a stat.
 // It is his age when the RavWolf internship began (October 2025), so it never goes
@@ -21,23 +20,25 @@ function split(entry: string): { title: string; detail?: string } {
     return { title: entry.slice(0, at), detail: detail.charAt(0).toUpperCase() + detail.slice(1) };
 }
 
-export default function Origins({ no, role }: { no: string; role: Role }) {
+export default function Origins() {
     const age = ageOn(INTERNSHIP_START);
     const [headBoy, ...prizes] = ACHIEVEMENTS.map(split);
     const [degree, school] = EDUCATION;
-    const copy = CHAPTER_COPY.origins[role];
+    const copy = framingFor("origins");
 
     return (
         <div className="wrap py-[clamp(72px,10vw,150px)]">
-            <ChapterLabel no={no} name="Origins" meta="Indore, India" />
+            <ChapterLabel no={<ChapterNo id="origins" />} name="Origins" meta="Indore, India" />
 
             <div className="mt-10 grid gap-14 lg:mt-14 lg:grid-cols-12 lg:gap-x-12">
                 <div className="lg:col-span-7">
-                    <Kicker text={copy.kicker} />
+                    <RoleKicker texts={copy.kicker} />
                     <h2 id="origins-title" className="t-chapter mt-4">
-                        <Headline text={copy.headline} />
+                        <RoleHeadline texts={copy.headline} />
                     </h2>
-                    <p className="t-lede mt-10">{copy.hook}</p>
+                    <p className="t-lede mt-10">
+                        <RoleText texts={copy.hook} />
+                    </p>
                     {/* The same for every role: the story, and the one place age is said. */}
                     <p className="t-body mt-6 text-ink">
                         While still in school ({age}) and Head Boy, I was also a frontend intern at RavWolf,
@@ -48,7 +49,7 @@ export default function Origins({ no, role }: { no: string; role: Role }) {
                         Augment Infotech, seven enterprise accounts across four timezones, and after that, 8x.
                         These days I’m also working toward a B.Tech in IoT &amp; Cybersecurity.
                     </p>
-                    <ProofList items={copy.proof} className="mt-8" />
+                    <RoleProof lists={copy.proof} className="mt-8" />
                 </div>
 
                 <aside aria-label="Education and honours" className="lg:col-span-5 lg:col-start-8 lg:pt-4">
@@ -87,7 +88,7 @@ export default function Origins({ no, role }: { no: string; role: Role }) {
                 </aside>
             </div>
 
-            <ChapterFooter id="origins" role={role} />
+            <ChapterFooter id="origins" />
         </div>
     );
 }

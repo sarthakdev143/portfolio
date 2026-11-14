@@ -1,29 +1,30 @@
 import { EXPERIENCE_DATA } from "@/lib/config";
-import { CHAPTER_COPY } from "@/lib/copy";
-import type { Role } from "@/lib/roles";
 import ChapterLabel from "./ChapterLabel";
 import ChapterFooter from "./ChapterFooter";
-import { Headline, Kicker, ProofList } from "./Framing";
+import { framingFor } from "./framingFor";
+import { ChapterNo, RoleHeadline, RoleKicker, RoleProof, RoleText } from "./RoleCopy";
 
 // Roles, companies, dates and one line each. The 8x numbers live only in the 8x
 // chapter, so this stays a record rather than a second pitch.
 
-export default function Career({ no, role }: { no: string; role: Role }) {
-    const copy = CHAPTER_COPY.career[role];
+export default function Career() {
+    const copy = framingFor("career");
     return (
         <div className="wrap py-[clamp(72px,10vw,150px)]">
-            <ChapterLabel no={no} name="Career" meta={`${EXPERIENCE_DATA.length} roles · newest first`} />
+            <ChapterLabel no={<ChapterNo id="career" />} name="Career" meta={`${EXPERIENCE_DATA.length} roles · newest first`} />
 
             <div className="mt-10 grid gap-8 lg:mt-14 lg:grid-cols-12 lg:gap-x-12">
                 <div className="lg:col-span-7">
-                    <Kicker text={copy.kicker} />
+                    <RoleKicker texts={copy.kicker} />
                     <h2 id="career-title" className="t-chapter mt-4">
-                        <Headline text={copy.headline} />
+                        <RoleHeadline texts={copy.headline} />
                     </h2>
                 </div>
                 <div className="lg:col-span-4 lg:col-start-9 lg:self-end">
-                    <p className="t-lede">{copy.hook}</p>
-                    <ProofList items={copy.proof} className="mt-6" />
+                    <p className="t-lede">
+                        <RoleText texts={copy.hook} />
+                    </p>
+                    <RoleProof lists={copy.proof} className="mt-6" />
                 </div>
             </div>
 
@@ -69,7 +70,7 @@ export default function Career({ no, role }: { no: string; role: Role }) {
                 ))}
             </ol>
 
-            <ChapterFooter id="career" role={role} />
+            <ChapterFooter id="career" />
         </div>
     );
 }

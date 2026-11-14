@@ -17,6 +17,9 @@ type Props = {
     /** False holds the line unsaid (its box already its full size) until a layout says go,
      *  e.g. once the bubble scrolls into view. */
     play?: boolean;
+    /** "lazy" for a bubble far down the page (the ending's): its faces load as it comes
+     *  near, rather than being preloaded with the page's first resources. */
+    facesLoading?: "eager" | "lazy";
     className?: string;
 };
 
@@ -35,7 +38,16 @@ const TAIL_EDGE = "2,1 24,18 18,1";
 const SHADOW = 6; // matches the bubble's box-shadow offset
 
 /** Speech bubble in the card language: ink border, orange hard shadow, tail to the host. */
-export default function HostBubble({ text, face, onDone, side = "left", tailInset = 26, play = true, className }: Props) {
+export default function HostBubble({
+    text,
+    face,
+    onDone,
+    side = "left",
+    tailInset = 26,
+    play = true,
+    facesLoading = "eager",
+    className,
+}: Props) {
     const reduced = useReducedMotion();
     const [progress, setProgress] = useState<TypedState>({ text: "", count: 0 });
     const doneRef = useRef(onDone);
@@ -101,7 +113,7 @@ export default function HostBubble({ text, face, onDone, side = "left", tailInse
                 {/* Both faces stay mounted and swap by visibility: no refetch, no blank
                     frame each time the mouth moves. */}
                 {(face === "talking" ? [face] : [face, "talking" as const]).map((f) => (
-                    <FaceImage key={f} face={f} hidden={f !== shown} />
+                    <FaceImage key={f} face={f} hidden={f !== shown} loading={facesLoading} />
                 ))}
             </span>
             <p
@@ -158,7 +170,7 @@ export default function HostBubble({ text, face, onDone, side = "left", tailInse
 }
 
 /** One expression, cropped to sit centred in the chip. */
-function FaceImage({ face, hidden = false }: { face: HostFace; hidden?: boolean }) {
+function FaceImage({ face, hidden = false, loading = "eager" }: { face: HostFace; hidden?: boolean; loading?: "eager" | "lazy" }) {
     const crop = faceCrop(face, CHIP_INNER);
     const art = FACE_ART[face];
     return (
@@ -168,7 +180,7 @@ function FaceImage({ face, hidden = false }: { face: HostFace; hidden?: boolean 
             width={art.width}
             height={art.height}
             sizes={`${Math.ceil(crop.width)}px`}
-            loading="eager"
+            loading={loading}
             style={{
                 position: "absolute",
                 width: crop.width,

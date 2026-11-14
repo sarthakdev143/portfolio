@@ -3,10 +3,12 @@
 import type { ReactNode } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import type { Role } from "@/lib/roles";
+import { useRole } from "@/components/role/RoleProvider";
 
 // A native disclosure: keyboard and screen-reader behaviour for free, and the full
 // text sits in the HTML for crawlers even while it is closed. Engineers get it open
-// by default (Task 8 passes `open` per role).
+// by default (`openFor`, read against the reader's role).
 //
 // Opening or closing it changes the chapter's height, which moves everything below,
 // so every scroll trigger measured before (the printed scenes' progress among them)
@@ -27,14 +29,16 @@ export function remeasureSoon() {
 }
 
 export default function HowItWorks({
-    open,
+    openFor,
     children,
     label = "How it works",
 }: {
-    open: boolean;
+    /** The role it starts open for; a role switch opens or closes it to match. */
+    openFor: Role;
     children: ReactNode;
     label?: string;
 }) {
+    const open = useRole().role === openFor;
     return (
         <details open={open} onToggle={remeasureSoon} className="group mt-10 border-y-2 border-ink">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 [&::-webkit-details-marker]:hidden">

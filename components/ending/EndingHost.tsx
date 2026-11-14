@@ -42,6 +42,8 @@ export default function EndingHost() {
                     // left of the laptop pose, less the 6px the mirrored tip sits in by.
                     tailInset="calc(var(--host-h) * 0.4 - 6px)"
                     play={play}
+                    // At the foot of the page: not among the first things fetched.
+                    facesLoading="lazy"
                 />
             </div>
             <div className="ending-figure">

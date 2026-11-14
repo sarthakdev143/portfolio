@@ -61,17 +61,37 @@ export default function IndexList({ projects }: { projects: Project[] }) {
         let last = 0;
         let key = 0;
 
-        const headerHeight = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-h")) || 0;
+        // Layout is read as seldom as it changes, so a pointer moving over a row (an event
+        // at pointer rate) only writes. The header's height and the viewport's width are
+        // read once and again after a resize; the card's size comes from a
+        // ResizeObserver (it changes only when it draws another project); the row's box
+        // and the list's origin are measured when the row changes, the page scrolls or
+        // it resizes. A move within the same row reuses them.
+        let headerH: number | null = null;
+        let viewW: number | null = null;
+        let card: { width: number; height: number } | null = null;
+        let box: { row: DOMRect; origin: DOMRect } | null = null;
+        const cardSize = new ResizeObserver((entries) => {
+            const s = entries[entries.length - 1].borderBoxSize?.[0];
+            // Not displayed (no hover here): unknown, read when it's next needed.
+            card = s && s.blockSize > 0 ? { width: s.inlineSize, height: s.blockSize } : null;
+        });
+        cardSize.observe(face);
 
-        const measure = (): Target | null => {
-            if (!row) return null;
-            const r = row.getBoundingClientRect();
-            const origin = wrap.getBoundingClientRect();
-            const card = { width: face.offsetWidth, height: face.offsetHeight };
+        const measure = () => {
+            box = row ? { row: row.getBoundingClientRect(), origin: wrap.getBoundingClientRect() } : null;
+        };
+
+        const targetFor = (): Target | null => {
+            if (!box) return null;
+            const { row: r, origin } = box;
+            headerH ??= parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-h")) || 0;
+            viewW ??= document.documentElement.clientWidth;
+            card ??= { width: face.offsetWidth, height: face.offsetHeight };
             const p = placePreview({
                 row: { left: r.left, top: r.top, width: r.width, height: r.height },
                 card,
-                viewport: { width: document.documentElement.clientWidth, height: window.innerHeight, top: headerHeight() },
+                viewport: { width: viewW, height: window.innerHeight, top: headerH },
                 pointer: mode === "pointer" ? pointer : null,
                 prefer: side,
             });
@@ -106,23 +126,31 @@ export default function IndexList({ projects }: { projects: Project[] }) {
             delete pos.dataset.shown;
         };
 
-        /** Put the card where it belongs for the current row; `fresh` when the row changed. */
-        const place = (fresh: boolean) => {
-            const t = row && row !== dismissed ? measure() : null;
+        /**
+         * Put the card where it belongs for the current row; `fresh` when the row changed.
+         * `follow`: the pointer moved within the row it was on, so nothing under it moved
+         * and the last measure stands; the spring's next frame carries the card there.
+         */
+        const place = (fresh: boolean, follow = false) => {
+            if (!follow || !box) measure();
+            const t = row && row !== dismissed ? targetFor() : null;
             if (!t) return hide();
             target = t;
             side = t.side;
-            pos.dataset.side = t.side;
+            if (pos.dataset.side !== t.side) pos.dataset.side = t.side;
             const still = prefersReducedMotion();
             if (!visible || still) {
                 // Appear in place (nothing slides in from where it last was).
                 x = { p: t.x, v: 0 };
                 y = { p: t.y, v: 0 };
-            } else {
-                // A new row or side can't pull the card across the row on its way.
+                paint(0);
+            } else if (!follow) {
+                // A new row or side can't pull the card across the row on its way: kept
+                // clear at once, not a frame later, since a scroll can arrive after this
+                // frame's spring step.
                 y = keepClear(y, t.side, t.limit);
+                paint(0);
             }
-            paint(0);
             if (!visible || fresh) {
                 const i = row ? Array.prototype.indexOf.call(wrap.querySelectorAll("[data-index-row]"), row) : -1;
                 if (i >= 0) setShown({ i, key: ++key }); // a new key draws the schematic in again
@@ -146,9 +174,11 @@ export default function IndexList({ projects }: { projects: Project[] }) {
                 return hide();
             }
             const fresh = next !== row;
+            // The pointer still over the row it was over: only the target moves.
+            const follow = !fresh && how === "pointer" && mode === "pointer";
             row = next;
             mode = how;
-            place(fresh);
+            place(fresh, follow);
         };
 
         const rowAt = (el: EventTarget | Element | null) =>
@@ -205,7 +235,11 @@ export default function IndexList({ projects }: { projects: Project[] }) {
             lenis = now;
             lenis?.on("scroll", onScroll);
         };
-        const onResize = () => row && place(false);
+        const onResize = () => {
+            headerH = null; // --header-h steps at a breakpoint
+            viewW = null;
+            if (row) place(false);
+        };
         const onMedia = () => !mql.matches && select(null, "pointer");
 
         wrap.addEventListener("pointermove", onMove);
@@ -225,6 +259,7 @@ export default function IndexList({ projects }: { projects: Project[] }) {
             window.removeEventListener("scroll", onScroll);
             window.removeEventListener("resize", onResize);
             mql.removeEventListener("change", onMedia);
+            cardSize.disconnect();
             cancelAnimationFrame(raf);
             followLenis(false);
         };

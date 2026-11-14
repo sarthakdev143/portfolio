@@ -91,7 +91,11 @@ function IndexRow({ project, no }: { project: Project; no: string }) {
             <div id={panelId} className="idx-panel" inert={!open} onTransitionEnd={settled}>
                 <div className="idx-panel-inner">
                     <div className="idx-panel-body sm:ml-[calc(3.5rem+0.75rem)] sm:max-w-[440px]">
-                        <SchematicCard project={project} no={no} draw={open} drawKey={drawKey} titled={false} />
+                        {/* Drawn the first time it opens, then kept (so it folds away with
+                            the panel). Closed, the panel is inert and, with a real hover,
+                            never shown, so nobody misses it; and the page's first layout
+                            skips seven drawings' worth of SVG text. */}
+                        {drawKey > 0 && <SchematicCard project={project} no={no} draw={open} drawKey={drawKey} titled={false} />}
                     </div>
                 </div>
             </div>

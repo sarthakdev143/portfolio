@@ -1,9 +1,8 @@
 import { PROJECTS } from "@/lib/config";
-import { CHAPTER_COPY } from "@/lib/copy";
-import type { Role } from "@/lib/roles";
 import ChapterLabel from "@/components/chapters/ChapterLabel";
 import ChapterFooter from "@/components/chapters/ChapterFooter";
-import { Headline, Kicker, ProofList } from "@/components/chapters/Framing";
+import { framingFor } from "@/components/chapters/framingFor";
+import { ChapterNo, RoleHeadline, RoleKicker, RoleProof, RoleText } from "@/components/chapters/RoleCopy";
 import RegistrationMark from "@/components/print/RegistrationMark";
 import IndexList from "./IndexList";
 
@@ -13,22 +12,24 @@ import IndexList from "./IndexList";
 
 const projects = PROJECTS.filter((p) => p.tier === "index");
 
-export default function WorkIndex({ no, role }: { no: string; role: Role }) {
-    const copy = CHAPTER_COPY.index[role];
+export default function WorkIndex() {
+    const copy = framingFor("index");
     return (
         <div className="wrap py-[clamp(72px,10vw,150px)]">
-            <ChapterLabel no={no} name="Index" meta={`${projects.length} more builds`} />
+            <ChapterLabel no={<ChapterNo id="index" />} name="Index" meta={`${projects.length} more builds`} />
 
             <div className="mt-10 grid gap-8 lg:mt-14 lg:grid-cols-12 lg:gap-x-12">
                 <div className="lg:col-span-7">
-                    <Kicker text={copy.kicker} />
+                    <RoleKicker texts={copy.kicker} />
                     <h2 id="index-title" className="t-chapter mt-4">
-                        <Headline text={copy.headline} />
+                        <RoleHeadline texts={copy.headline} />
                     </h2>
                 </div>
                 <div className="lg:col-span-4 lg:col-start-9 lg:self-end">
-                    <p className="t-lede">{copy.hook}</p>
-                    <ProofList items={copy.proof} className="mt-6" />
+                    <p className="t-lede">
+                        <RoleText texts={copy.hook} />
+                    </p>
+                    <RoleProof lists={copy.proof} className="mt-6" />
                 </div>
             </div>
 
@@ -50,7 +51,7 @@ export default function WorkIndex({ no, role }: { no: string; role: Role }) {
                 <span className="preview:hidden">Tap a row to see how it&rsquo;s built</span>
             </p>
 
-            <ChapterFooter id="index" role={role} />
+            <ChapterFooter id="index" />
         </div>
     );
 }

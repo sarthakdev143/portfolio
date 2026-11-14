@@ -1402,6 +1402,46 @@
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
+   Flagship spreads (components/chapters/Flagship). On a wide screen the text
+   takes five columns and the plate six, and consecutive flagships alternate
+   sides: PathOrder marks a mirrored chapter's section [data-flip], from its place
+   in the reader's path, so the server renders each spread once for every role.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+@layer components {
+  @media (min-width: 1024px) {
+    .flagship-head {
+      grid-column: 1 / span 11;
+    }
+
+    .flagship-text {
+      grid-column: 1 / span 5;
+    }
+
+    .flagship-stage {
+      grid-column: 7 / span 6;
+    }
+
+    [data-flip] .flagship-head {
+      grid-column: 2 / span 11;
+      text-align: right;
+    }
+
+    [data-flip] .flagship-kicker {
+      justify-content: flex-end;
+    }
+
+    [data-flip] .flagship-text {
+      grid-column: 8 / span 5;
+    }
+
+    [data-flip] .flagship-stage {
+      grid-column: 1 / span 6;
+    }
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
    Schematics (components/ProjectSchematic). Key lines in ink; blue and orange
    plates printed a few px off register. With [data-draw], each stroke draws
    itself in the order the data flows: --at is when it starts and --dur how long,

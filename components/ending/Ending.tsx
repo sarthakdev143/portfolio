@@ -52,7 +52,7 @@ export default function Ending() {
                         </a>
                     </div>
 
-                    <DmForm className="ending-form" />
+                    <DmForm email={SITE_CONFIG.email} className="ending-form" />
                 </div>
             </div>
         </section>

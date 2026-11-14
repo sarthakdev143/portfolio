@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useId, useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -43,6 +44,11 @@ export type SceneCanvasProps = {
     load: () => Promise<PrintScene>;
     /** The scene's printed still. */
     fallback: string;
+    /** The still's `sizes`: how wide it renders, which depends on its shape against the
+     *  plate's (square on phones, 4:3 on tablets, 5:6 on desktops; `object-cover`). The
+     *  default suits a tall (5:6) still, which always spans the plate's width; a wide
+     *  (4:3) still is drawn wider than the plate wherever the plate is the taller. */
+    fallbackSizes?: string;
     /** What the plate shows, for the still's alt text. */
     label: string;
     /** Maps seconds since the scene mounted to the scene's time (e.g. a song's position). */
@@ -65,7 +71,9 @@ type Live = {
 type Plate = {
     near: boolean;
     visible: boolean;
-    /** How much of its height is on screen now, 0 to 1. */
+    /** How much of it is on screen, 0 to 1, as its on-screen observer last said: at
+     *  most one SHARE_STEPS step stale, half HANDOVER_MARGIN. Read without touching
+     *  layout, since every plate's share is asked for on every offer. */
     share(): number;
     /** Near, not live, not loading, not failed: it would go live if offered the context. */
     waiting(): boolean;
@@ -98,7 +106,8 @@ function offer() {
     if (id !== null) plates.get(id)?.start();
 }
 
-/** How much of `el` is inside the viewport, 0 to 1. */
+/** How much of `el` is inside the viewport, 0 to 1, measured now. Read once, as a scene's
+ *  first frame decides how fast to fade in; the hand-round uses the observer's ratio. */
 function shareOnScreen(el: Element): number {
     const r = el.getBoundingClientRect();
     if (r.height <= 0) return 0;
@@ -118,7 +127,22 @@ function attempt(step: () => void) {
     }
 }
 
-export default function SceneCanvas({ load, fallback, label, clock, track = "section" }: SceneCanvasProps) {
+/** A tall (5:6) still: the plate's width (about half the screen beside the text on a
+ *  desktop, the screen's width below that). */
+export const TALL_STILL_SIZES = "(min-width: 1024px) 45vw, 100vw";
+
+/** A wide (4:3) still: cropped to the plate's height, so wider than it on a desktop's
+ *  5:6 plate and a phone's square one. */
+export const WIDE_STILL_SIZES = "(min-width: 1024px) 72vw, (min-width: 640px) 100vw, 134vw";
+
+export default function SceneCanvas({
+    load,
+    fallback,
+    fallbackSizes = TALL_STILL_SIZES,
+    label,
+    clock,
+    track = "section",
+}: SceneCanvasProps) {
     const hostRef = useRef<HTMLDivElement>(null);
     const id = useId();
     const reduced = useReducedMotion();
@@ -154,10 +178,11 @@ export default function SceneCanvas({ load, fallback, label, clock, track = "sec
         let failed = false;
         let heldSince = 0;
         let holdTimer = 0;
+        let ratio = 0; // the on-screen observer's latest intersectionRatio
         const plate: Plate = {
             near: false,
             visible: false,
-            share: () => shareOnScreen(host),
+            share: () => ratio,
             waiting: () => plate.near && !live && !loading && !failed,
             loading: () => loading,
             heldMs: () => (live ? performance.now() - heldSince : 0),
@@ -335,7 +360,8 @@ export default function SceneCanvas({ load, fallback, label, clock, track = "sec
         // An observer can deliver several entries for the plate at once (it moved again
         // before the first was delivered: a role switch reorders the chapters right after
         // the first layout), so only the latest says where it is now.
-        const latest = (entries: IntersectionObserverEntry[]) => entries[entries.length - 1].isIntersecting;
+        const last = (entries: IntersectionObserverEntry[]) => entries[entries.length - 1];
+        const latest = (entries: IntersectionObserverEntry[]) => last(entries).isIntersecting;
         const near = new IntersectionObserver(
             (entries) => {
                 plate.near = latest(entries);
@@ -350,10 +376,13 @@ export default function SceneCanvas({ load, fallback, label, clock, track = "sec
         );
         // Fires as the plate comes on screen and leaves it, and at every SHARE_STEPS step
         // of it on screen between, so a handover between two plates on screen follows
-        // the scroll.
+        // the scroll. Its ratio is the plate's share (the plate is never wider than the
+        // screen), so the hand-round reads no layout.
         const onScreen = new IntersectionObserver(
             (entries) => {
-                plate.visible = latest(entries);
+                const entry = last(entries);
+                plate.visible = entry.isIntersecting;
+                ratio = entry.isIntersecting ? entry.intersectionRatio : 0;
                 offer();
             },
             { threshold: SHARE_STEPS },
@@ -374,16 +403,10 @@ export default function SceneCanvas({ load, fallback, label, clock, track = "sec
 
     return (
         <div ref={hostRef} className="absolute inset-0">
-            {/* The still is the plate whenever the scene isn't running; a plain img, sized
-                by its frame, lazy so it costs nothing until the chapter is near. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-                src={fallback}
-                alt={label}
-                loading="lazy"
-                decoding="async"
-                className="absolute inset-0 h-full w-full object-cover"
-            />
+            {/* The still is the plate whenever the scene isn't running: filling its frame,
+                at the width it's drawn (a phone gets about two thirds of the bytes), lazy
+                so it costs nothing until the chapter is near. */}
+            <Image src={fallback} alt={label} fill sizes={fallbackSizes} loading="lazy" className="object-cover" />
         </div>
     );
 }

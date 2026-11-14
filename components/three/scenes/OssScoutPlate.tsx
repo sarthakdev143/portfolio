@@ -1,6 +1,7 @@
 "use client";
 
 import Plate from "../Plate";
+import { WIDE_STILL_SIZES } from "../SceneCanvas";
 import type { PrintScene } from "../pipeline";
 
 // OSS-Scout's plate: a magnifier working down a printed page of code (scenes/magnifier).
@@ -20,6 +21,7 @@ export default function OssScoutPlate() {
             load={load}
             track="plate"
             fallback="/scenes/oss-scout.webp"
+            fallbackSizes={WIDE_STILL_SIZES}
             label="A magnifying glass printed in blue halftone over a page of abstract code: five fixed lines each carry an orange tick in the margin, and a pull request card with an orange check sits in the corner."
             title={
                 <>

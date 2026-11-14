@@ -1,6 +1,7 @@
 "use client";
 
 import Plate from "../Plate";
+import { WIDE_STILL_SIZES } from "../SceneCanvas";
 import type { PrintScene } from "../pipeline";
 
 // 8x's plate: the support inbox Sarthak owned (scenes/inbox). Conversations fly in from
@@ -20,6 +21,7 @@ export default function InboxPlate() {
             load={load}
             track="plate"
             fallback="/scenes/8x.webp"
+            fallbackSizes={WIDE_STILL_SIZES}
             label="Chat bubbles printed in blue halftone, settled into a single inbox column, each ticket stamped with an orange category tag."
             title={
                 <>

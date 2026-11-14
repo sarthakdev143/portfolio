@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import MagneticButton from "@/components/print/MagneticButton";
 import RegistrationMark from "@/components/print/RegistrationMark";
 import { useRole } from "@/components/role/RoleProvider";
-import { SITE_CONFIG } from "@/lib/config";
 import { ENDING_COPY } from "@/lib/copy";
 import { DM_LIMITS, sendDm, validateDm, type DmField } from "@/lib/dm";
 import { cn } from "@/lib/utils";
@@ -19,7 +18,15 @@ const COPY = ENDING_COPY.form;
 type Status = "idle" | "sending" | "sent";
 type Problem = { field?: DmField; text: string } | null;
 
-export default function DmForm({ className }: { className?: string }) {
+export default function DmForm({
+    email: mailTo,
+    className,
+}: {
+    /** Where to write instead if a message can't be sent: Ending passes SITE_CONFIG's,
+     *  so lib/config stays out of the page's JavaScript. */
+    email: string;
+    className?: string;
+}) {
     const { role, visitor } = useRole();
     const id = useId();
 
@@ -201,8 +208,8 @@ export default function DmForm({ className }: { className?: string }) {
                 {problem && !problem.field && (
                     <p className="dm-problem" role="alert">
                         {problem.text} {COPY.fallback}{" "}
-                        <a href={`mailto:${SITE_CONFIG.email}`} className="link-rule [overflow-wrap:anywhere]">
-                            {SITE_CONFIG.email}
+                        <a href={`mailto:${mailTo}`} className="link-rule [overflow-wrap:anywhere]">
+                            {mailTo}
                         </a>
                         .
                     </p>
