@@ -1,10 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ComponentType } from "react";
 import CheckInPrefetch from "@/components/checkin/CheckInPrefetch";
 import { lockPageScroll } from "@/components/checkin/scrollLock";
 import { useRole } from "@/components/role/RoleProvider";
+import { loadOr } from "@/lib/timeout";
 import Opening from "./Opening";
 import { greetingFor } from "./rules";
 
@@ -18,12 +19,18 @@ import { greetingFor } from "./rules";
 
 // Its code loads only for a first-time visitor: warmed once the page has loaded, or
 // fetched on the spot if the opening finishes first. If it can't load at all (offline,
-// or a deploy mid-visit), the door opens instead: the page must never stay locked
-// behind a check-in that isn't there.
+// or a deploy mid-visit), or hasn't arrived within CHECKIN_LOAD_MS of being needed (a
+// request that hangs and never fails), the door opens instead: the page must never
+// stay locked behind a check-in that isn't there.
+const CHECKIN_LOAD_MS = 8000;
+type CheckInProps = { onCheckedIn: () => void; onClose: () => void };
 const loadCheckIn = () => import("@/components/checkin/CheckIn");
-const CheckIn = dynamic(() => loadCheckIn().catch(() => ({ default: CheckInUnavailable })), { ssr: false });
+const CheckIn = dynamic(
+    () => loadOr<{ default: ComponentType<CheckInProps> }>(loadCheckIn, { default: CheckInUnavailable }, CHECKIN_LOAD_MS),
+    { ssr: false },
+);
 
-function CheckInUnavailable({ onClose }: { onCheckedIn: () => void; onClose: () => void }) {
+function CheckInUnavailable({ onClose }: CheckInProps) {
     useEffect(onClose, [onClose]);
     return null;
 }

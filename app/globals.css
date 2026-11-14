@@ -1755,10 +1755,26 @@
       transform: translate(2px, -2px);
     }
 
-    /* The rest of the list falls back while one row is read. */
-    .idx-list:has(.idx-row:hover) .idx-row:not(:hover) .idx-head > *,
-    .idx-list:has(.idx-link:focus-visible) .idx-row:not(:has(.idx-link:focus-visible)) .idx-head > * {
-      opacity: 0.32;
+    /* The rest of the list falls back while one row is read: all its type, marks and
+       pill rules drop to the muted ink. Text in it still reads at 4.9:1 on the paper
+       (AA); an opacity dim can't keep that, since the rows' muted labels at even 0.45
+       fall to 1.9:1. (!important: the rows' own colours are utilities, a later layer.) */
+    .idx-list:has(.idx-row:hover) .idx-row:not(:hover) .idx-head *,
+    .idx-list:has(.idx-link:focus-visible) .idx-row:not(:has(.idx-link:focus-visible)) .idx-head * {
+      color: var(--color-muted) !important;
+      border-color: var(--color-muted) !important;
+    }
+
+    .idx-head p,
+    .idx-head .text-orange {
+      transition: color 0.3s;
+    }
+
+    .idx-title {
+      transition:
+        transform 0.5s cubic-bezier(0.2, 0.9, 0.25, 1),
+        text-shadow 0.3s,
+        color 0.3s;
     }
 
     .idx-panel {
@@ -2287,6 +2303,18 @@
     color: var(--color-blue);
   }
 
+  /* Mid-send it won't close (the outcome prints here first). */
+  .term-close[aria-disabled="true"] {
+    color: var(--color-muted);
+    cursor: progress;
+  }
+
+  /* The sheet takes the focus only from a click on its paper or head (tabIndex -1), to
+     keep it inside; that needs no ring. Keyboard focus still shows on everything in it. */
+  .term:focus:not(:focus-visible) {
+    outline: none;
+  }
+
   .term-kbd,
   .foot-terminal-kbd {
     padding: 3px 6px 2px;
@@ -2392,6 +2420,15 @@
     display: flex;
     align-items: baseline;
     margin-top: 6px;
+    /* Room for the focus rule below, held whether or not it shows (no jump). */
+    padding-bottom: 3px;
+    border-bottom: 2px solid transparent;
+  }
+
+  /* The command line's focus: a blue rule under it, like the form fields' (the input
+     itself draws no outline, so the caret isn't the only sign). */
+  .term-prompt:has(.term-input:focus-visible) {
+    border-bottom-color: var(--color-blue);
   }
 
   .term-input {

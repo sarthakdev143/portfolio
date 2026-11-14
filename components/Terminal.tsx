@@ -39,7 +39,16 @@ const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([tabindex="-1"]), textarea:not([disabled])';
 
-export default function Terminal({ onClose }: { onClose: () => void }) {
+export default function Terminal({
+    onClose,
+    onSending,
+}: {
+    /** Asks to close. The host ignores it while a message is on its way. */
+    onClose: () => void;
+    /** Told when a `dm` starts and stops sending, so nothing closes the terminal meanwhile
+     *  (Close, the backdrop, Esc and the backtick alike): the visitor sees the outcome. */
+    onSending: (sending: boolean) => void;
+}) {
     const { visitor } = useRole();
     const titleId = useId();
 
@@ -47,6 +56,7 @@ export default function Terminal({ onClose }: { onClose: () => void }) {
     const [input, setInput] = useState("");
     const [busy, setBusy] = useState(false);
     const [dmOpen, setDmOpen] = useState(false);
+    const [sending, setSending] = useState(false);
     const [hint, setHint] = useState<string[]>([]);
 
     const nextId = useRef(0);
@@ -55,19 +65,39 @@ export default function Terminal({ onClose }: { onClose: () => void }) {
     const historyAt = useRef(-1);
     const draft = useRef("");
 
+    const backdropRef = useRef<HTMLDivElement>(null);
     const rootRef = useRef<HTMLDivElement>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
     const sheetRef = useRef<HTMLDivElement>(null);
     const promptRef = useRef<HTMLInputElement>(null);
 
+    // While open, the page is held still and everything else on it is inert: focus can't
+    // wander behind the sheet (a click that drops it on <body> can't Tab out of here), and
+    // screen readers stay in it.
     useEffect(() => {
         alive.current = true;
         const release = lockPageScroll();
+        const sheet = backdropRef.current;
+        const others = Array.from(document.body.children).filter(
+            (el): el is HTMLElement => el instanceof HTMLElement && !el.contains(sheet) && !el.inert,
+        );
+        for (const el of others) el.inert = true;
         return () => {
             alive.current = false;
+            for (const el of others) el.inert = false;
             release();
         };
     }, []);
+
+    const sendingNow = useCallback(
+        (on: boolean) => {
+            setSending(on);
+            onSending(on);
+        },
+        [onSending],
+    );
+    // Gone (whatever closed it), nothing is still sending from here.
+    useEffect(() => () => onSending(false), [onSending]);
 
     // The paper feeds up: always show the newest line, in the same frame it's printed…
     useLayoutEffect(() => {
@@ -185,7 +215,8 @@ export default function Terminal({ onClose }: { onClose: () => void }) {
             else onClose();
             return;
         }
-        // Keep Tab inside the sheet while it's open.
+        // Keep Tab inside the sheet while it's open, from the sheet itself too (where a
+        // click on its paper or head leaves the focus).
         if (e.key === "Tab" && !e.defaultPrevented) {
             const items = Array.from(rootRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter(
                 (el) => el.offsetParent !== null,
@@ -193,10 +224,11 @@ export default function Terminal({ onClose }: { onClose: () => void }) {
             if (!items.length) return;
             const first = items[0];
             const last = items[items.length - 1];
-            if (e.shiftKey && document.activeElement === first) {
+            const at = document.activeElement;
+            if (e.shiftKey && (at === first || at === rootRef.current)) {
                 e.preventDefault();
                 last.focus();
-            } else if (!e.shiftKey && document.activeElement === last) {
+            } else if (!e.shiftKey && (at === last || at === rootRef.current)) {
                 e.preventDefault();
                 first.focus();
             }
@@ -212,17 +244,21 @@ export default function Terminal({ onClose }: { onClose: () => void }) {
 
     return (
         <div
+            ref={backdropRef}
             className="term-backdrop"
             onMouseDown={(e) => {
                 if (e.target === e.currentTarget) onClose();
             }}
         >
+            {/* Focusable itself (not in the tab order), so a click on its paper or head
+                keeps the focus in here, where Esc and the Tab trap still answer. */}
             <div
                 ref={rootRef}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
                 className="term"
+                tabIndex={-1}
                 onKeyDown={onKeys}
             >
                 <div className="term-head">
@@ -233,7 +269,15 @@ export default function Terminal({ onClose }: { onClose: () => void }) {
                         </span>
                         <span className="term-path">~/sarthak</span>
                     </p>
-                    <button type="button" className="term-close" onClick={onClose}>
+                    <button
+                        type="button"
+                        className="term-close"
+                        onClick={onClose}
+                        // Mid-send it stays put (TerminalHost won't close): the message may
+                        // already be on its way, and its outcome prints here.
+                        aria-disabled={sending || undefined}
+                        title={sending ? "Sending your message…" : undefined}
+                    >
                         <kbd className="term-kbd" aria-hidden="true">
                             Esc
                         </kbd>
@@ -262,7 +306,7 @@ export default function Terminal({ onClose }: { onClose: () => void }) {
                         </div>
 
                         {dmOpen ? (
-                            <TerminalDm defaultName={visitor?.name ?? ""} onDone={closeDm} />
+                            <TerminalDm defaultName={visitor?.name ?? ""} onDone={closeDm} onSending={sendingNow} />
                         ) : (
                             <form className="term-line term-prompt" onSubmit={submit}>
                                 <label htmlFor={`${titleId}-cmd`}>
@@ -350,17 +394,27 @@ function Segments({ line }: { line: Line }) {
 function TerminalDm({
     defaultName,
     onDone,
+    onSending,
 }: {
     defaultName: string;
     onDone: (outcome: { sentTo: { name: string; email: string } } | "cancelled") => void;
+    onSending: (sending: boolean) => void;
 }) {
     const id = useId();
     const [name, setName] = useState(defaultName);
     const [email, setEmail] = useState("");
     const [message, setMessage] = useState("");
     const [trap, setTrap] = useState("");
-    const [sending, setSending] = useState(false);
+    const [sending, setSendingState] = useState(false);
+    const setSending = (on: boolean) => {
+        setSendingState(on);
+        onSending(on);
+    };
     const [error, setError] = useState<{ field?: DmField; text: string } | null>(null);
+    // A field's complaint goes as soon as that field is edited (as in the form at the end).
+    const edited = (field: DmField) => {
+        if (error?.field === field) setError(null);
+    };
     const nameRef = useRef<HTMLInputElement>(null);
     const emailRef = useRef<HTMLInputElement>(null);
     const messageRef = useRef<HTMLTextAreaElement>(null);
@@ -409,7 +463,10 @@ function TerminalDm({
                     ref={nameRef}
                     className="term-input"
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(e) => {
+                        setName(e.target.value);
+                        edited("name");
+                    }}
                     maxLength={DM_LIMITS.name}
                     autoComplete="name"
                     readOnly={sending}
@@ -424,7 +481,10 @@ function TerminalDm({
                     type="email"
                     inputMode="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                        setEmail(e.target.value);
+                        edited("email");
+                    }}
                     maxLength={DM_LIMITS.email}
                     autoComplete="email"
                     autoCapitalize="none"
@@ -440,7 +500,10 @@ function TerminalDm({
                     className="term-input"
                     rows={4}
                     value={message}
-                    onChange={(e) => setMessage(e.target.value)}
+                    onChange={(e) => {
+                        setMessage(e.target.value);
+                        edited("message");
+                    }}
                     maxLength={DM_LIMITS.messageMax}
                     readOnly={sending}
                     {...invalid("message")}

@@ -13,6 +13,12 @@ export default function TerminalHost() {
     const [open, setOpen] = useState(false);
     const openRef = useRef(false);
     const returnTo = useRef<HTMLElement | null>(null);
+    // A message on its way (the terminal's `dm`): nothing closes the terminal until it
+    // has said whether it went, or the visitor would never know.
+    const sendingRef = useRef(false);
+    const onSending = useCallback((sending: boolean) => {
+        sendingRef.current = sending;
+    }, []);
 
     const show = useCallback(() => {
         if (openRef.current) return;
@@ -24,7 +30,7 @@ export default function TerminalHost() {
     }, []);
 
     const hide = useCallback(() => {
-        if (!openRef.current) return;
+        if (!openRef.current || sendingRef.current) return;
         openRef.current = false;
         setOpen(false);
         const back = returnTo.current;
@@ -50,7 +56,7 @@ export default function TerminalHost() {
         };
     }, [show, hide]);
 
-    return open ? <Terminal onClose={hide} /> : null;
+    return open ? <Terminal onClose={hide} onSending={onSending} /> : null;
 }
 
 function pick(e: KeyboardEvent) {
