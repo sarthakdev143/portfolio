@@ -258,6 +258,10 @@ export default function SceneCanvas({ load, fallback, label, clock, track = "sec
                 }
                 if (!shown) {
                     shown = true;
+                    // Going live already on screen (handed the context as it came into
+                    // view): swap fast, while only the plate's edge shows, rather than
+                    // crossfade the still into a different moment of the scene.
+                    if (plate.visible) canvas.style.transitionDuration = "150ms";
                     canvas.style.opacity = "1";
                     mark("live");
                 }
