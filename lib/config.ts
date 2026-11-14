@@ -85,11 +85,6 @@ export const EXPERIENCE_DATA = [
                 role: "AI Integration",
                 signature: "A Copilot Studio agent automating clinical workflows across their M365 estate.",
             },
-            {
-                name: "HPE · Zensar · Sutherland · Veltris",
-                role: "Backend",
-                signature: "Spring Boot API modules with JWT/OAuth2 auth and RBAC, under C2C/C2H engagements.",
-            },
         ],
     },
     {
