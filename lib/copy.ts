@@ -37,9 +37,9 @@ export const STORED_FIELDS: Record<keyof SheetRow, string> = {
     source: "how you found me",
     timestamp: "the time",
     country: "your country as my host sees it",
-    // The route stores the check-in request's Referer: this site's own address as they
-    // opened it (with any ?query), not the outside page that sent them.
-    referrer: "the link you opened this site with",
+    // The page's document.referrer, sent with the check-in: the outside page that linked
+    // here (often just its site, e.g. linkedin.com), or nothing for a direct visit.
+    referrer: "the page that linked you here (if any)",
     userAgent: "your browser",
 };
 
@@ -296,7 +296,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         },
         recruiter: {
             kicker: "Personal project · TypeScript, Bun, Docker",
-            headline: "Open source, *on autopilot.*",
+            headline: "Open source, *run as a pipeline.*",
             hook: "An opencode plugin I built to run my open-source work: it screens repos, picks unclaimed issues and writes a tested fix in a sandbox. By default, every PR waits for my approval.",
             proof: [
                 "Merged at OWASP (cve-lite-cli)",
@@ -332,7 +332,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
             headline: "A Shorts studio that *runs itself.*",
             hook: "Doomscroller turns long videos into captioned Shorts, posts them across several YouTube channels on a paced schedule, and learns from its own analytics what to post next.",
             proof: [
-                "Several channels, no one at the controls",
+                "Several channels, with quota guards and takedown-aware pauses",
                 "Experiments with post timing, titles, length, format",
                 "1,100+ automated tests",
             ],

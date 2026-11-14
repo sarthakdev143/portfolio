@@ -17,7 +17,10 @@ export async function POST(request: Request) {
   const row = buildSheetRow(result.value, {
     at: new Date(),
     country: request.headers.get("x-vercel-ip-country"),
-    referrer: request.headers.get("referer"),
+    // Where the visitor came from, as the page saw it (document.referrer). This
+    // request's own Referer is this site's address, so it's only a fallback for a
+    // client that didn't send the field.
+    referrer: result.value.referrer ?? request.headers.get("referer"),
     userAgent: request.headers.get("user-agent"),
   });
   const status = await forwardToSheet(row, process.env.CHECKIN_SHEET_URL);

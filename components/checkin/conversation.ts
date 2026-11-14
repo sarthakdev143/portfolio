@@ -1,6 +1,6 @@
 import type { HostFace, HostPose } from "@/components/host/model";
 import type { CheckinState, Step } from "@/lib/checkin/flow";
-import type { CheckinInput } from "@/lib/checkin/schema";
+import { REFERRER_MAX, type CheckinInput } from "@/lib/checkin/schema";
 import type { Visitor } from "@/lib/checkin/visitor";
 import { CHECKIN_PROMPTS } from "@/lib/copy";
 import { ROLES, type Role } from "@/lib/roles";
@@ -104,8 +104,10 @@ export function draftFor(step: Step, answers: Answers): Draft {
     }
 }
 
-/** The JSON body for POST /api/checkin. The honeypot input is named `company`. */
-export function buildPayload(answers: Answers, company: string, elapsedMs: number) {
+/** The JSON body for POST /api/checkin. The honeypot input is named `company`;
+ *  `referrer` is the page's `document.referrer` ("" for a direct visit), cut to the
+ *  length the server keeps. */
+export function buildPayload(answers: Answers, company: string, elapsedMs: number, referrer: string) {
     return {
         name: answers.name ?? "",
         email: answers.email ?? "",
@@ -115,6 +117,7 @@ export function buildPayload(answers: Answers, company: string, elapsedMs: numbe
         source: answers.source ?? "",
         honeypot: company,
         elapsedMs: Math.max(0, Math.round(elapsedMs)),
+        referrer: referrer.slice(0, REFERRER_MAX),
     };
 }
 

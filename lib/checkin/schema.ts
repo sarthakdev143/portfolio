@@ -9,6 +9,10 @@ export type CheckinInput = {
   source: string;
   honeypot: string;
   elapsedMs: number;
+  /** Where the visitor came from: the page's `document.referrer`, sent by the check-in.
+   *  "" is a direct visit (or one the browser didn't say); null means the client didn't
+   *  send the field at all, so the route may fall back to the request's Referer. */
+  referrer: string | null;
 };
 
 export type CheckinField = "name" | "email" | "linkedin" | "role" | "reason" | "source";
@@ -75,6 +79,30 @@ export function validateField(
   }
 }
 
+/** The longest referrer kept. Longer ones are cut, never refused. */
+export const REFERRER_MAX = 500;
+
+/**
+ * The referrer as stored: an http(s) URL, cut to REFERRER_MAX, or "" for a direct visit.
+ * The visitor can't fix a bad one, so it never fails the check-in: anything that isn't
+ * an http(s) URL is stored empty. Null only when the field wasn't sent at all.
+ */
+export function normalizeReferrer(raw: unknown): string | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== "string") return "";
+  const v = raw.trim();
+  // A real referrer fits well inside this; anything longer isn't worth parsing.
+  if (!v || v.length > 4096) return "";
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    return "";
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return "";
+  return u.href.slice(0, REFERRER_MAX);
+}
+
 const FIELDS: CheckinField[] = ["name", "email", "linkedin", "role", "reason", "source"];
 
 export function validateCheckin(
@@ -104,6 +132,7 @@ export function validateCheckin(
       source: out.source as string,
       honeypot: typeof o.honeypot === "string" ? o.honeypot : "",
       elapsedMs: typeof o.elapsedMs === "number" && Number.isFinite(o.elapsedMs) ? o.elapsedMs : 0,
+      referrer: normalizeReferrer(o.referrer),
     },
   };
 }

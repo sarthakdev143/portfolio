@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildSheetRow, forwardToSheet } from "./sheet";
 
-const v = { name: "A", email: "a@x.co", linkedin: null, role: "founder" as const, reason: "r", source: "s", honeypot: "", elapsedMs: 9000 };
+const v = { name: "A", email: "a@x.co", linkedin: null, role: "founder" as const, reason: "r", source: "s", honeypot: "", elapsedMs: 9000, referrer: null };
 const row = buildSheetRow(v, { at: new Date("2026-11-14T10:00:00Z"), country: "IN", referrer: null, userAgent: "UA" });
 
 describe("sheet", () => {

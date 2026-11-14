@@ -136,6 +136,14 @@ describe("CHAPTER_COPY", () => {
         }
     });
 
+    it("never headlines OSS-Scout's autopilot: by default every PR waits for approval", () => {
+        for (const { id } of ROLES) expect(CHAPTER_COPY["oss-scout"][id].headline).not.toMatch(/autopilot|automatic|on its own/i);
+    });
+
+    it("doesn't claim Doomscroller runs with no one at the controls (it has quota guards and takedown pauses)", () => {
+        for (const { id } of ROLES) expect(text(CHAPTER_COPY.doomscroller[id])).not.toMatch(/no one at the controls|nobody/i);
+    });
+
     it("gives each role its own framing of every chapter", () => {
         for (const ch of chapters) {
             const hooks = ROLES.map(({ id }) => CHAPTER_COPY[ch][id].hook);
@@ -223,7 +231,7 @@ describe("listJoin", () => {
 
 describe("PRIVACY", () => {
     const row = buildSheetRow(
-        { name: "P", email: "p@example.com", linkedin: null, role: "founder", reason: "r", source: "s", honeypot: "", elapsedMs: 0 },
+        { name: "P", email: "p@example.com", linkedin: null, role: "founder", reason: "r", source: "s", honeypot: "", elapsedMs: 0, referrer: null },
         { at: new Date(0), country: null, referrer: null, userAgent: null },
     );
 

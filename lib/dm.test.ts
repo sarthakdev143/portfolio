@@ -20,8 +20,8 @@ describe("validateDm", () => {
         });
     });
 
-    it("keeps the terminal's limits", () => {
-        expect(DM_LIMITS).toEqual({ name: 80, email: 254, messageMin: 2, messageMax: 500 });
+    it("keeps one set of limits for the form and the terminal (room for a founder's brief)", () => {
+        expect(DM_LIMITS).toEqual({ name: 80, email: 254, messageMin: 2, messageMax: 2000 });
     });
 
     it.each([
@@ -32,7 +32,7 @@ describe("validateDm", () => {
         [{ ...GOOD, email: "pri ya@example.com" }, "email"],
         [{ ...GOOD, email: `${"a".repeat(250)}@x.co` }, "email"],
         [{ ...GOOD, message: " a " }, "message"],
-        [{ ...GOOD, message: "x".repeat(501) }, "message"],
+        [{ ...GOOD, message: "x".repeat(2001) }, "message"],
     ] as const)("rejects %j on %s", (input, field) => {
         const r = validateDm(input);
         expect(r.ok).toBe(false);
@@ -48,7 +48,7 @@ describe("validateDm", () => {
     });
 
     it("allows exactly the limits", () => {
-        expect(validateDm({ ...GOOD, name: "x".repeat(80), message: "x".repeat(500) }).ok).toBe(true);
+        expect(validateDm({ ...GOOD, name: "x".repeat(80), message: "x".repeat(2000) }).ok).toBe(true);
         expect(validateDm({ ...GOOD, message: "ok" }).ok).toBe(true);
     });
 });

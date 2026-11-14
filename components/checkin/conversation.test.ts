@@ -1,5 +1,5 @@
 import { checkinReducer, initialCheckin, type CheckinState } from "@/lib/checkin/flow";
-import { validateCheckin, validateField, isLikelyBot } from "@/lib/checkin/schema";
+import { REFERRER_MAX, validateCheckin, validateField, isLikelyBot } from "@/lib/checkin/schema";
 import {
     OTHER,
     QUESTIONS,
@@ -149,7 +149,7 @@ describe("buildPayload", () => {
 
     it("is a body the API accepts, with the honeypot and timing", () => {
         expect(s.step).toBe("submitting");
-        const body = buildPayload(s.answers, "", 9123.6);
+        const body = buildPayload(s.answers, "", 9123.6, "https://www.linkedin.com/");
         expect(body).toEqual({
             name: "Priya Sharma",
             email: "p@x.co",
@@ -159,6 +159,7 @@ describe("buildPayload", () => {
             source: "GitHub",
             honeypot: "",
             elapsedMs: 9124,
+            referrer: "https://www.linkedin.com/",
         });
         const v = validateCheckin(JSON.parse(JSON.stringify(body)));
         expect(v.ok).toBe(true);
@@ -166,8 +167,16 @@ describe("buildPayload", () => {
     });
 
     it("carries a filled honeypot through, so the server can drop it", () => {
-        const v = validateCheckin(buildPayload(s.answers, "Acme", 9000));
+        const v = validateCheckin(buildPayload(s.answers, "Acme", 9000, ""));
         expect(v.ok && isLikelyBot(v.value)).toBe(true);
+    });
+
+    it("sends where the visitor came from, cut to what the server keeps; empty for a direct visit", () => {
+        expect(buildPayload(s.answers, "", 9000, "").referrer).toBe("");
+        const long = `https://example.com/${"a".repeat(800)}`;
+        expect(buildPayload(s.answers, "", 9000, long).referrer).toBe(long.slice(0, REFERRER_MAX));
+        const v = validateCheckin(JSON.parse(JSON.stringify(buildPayload(s.answers, "", 9000, "https://www.google.com/"))));
+        expect(v.ok && v.value.referrer).toBe("https://www.google.com/");
     });
 });
 

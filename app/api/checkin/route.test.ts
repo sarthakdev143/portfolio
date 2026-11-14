@@ -55,6 +55,34 @@ describe("POST /api/checkin", () => {
     expect(res.status).toBe(200);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+  describe("referrer", () => {
+    // The row the sheet received, from the mocked fetch's body.
+    const sent = () => JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    const withReferer = (body: unknown) =>
+      new Request("http://x/api/checkin", { method: "POST", body: JSON.stringify(body), headers: { referer: "https://sarthak.dev/?utm_source=x", "user-agent": "UA" } });
+
+    it("stores where the visitor came from (the page's referrer), not this request's Referer", async () => {
+      process.env.CHECKIN_SHEET_URL = "https://sheet";
+      await POST(withReferer({ ...good, referrer: "https://www.linkedin.com/" }));
+      expect(sent().referrer).toBe("https://www.linkedin.com/");
+    });
+    it("stores a direct visit as empty", async () => {
+      process.env.CHECKIN_SHEET_URL = "https://sheet";
+      await POST(withReferer({ ...good, referrer: "" }));
+      expect(sent().referrer).toBe("");
+    });
+    it("falls back to the Referer header only when the field is missing", async () => {
+      process.env.CHECKIN_SHEET_URL = "https://sheet";
+      await POST(withReferer(good));
+      expect(sent().referrer).toBe("https://sarthak.dev/?utm_source=x");
+    });
+    it("admits the visitor whatever the referrer holds", async () => {
+      process.env.CHECKIN_SHEET_URL = "https://sheet";
+      const res = await POST(withReferer({ ...good, referrer: "javascript:alert(1)".padEnd(9000, "x") }));
+      expect(res.status).toBe(200);
+      expect(sent().referrer).toBe("");
+    });
+  });
   it("honeypot returns 200 without forwarding", async () => {
     process.env.CHECKIN_SHEET_URL = "https://sheet";
     const res = await POST(req({ ...good, honeypot: "spam" }));

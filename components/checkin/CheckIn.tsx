@@ -152,7 +152,9 @@ export default function CheckIn({ onCheckedIn, onClose }: Props) {
                 const res = await fetch("/api/checkin", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(buildPayload(answers, company, performance.now() - startedAt.current)),
+                    body: JSON.stringify(
+                        buildPayload(answers, company, performance.now() - startedAt.current, document.referrer),
+                    ),
                     signal: controller.signal,
                 });
                 outcome = outcomeOf(res.status, await res.json().catch(() => null));

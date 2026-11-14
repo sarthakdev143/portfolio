@@ -9,7 +9,7 @@ export const DM_LIMITS = {
     name: 80,
     email: 254,
     messageMin: 2,
-    messageMax: 500,
+    messageMax: 2000,
 } as const;
 
 /** How long a send may hang before the visitor is told it didn't go through. */

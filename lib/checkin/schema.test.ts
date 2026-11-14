@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizeLinkedIn, validateCheckin, validateField, isLikelyBot } from "./schema";
+import { REFERRER_MAX, normalizeLinkedIn, normalizeReferrer, validateCheckin, validateField, isLikelyBot } from "./schema";
 
 const base = { name: "  Priya  ", email: "priya+hire@x.co", linkedin: "", role: "founder", reason: "Hiring", source: "LinkedIn", honeypot: "", elapsedMs: 9000 };
 
@@ -56,6 +56,47 @@ describe("validateCheckin", () => {
     expect(validateCheckin({ ...base, linkedin: "https://evil.com/in/x" })).toMatchObject({ ok: false, errors: { linkedin: expect.any(String) } });
     expect(validateCheckin(null)).toMatchObject({ ok: false });
     expect(validateCheckin("str")).toMatchObject({ ok: false });
+  });
+});
+
+describe("normalizeReferrer", () => {
+  it("keeps an http(s) referrer, as the URL parser writes it", () => {
+    expect(normalizeReferrer("https://www.linkedin.com/")).toBe("https://www.linkedin.com/");
+    expect(normalizeReferrer("  https://www.google.com  ")).toBe("https://www.google.com/");
+    expect(normalizeReferrer("http://news.ycombinator.com/item?id=1")).toBe("http://news.ycombinator.com/item?id=1");
+  });
+  it("is empty for a direct visit", () => {
+    expect(normalizeReferrer("")).toBe("");
+    expect(normalizeReferrer("   ")).toBe("");
+  });
+  it("is null only when the field wasn't sent", () => {
+    expect(normalizeReferrer(undefined)).toBeNull();
+    expect(normalizeReferrer(null)).toBeNull();
+  });
+  it("cuts a long one to REFERRER_MAX rather than refusing it", () => {
+    const long = `https://example.com/${"a".repeat(900)}`;
+    const out = normalizeReferrer(long);
+    expect(out).toHaveLength(REFERRER_MAX);
+    expect(long.startsWith(out as string)).toBe(true);
+  });
+  it("stores anything that isn't an http(s) URL as empty", () => {
+    for (const bad of ["javascript:alert(1)", "data:text/html,hi", "ftp://x.com/", "not a url", "=HYPERLINK(\"x\")", 42, {}, ["https://x.com"]]) {
+      expect(normalizeReferrer(bad)).toBe("");
+    }
+    expect(normalizeReferrer(`https://example.com/${"a".repeat(5000)}`)).toBe("");
+  });
+});
+
+describe("validateCheckin: referrer", () => {
+  it("never fails a check-in over its referrer", () => {
+    for (const referrer of ["javascript:alert(1)", "x".repeat(10_000), 7, "https://www.linkedin.com/"]) {
+      expect(validateCheckin({ ...base, referrer })).toMatchObject({ ok: true });
+    }
+  });
+  it("passes through what normalizeReferrer makes of it", () => {
+    expect(validateCheckin({ ...base, referrer: "https://www.google.com/" })).toMatchObject({ ok: true, value: { referrer: "https://www.google.com/" } });
+    expect(validateCheckin({ ...base, referrer: "" })).toMatchObject({ ok: true, value: { referrer: "" } });
+    expect(validateCheckin(base)).toMatchObject({ ok: true, value: { referrer: null } });
   });
 });
 
