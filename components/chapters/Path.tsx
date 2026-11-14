@@ -7,6 +7,7 @@ import { chaptersFor, skillsModeFor, type ChapterId, type Role } from "@/lib/rol
 import { useRole } from "@/components/role/RoleProvider";
 import Seam from "@/components/print/Seam";
 import WorkIndex from "@/components/work-index/WorkIndex";
+import DoomscrollerPlate from "@/components/three/scenes/DoomscrollerPlate";
 import DownbeatPlate from "@/components/three/scenes/DownbeatPlate";
 import InboxPlate from "@/components/three/scenes/InboxPlate";
 import OssScoutPlate from "@/components/three/scenes/OssScoutPlate";
@@ -61,12 +62,12 @@ export default function Path() {
     );
 }
 
-/** Each flagship's printed-3D plate; the rest print their proof until theirs lands. */
+/** Each flagship's printed-3D plate. */
 function sceneFor(id: FlagshipId): ReactNode {
     if (id === "8x") return <InboxPlate />;
     if (id === "downbeat") return <DownbeatPlate />;
     if (id === "oss-scout") return <OssScoutPlate />;
-    return undefined;
+    return <DoomscrollerPlate />;
 }
 
 function chapter(id: ChapterId, no: string, role: Role, flip: boolean): ReactNode {
