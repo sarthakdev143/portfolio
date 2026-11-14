@@ -1,5 +1,17 @@
-import { CHECKIN_PROMPTS, HOST_LINES, OPENING_COPY, firstName } from "./copy";
-import { ROLES } from "./roles";
+import {
+    CHAPTER_COPY,
+    CHECKIN_PROMPTS,
+    ENDING_LINES,
+    HOST_LINES,
+    OPENING_COPY,
+    firstName,
+    keepCaseParts,
+    splitAccent,
+    type ChapterCopy,
+} from "./copy";
+import { CHAPTER_ORDER, ROLES } from "./roles";
+
+const BUZZWORDS = /synerg|passionate|cutting[- ]edge|leverag|innovative|disrupt|rockstar|ninja|world[- ]class|seamless/i;
 
 describe("CHECKIN_PROMPTS", () => {
     it("has a line for every step, questions and after", () => {
@@ -82,5 +94,127 @@ describe("OPENING_COPY", () => {
     it("keeps the 8x PR count out of the opening", () => {
         expect(JSON.stringify(OPENING_COPY)).not.toMatch(/273/);
         expect(HOST_LINES.greeting).not.toMatch(/273/);
+    });
+});
+
+// ── Task 8: the role paths ─────────────────────────────────────────────────────
+
+describe("CHAPTER_COPY", () => {
+    const chapters = CHAPTER_ORDER.explorer;
+    const text = (c: ChapterCopy) => [c.kicker, c.headline, c.hook, ...c.proof].join(" ");
+    const every = () => chapters.flatMap((ch) => ROLES.map(({ id }) => ({ ch, role: id, copy: CHAPTER_COPY[ch][id] })));
+
+    it("covers all seven chapters", () => {
+        expect(Object.keys(CHAPTER_COPY).sort()).toEqual([...chapters].sort());
+    });
+
+    it("frames every chapter for every role: kicker, headline, hook and proof", () => {
+        for (const { copy } of every()) {
+            expect(copy.kicker).toMatch(/\S/);
+            expect(copy.headline).toMatch(/\S/);
+            expect(copy.hook).toMatch(/\S/);
+            expect(copy.proof.length).toBeGreaterThanOrEqual(1);
+            for (const p of copy.proof) expect(p).toMatch(/\S/);
+        }
+    });
+
+    it("leads the founder's 8x proof with the PR count", () => {
+        expect(CHAPTER_COPY["8x"].founder.proof.join(" ")).toContain("273");
+    });
+
+    it("keeps the 8x numbers inside the 8x chapter", () => {
+        for (const { ch, copy } of every()) {
+            if (ch === "8x") continue;
+            expect(text(copy)).not.toMatch(/273|\b23 days\b|\b(4|four) (creator )?languages\b/i);
+        }
+    });
+
+    it("gives each role its own framing of every chapter", () => {
+        for (const ch of chapters) {
+            const hooks = ROLES.map(({ id }) => CHAPTER_COPY[ch][id].hook);
+            expect(new Set(hooks).size).toBe(ROLES.length);
+        }
+    });
+
+    it("marks exactly one short accent in every headline", () => {
+        for (const { copy } of every()) {
+            expect(copy.headline.split("*")).toHaveLength(3);
+            const [, accent] = splitAccent(copy.headline);
+            expect(accent.trim()).toMatch(/\S/);
+            // .t-accent never wraps, so a long one would overflow a phone.
+            expect(accent.length).toBeLessThanOrEqual(20);
+        }
+    });
+
+    it("keeps the voice plain: no buzzwords, no exclamation marks", () => {
+        for (const { copy } of every()) {
+            expect(text(copy)).not.toMatch(BUZZWORDS);
+            expect(text(copy)).not.toContain("!");
+        }
+    });
+
+    it("says nothing the facts rule out", () => {
+        for (const { copy } of every()) {
+            // "full" ownership, never "sole"; no "by night"; Downbeat's beat accuracy only as
+            // "cuts land on the beat"; the PDF bug is never a confidentiality issue; merges
+            // were gated by CI and AI reviews, not "e2e on every merge" or reviewed by hand;
+            // "four startups" is the opening's line and is never enumerated.
+            expect(text(copy)).not.toMatch(
+                /\bsole(ly)?\b|by night|98\s?%|40\s?ms|confidential|\be2e\b|personally review|four startups/i,
+            );
+        }
+    });
+
+    it("leaves age to the one line in the origins body", () => {
+        for (const { copy } of every()) {
+            expect(text(copy)).not.toMatch(/(?<![\w.,])1[78](?![\w.,%])|years? old|\bteen|\bage(d)?\b/i);
+        }
+    });
+});
+
+describe("ENDING_LINES", () => {
+    it("closes each path with its own line", () => {
+        const lines = ROLES.map(({ id }) => ENDING_LINES[id]);
+        for (const l of lines) expect(l).toMatch(/\S/);
+        expect(new Set(lines).size).toBe(ROLES.length);
+    });
+
+    it("keeps to the site's voice and leaves the 8x number in its chapter", () => {
+        for (const { id } of ROLES) {
+            expect(ENDING_LINES[id]).not.toMatch(BUZZWORDS);
+            expect(ENDING_LINES[id]).not.toMatch(/!|273/);
+        }
+    });
+});
+
+describe("splitAccent", () => {
+    it("splits a headline around its starred accent", () => {
+        expect(splitAccent("Handed a platform. *Owned it* end to end.")).toEqual([
+            "Handed a platform. ",
+            "Owned it",
+            " end to end.",
+        ]);
+    });
+
+    it("returns plain text whole", () => {
+        expect(splitAccent("Plain.")).toEqual(["Plain.", "", ""]);
+    });
+});
+
+describe("keepCaseParts", () => {
+    it("picks out lowercase brands and units, so capitals don't print 8X or 3 S", () => {
+        expect(keepCaseParts("RavWolf, iMerit, 8x")).toEqual(["RavWolf, ", "iMerit", ", ", "8x", ""]);
+        expect(keepCaseParts("P90 ≤ 250 ms, about 3 s")).toEqual(["P90 ≤ 250 ", "ms", ", about 3 ", "s", ""]);
+    });
+
+    it("leaves words that merely contain them alone", () => {
+        expect(keepCaseParts("sections, 8xx, msg")).toEqual(["sections, 8xx, msg"]);
+    });
+});
+
+describe("HOST_LINES and the 8x number", () => {
+    it("never carries 273, in its strings or in what its lines say", () => {
+        expect(JSON.stringify(HOST_LINES)).not.toContain("273");
+        expect(HOST_LINES.returning("Asha") + HOST_LINES.met("Asha")).not.toContain("273");
     });
 });

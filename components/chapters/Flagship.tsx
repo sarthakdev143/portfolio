@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 import { EXPERIENCE_DATA, PROJECTS } from "@/lib/config";
-import type { ChapterId } from "@/lib/roles";
+import { CHAPTER_COPY, type ChapterCopy } from "@/lib/copy";
+import type { ChapterId, Role } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import RegistrationMark from "@/components/print/RegistrationMark";
 import MagneticButton from "@/components/print/MagneticButton";
 import ChapterLabel, { CHAPTER_NAMES } from "./ChapterLabel";
+import ChapterFooter from "./ChapterFooter";
+import { Headline, Kicker, ProofList } from "./Framing";
 import HowItWorks, { Steps } from "./HowItWorks";
 import type { Diagram } from "@/components/ProjectSchematic";
 
@@ -19,17 +22,16 @@ export function isFlagship(id: ChapterId): id is FlagshipId {
 type StepNode = { label: string; sub?: string };
 type Metric = { value: string; label: string };
 
-/** Everything a flagship spread prints, read straight from lib/config. */
-type FlagshipView = {
+/** Everything a flagship spread prints: the role's framing (lib/copy) over the record
+ *  (lib/config). The framing is the headline, kicker, lede and proof; the record is the
+ *  rest, and it prints the same for every role. */
+type FlagshipView = ChapterCopy & {
     name: string;
     meta: string;
-    headline: ReactNode;
     /** A mono line under the headline: role, company, dates. */
     byline?: ReactNode;
-    hook: string;
     metrics?: Metric[];
     body: string[];
-    proof: string[];
     stack: string[];
     link?: { href: string; label: string };
     how: { paragraphs: string[]; list?: string[]; steps?: StepNode[][]; caption?: string };
@@ -48,28 +50,24 @@ function stepsOf(d: Diagram): StepNode[][] {
     }
 }
 
-function view(id: FlagshipId): FlagshipView {
+function view(id: FlagshipId, role: Role): FlagshipView {
+    const framing = CHAPTER_COPY[id][role];
     if (id === "8x") {
         const job = EXPERIENCE_DATA[0];
-        const [hook, built, ...internals] = job.highlights;
+        // highlights[0] (hired from the trial, full ownership) is this job's line in Career;
+        // here the role's lede says it in that reader's terms.
+        const [, built, ...internals] = job.highlights;
         return {
+            ...framing,
             name: CHAPTER_NAMES["8x"],
             meta: "Flagship · Work",
-            // Placeholder headline until Task 8's per-role copy lands.
-            headline: (
-                <>
-                    Handed a platform. <em className="t-accent">Owned it</em> end to end.
-                </>
-            ),
             byline: (
                 <>
                     {job.role} · <span className="normal-case">{job.company}</span> · {job.location} · {job.period}
                 </>
             ),
-            hook,
             metrics: job.metrics,
             body: built ? [built] : [],
-            proof: [],
             stack: job.techStack,
             how: { paragraphs: [], list: internals },
         };
@@ -77,13 +75,13 @@ function view(id: FlagshipId): FlagshipView {
     const p = PROJECTS.find((x) => x.slug === id);
     if (!p) throw new Error(`No project for flagship "${id}"`);
     const isSource = p.link.includes("github.com");
+    // The project's own write-up (desc) and its diagram sit in "How it works"; the lede
+    // and proof above it are the role's.
     return {
+        ...framing,
         name: CHAPTER_NAMES[id],
         meta: "Flagship · Project",
-        headline: p.tagline,
-        hook: p.hook,
         body: [],
-        proof: p.diagram.caption.split(" · "),
         stack: p.tech,
         link: { href: p.link, label: isSource ? "Read the source" : "Open the live app" },
         how: { paragraphs: [p.desc], steps: stepsOf(p.diagram as Diagram), caption: p.diagram.caption },
@@ -93,6 +91,7 @@ function view(id: FlagshipId): FlagshipView {
 export default function Flagship({
     id,
     no,
+    role,
     flip = false,
     scene,
     howItWorksOpen,
@@ -100,13 +99,15 @@ export default function Flagship({
     id: FlagshipId;
     /** Two-digit position in the visitor's path, e.g. "02". */
     no: string;
+    /** Whose framing to print. */
+    role: Role;
     /** Mirror the spread so consecutive flagships alternate sides. */
     flip?: boolean;
     /** The printed-3D centrepiece (Tasks 9–12). Without one, the plate shows a proof. */
     scene?: ReactNode;
     howItWorksOpen: boolean;
 }) {
-    const v = view(id);
+    const v = view(id, role);
     const titleId = `${id}-title`;
     const textCol = flip ? "lg:col-start-8 lg:col-span-5" : "lg:col-start-1 lg:col-span-5";
     const stageCol = flip ? "lg:col-start-1 lg:col-span-6" : "lg:col-start-7 lg:col-span-6";
@@ -121,9 +122,12 @@ export default function Flagship({
 
             <div className={cn("mt-10 grid grid-cols-1 gap-y-10 lg:mt-14 lg:grid-cols-12 lg:gap-x-12 lg:gap-y-12", rows)}>
                 <header className={cn("lg:col-span-11 lg:row-start-1", flip && "lg:col-start-2 lg:text-right")}>
-                    <p className="t-signature">{v.name}</p>
-                    <h2 id={titleId} className="t-chapter mt-3">
-                        {v.headline}
+                    <div className={cn("flex flex-wrap items-baseline gap-x-5 gap-y-2", flip && "lg:justify-end")}>
+                        <p className="t-signature">{v.name}</p>
+                        <Kicker text={v.kicker} />
+                    </div>
+                    <h2 id={titleId} className="t-chapter mt-4">
+                        <Headline text={v.headline} />
                     </h2>
                     {v.byline && <p className="t-label mt-6">{v.byline}</p>}
                 </header>
@@ -144,16 +148,7 @@ export default function Flagship({
                 </div>
 
                 <div className={cn(textCol, rowB)}>
-                    {v.proof.length > 0 && (
-                        <ul aria-label="Proof" className="flex flex-col gap-2.5">
-                            {v.proof.map((p) => (
-                                <li key={p} className="flex items-center gap-3 font-mono text-[13px] font-semibold uppercase tracking-[0.08em]">
-                                    <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 bg-orange" />
-                                    {p}
-                                </li>
-                            ))}
-                        </ul>
-                    )}
+                    {v.proof.length > 0 && <ProofList items={v.proof} />}
 
                     <div className={v.proof.length > 0 ? "mt-8" : undefined}>
                         <p className="t-label">Stack</p>
@@ -198,6 +193,8 @@ export default function Flagship({
                     </HowItWorks>
                 </div>
             </div>
+
+            <ChapterFooter id={id} role={role} />
         </div>
     );
 }

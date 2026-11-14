@@ -1,9 +1,11 @@
 import { SITE_CONFIG } from "@/lib/config";
 import RegistrationMark from "@/components/print/RegistrationMark";
 import MagneticButton from "@/components/print/MagneticButton";
+import EndingLine from "./EndingLine";
 
-// The shared ending: an invitation, and every way to answer it. Task 14 brings the
-// host with his laptop, the per-role closing line and the inline DM form.
+// The shared ending: an invitation, and every way to answer it, closing on a line written
+// for the visitor's role (ENDING_LINES). Task 14 brings the host with his laptop and the
+// inline DM form.
 
 const github = SITE_CONFIG.socials.github;
 const linkedin = SITE_CONFIG.socials.linkedin;
@@ -31,10 +33,7 @@ export default function Ending() {
                         <h2 id="contact-title" className="t-mega">
                             Let’s <em className="t-accent">talk.</em>
                         </h2>
-                        <p className="t-lede mt-10">
-                            If something here is close to what you’re building, or you just want to compare
-                            notes, write to me.
-                        </p>
+                        <EndingLine className="mt-10" />
                         <div className="mt-10 flex flex-wrap gap-4">
                             <MagneticButton href={`mailto:${SITE_CONFIG.email}`} className="btn-ink">
                                 Write to me <span aria-hidden="true">→</span>

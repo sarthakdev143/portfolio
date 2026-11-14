@@ -1,7 +1,11 @@
 import { ACHIEVEMENTS, EDUCATION } from "@/lib/config";
 import { ageOn } from "@/lib/age";
+import { CHAPTER_COPY } from "@/lib/copy";
+import type { Role } from "@/lib/roles";
 import RegistrationMark from "@/components/print/RegistrationMark";
 import ChapterLabel from "./ChapterLabel";
+import ChapterFooter from "./ChapterFooter";
+import { Headline, Kicker, ProofList } from "./Framing";
 
 // The one place age appears: once, in body text, never as a headline or a stat.
 // It is his age when the RavWolf internship began (October 2025), so it never goes
@@ -17,10 +21,11 @@ function split(entry: string): { title: string; detail?: string } {
     return { title: entry.slice(0, at), detail: detail.charAt(0).toUpperCase() + detail.slice(1) };
 }
 
-export default function Origins({ no }: { no: string }) {
+export default function Origins({ no, role }: { no: string; role: Role }) {
     const age = ageOn(INTERNSHIP_START);
     const [headBoy, ...prizes] = ACHIEVEMENTS.map(split);
     const [degree, school] = EDUCATION;
+    const copy = CHAPTER_COPY.origins[role];
 
     return (
         <div className="wrap py-[clamp(72px,10vw,150px)]">
@@ -28,20 +33,22 @@ export default function Origins({ no }: { no: string }) {
 
             <div className="mt-10 grid gap-14 lg:mt-14 lg:grid-cols-12 lg:gap-x-12">
                 <div className="lg:col-span-7">
-                    <h2 id="origins-title" className="t-chapter">
-                        Head Boy by day, <em className="t-accent">intern</em> by night.
+                    <Kicker text={copy.kicker} />
+                    <h2 id="origins-title" className="t-chapter mt-4">
+                        <Headline text={copy.headline} />
                     </h2>
-                    <p className="t-lede mt-10">It started in Indore, at Little Wonders Convent School.</p>
+                    <p className="t-lede mt-10">{copy.hook}</p>
+                    {/* The same for every role: the story, and the one place age is said. */}
                     <p className="t-body mt-6 text-ink">
-                        While still in school ({age}), I led the student council as Head Boy and, at the same time,
-                        worked as a frontend intern at RavWolf, building React interfaces and wiring Python APIs into
-                        an early-stage AI product.
+                        While still in school ({age}) and Head Boy, I was also a frontend intern at RavWolf,
+                        building React interfaces and wiring Python APIs into an early-stage AI product.
                     </p>
                     <p className="t-body mt-5">
                         Class XII wrapped up in 2026 on the ISC board. Then came a founding-engineer seat at
                         Augment Infotech, seven enterprise accounts across four timezones, and after that, 8x.
                         These days I’m also working toward a B.Tech in IoT &amp; Cybersecurity.
                     </p>
+                    <ProofList items={copy.proof} className="mt-8" />
                 </div>
 
                 <aside aria-label="Education and honours" className="lg:col-span-5 lg:col-start-8 lg:pt-4">
@@ -79,6 +86,8 @@ export default function Origins({ no }: { no: string }) {
                     </div>
                 </aside>
             </div>
+
+            <ChapterFooter id="origins" role={role} />
         </div>
     );
 }
