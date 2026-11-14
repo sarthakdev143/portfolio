@@ -7,7 +7,8 @@ import { chaptersFor, skillsModeFor, type ChapterId, type Role } from "@/lib/rol
 import { useRole } from "@/components/role/RoleProvider";
 import Seam from "@/components/print/Seam";
 import WorkIndex from "@/components/work-index/WorkIndex";
-import Flagship, { isFlagship } from "./Flagship";
+import DownbeatPlate from "@/components/three/scenes/DownbeatPlate";
+import Flagship, { isFlagship, type FlagshipId } from "./Flagship";
 import Career from "./Career";
 import Origins from "./Origins";
 import Skills from "./Skills";
@@ -58,9 +59,24 @@ export default function Path() {
     );
 }
 
+/** Each flagship's printed-3D plate; the rest print their proof until theirs lands. */
+function sceneFor(id: FlagshipId): ReactNode {
+    if (id === "downbeat") return <DownbeatPlate />;
+    return undefined;
+}
+
 function chapter(id: ChapterId, no: string, role: Role, flip: boolean): ReactNode {
     if (isFlagship(id)) {
-        return <Flagship id={id} no={no} role={role} flip={flip} howItWorksOpen={role === "engineer"} />;
+        return (
+            <Flagship
+                id={id}
+                no={no}
+                role={role}
+                flip={flip}
+                howItWorksOpen={role === "engineer"}
+                scene={sceneFor(id)}
+            />
+        );
     }
     if (id === "career") return <Career no={no} role={role} />;
     if (id === "origins") return <Origins no={no} role={role} />;

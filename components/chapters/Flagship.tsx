@@ -215,12 +215,19 @@ function Metrics({ metrics }: { metrics: Metric[] }) {
     );
 }
 
-/** The plate a printed scene lands on. Until one does, it shows a two-ink proof. */
+/** The plate a printed scene lands on. Until one does, it shows a two-ink proof. A
+ *  scene's plate is square on phones: at 4:3 it would be too short to hold the scene
+ *  and its controls. */
 function Stage({ no, name, scene }: { no: string; name: string; scene?: ReactNode }) {
     return (
         <figure>
             <div className="relative">
-                <div className="relative aspect-[4/3] overflow-hidden rounded-[14px] border-2 border-ink bg-sheet lg:aspect-[5/6]">
+                <div
+                    className={cn(
+                        "relative overflow-hidden rounded-[14px] border-2 border-ink bg-sheet lg:aspect-[5/6]",
+                        scene ? "aspect-square sm:aspect-[4/3]" : "aspect-[4/3]",
+                    )}
+                >
                     {scene ?? <Proof no={no} />}
                 </div>
                 <CropMarks />
