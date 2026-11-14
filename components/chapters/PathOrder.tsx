@@ -1,11 +1,10 @@
 "use client";
 
 import { Fragment, useEffect, useRef, type ReactNode } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { chaptersFor, isFlipped, type ChapterId } from "@/lib/roles";
 import { useRole } from "@/components/role/RoleProvider";
 import Seam from "@/components/print/Seam";
+import { remeasureSoon } from "./HowItWorks";
 
 // The one island that knows the path's order. The chapters themselves are rendered on
 // the server (Path), once; this sets them in the reader's order, each in its section,
@@ -27,10 +26,44 @@ export default function PathOrder({ chapters }: { chapters: Record<ChapterId, Re
             mounted.current = true; // the first layout is measured when the triggers are made
             return;
         }
-        gsap.registerPlugin(ScrollTrigger);
-        const frame = requestAnimationFrame(() => ScrollTrigger.refresh());
-        return () => cancelAnimationFrame(frame);
+        remeasureSoon();
     }, [role]);
+
+    // On a first view the chapters below the cover hold an estimated height until they
+    // first come near (globals.css, "Lazy layout"); when a real one arrives, everything
+    // below moves, so the scroll triggers re-measure. (Any other change in a section's
+    // height, a panel opening, say, asks for the same, once per frame.)
+    useEffect(() => {
+        const heights = new WeakMap<Element, number>();
+        const ro = new ResizeObserver((entries) => {
+            let moved = false;
+            for (const e of entries) {
+                const h = e.borderBoxSize?.[0]?.blockSize ?? e.contentRect.height;
+                const was = heights.get(e.target);
+                heights.set(e.target, h);
+                if (was !== undefined && Math.abs(was - h) > 1) moved = true;
+            }
+            if (moved) remeasureSoon();
+        });
+        document.querySelectorAll("[data-chapter], #skills, #contact").forEach((el) => ro.observe(el));
+        return () => ro.disconnect();
+    }, []);
+
+    // An in-page jump (the header's links, the terminal's) can land past chapters never
+    // laid out, whose real heights would then arrive above the reader as they scroll back.
+    // So the first jump lays the whole page out, before the browser scrolls to its target.
+    useEffect(() => {
+        const root = document.documentElement;
+        if (!root.hasAttribute("data-lazy-layout")) return;
+        const onClick = (e: MouseEvent) => {
+            if (e.target instanceof Element && e.target.closest('a[href^="#"]')) {
+                root.removeAttribute("data-lazy-layout");
+                document.removeEventListener("click", onClick, true);
+            }
+        };
+        document.addEventListener("click", onClick, true);
+        return () => document.removeEventListener("click", onClick, true);
+    }, []);
 
     return (
         <>

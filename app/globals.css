@@ -731,6 +731,14 @@
       animation: opening-rise 1050ms cubic-bezier(0.16, 1, 0.3, 1) both;
     }
 
+    /* The headline's lines wait with their tops already showing above the mask, and
+       rise from there. So the first frame paints a large piece of the headline: it is
+       the page's LCP, at first paint, and nothing smaller painted later (the host's
+       bubble face) can take that over. */
+    .opening-title .mask-line-inner {
+      animation-name: opening-rise-title;
+    }
+
     .opening-title .mask-line:nth-child(1) .mask-line-inner {
       animation-delay: 380ms;
     }
@@ -785,6 +793,15 @@
   @keyframes opening-rise {
     from {
       transform: translateY(110%);
+    }
+    to {
+      transform: none;
+    }
+  }
+
+  @keyframes opening-rise-title {
+    from {
+      transform: translateY(70%);
     }
     to {
       transform: none;
@@ -1397,6 +1414,31 @@
   @keyframes checkin-fade {
     to {
       opacity: 1;
+    }
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Lazy layout (first views). On a plain navigation to the top of the page
+   (app/layout.tsx marks <html> data-lazy-layout), the chapters below the cover are
+   laid out and painted as they come near, not all in the first frame: about four
+   fifths of the first style and layout work is for content nobody can see yet.
+   Until then each holds an estimated height, and remembers its real one after
+   (`auto`); PathOrder re-measures the scroll triggers when a height arrives, and
+   drops the mark (the whole page laid out) on the first in-page jump.
+   The index is left out: its preview card can hang past the section's edge, and
+   the paint containment content-visibility brings would clip it.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+@layer components {
+  :root[data-lazy-layout] :is([data-chapter]:not(#index), #skills, #contact) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 1500px;
+  }
+
+  @media (min-width: 1024px) {
+    :root[data-lazy-layout] :is([data-chapter]:not(#index), #skills, #contact) {
+      contain-intrinsic-block-size: auto 1350px;
     }
   }
 }

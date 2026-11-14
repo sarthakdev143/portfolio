@@ -1,7 +1,7 @@
 // app/layout.tsx
 import type { Metadata, Viewport } from "next";
 import { Archivo, Instrument_Serif, JetBrains_Mono } from "next/font/google";
-import Script from "next/script";
+import Analytics from "@/components/Analytics";
 import SmoothScroll from "@/components/SmoothScroll";
 import Grain from "@/components/print/Grain";
 import "./globals.css";
@@ -47,26 +47,30 @@ export const viewport: Viewport = {
   colorScheme: "light",
 };
 
+// Runs in <head>, before the page is parsed. A plain navigation that starts at the top
+// of the page (no #anchor; not a reload or back/forward, which restore a scroll offset
+// into the page) marks <html> data-lazy-layout, and globals.css then lays out the
+// chapters below the cover only as they come near (content-visibility), so the first
+// frame doesn't lay out the whole page. Anything else gets the whole page laid out at
+// once, so a restored or anchored scroll lands where it should.
+const LAZY_LAYOUT = `try{var n=performance.getEntriesByType("navigation")[0];if(!location.hash&&(!n||n.type==="navigate"))document.documentElement.setAttribute("data-lazy-layout","")}catch(e){}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={cn(archivo.variable, instrumentSerif.variable, jetbrainsMono.variable)}>
+    // suppressHydrationWarning: the script above may add data-lazy-layout before hydration.
+    <html
+      lang="en"
+      className={cn(archivo.variable, instrumentSerif.variable, jetbrainsMono.variable)}
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: LAZY_LAYOUT }} />
+      </head>
       <body className="antialiased">
         <SmoothScroll>{children}</SmoothScroll>
         <Grain />
-        {/* Google tag (gtag.js) */}
-        <Script
-          src="https://www.googletagmanager.com/gtag/js?id=G-JH022B3HQH"
-          strategy="afterInteractive"
-        />
-        <Script id="google-analytics" strategy="afterInteractive">
-          {`
-            window.dataLayer = window.dataLayer || [];
-            function gtag(){dataLayer.push(arguments);}
-            gtag('js', new Date());
-
-            gtag('config', 'G-JH022B3HQH');
-          `}
-        </Script>
+        {/* Google tag (gtag.js), on first interaction or a few idle seconds after load. */}
+        <Analytics />
       </body>
     </html>
   );
