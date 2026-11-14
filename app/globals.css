@@ -368,31 +368,19 @@
     padding-bottom: 0.16em;
   }
 
-  /* Misregister: the key (ink) copy is the real text; two colour plates print
-     behind it in multiply, each nudged off register. Plates take one flat ink,
-     whatever colours the children set, like a real separation. */
+  /* Misregister: the text prints once, in its own colours; the blue and orange
+     plates are hard text-shadows under it, each nudged off register. Shadows are
+     paint only (no extra text, no layout) and inherit into nested markup, so an
+     accent <em> gets the same plates. Each plate sits at rest + t × spread:
+     Misregister.tsx sets rest and spread inline, GSAP tweens t from 1 to 0. */
   .misreg {
-    position: relative;
-    display: inline-block;
-  }
-
-  .misreg-plate {
-    position: absolute;
-    inset: 0;
-    mix-blend-mode: multiply;
-    pointer-events: none;
-    user-select: none;
-    transform: translate(var(--misreg-x), var(--misreg-y));
-  }
-
-  .misreg-plate,
-  .misreg-plate * {
-    color: var(--misreg-ink) !important;
-  }
-
-  /* Positioned, and last in source, so it prints over the transformed plates. */
-  .misreg-key {
-    position: relative;
+    --misreg-blue-t: 0;
+    --misreg-orange-t: 0;
+    text-shadow:
+      calc(var(--misreg-blue-x) + var(--misreg-blue-t) * var(--misreg-blue-dx))
+        calc(var(--misreg-blue-y) + var(--misreg-blue-t) * var(--misreg-blue-dy)) 0 var(--color-blue),
+      calc(var(--misreg-orange-x) + var(--misreg-orange-t) * var(--misreg-orange-dx))
+        calc(var(--misreg-orange-y) + var(--misreg-orange-t) * var(--misreg-orange-dy)) 0 var(--color-orange);
   }
 
   /* Where motion will play, the server HTML already holds each primitive's first
@@ -403,8 +391,9 @@
       transform: translateY(110%); /* MaskReveal's FROM_Y_PERCENT */
     }
 
-    .misreg-plate {
-      transform: translate(var(--misreg-from-x), var(--misreg-from-y));
+    .misreg {
+      --misreg-blue-t: 1;
+      --misreg-orange-t: 1;
     }
   }
 }

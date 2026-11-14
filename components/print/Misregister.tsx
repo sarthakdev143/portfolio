@@ -6,25 +6,33 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { cn } from "@/lib/utils";
 import { prefersReducedMotion, useReducedMotion } from "./useReducedMotion";
 
-// Two-colour riso over a key plate. The children print three times: an orange and a
-// blue plate in multiply, then the ink (key) copy on top, which is the only one a
-// reader, screen reader or selection ever sees. On enter the plates slide from well
-// off register into near-register, and stop a hair short: the 1–2px fringe is the
-// print, not a bug.
+// Two-colour riso under a key plate. The text prints once, in its own colours, and the
+// blue and orange plates are hard text-shadows beneath it, so the DOM (and textContent,
+// crawlers, link previews, screen readers) holds each word exactly once. Shadows inherit,
+// so nested markup such as an accent <em> carries the same plates.
 //
-// The plates' first frame is in globals.css (.misreg-plate), so it's set before
-// hydration. Under reduced motion they simply rest at the settled offset.
-//
-// Children should be text (and currentColor icons). Plates force one flat colour, but
-// backgrounds or ids in the children would print, or repeat, on every plate.
+// On enter the plates slide from well off register into near-register and stop a hair
+// short: the 1–2px fringe is the print, not a bug. The first frame is in globals.css
+// (.misreg), so it's set before hydration; under reduced motion the plates simply rest
+// at the settled offset.
 
 type Offset = { x: number; y: number };
-type Plate = { name: string; ink: string; from: Offset; rest: Offset };
+type Plate = { name: "blue" | "orange"; from: Offset; rest: Offset };
 
 const PLATES: readonly Plate[] = [
-    { name: "orange", ink: "var(--color-orange)", from: { x: 7, y: 4 }, rest: { x: 1.5, y: 1 } },
-    { name: "blue", ink: "var(--color-blue)", from: { x: -7, y: -5 }, rest: { x: -1.5, y: -1 } },
+    { name: "orange", from: { x: 7, y: 4 }, rest: { x: 1.5, y: 1 } },
+    { name: "blue", from: { x: -7, y: -5 }, rest: { x: -1.5, y: -1 } },
 ];
+
+// Each plate's offset is rest + t × spread (see .misreg); GSAP tweens t from 1 to 0.
+const PLATE_VARS = Object.fromEntries(
+    PLATES.flatMap((p) => [
+        [`--misreg-${p.name}-x`, `${p.rest.x}px`],
+        [`--misreg-${p.name}-y`, `${p.rest.y}px`],
+        [`--misreg-${p.name}-dx`, `${p.from.x - p.rest.x}px`],
+        [`--misreg-${p.name}-dy`, `${p.from.y - p.rest.y}px`],
+    ]),
+) as CSSProperties;
 
 type Props = {
     children: ReactNode;
@@ -46,7 +54,6 @@ export default function Misregister({ children, className, delay = 0, start = "t
         gsap.registerPlugin(ScrollTrigger);
 
         const ctx = gsap.context(() => {
-            const plates = gsap.utils.toArray<HTMLElement>(":scope > .misreg-plate", el);
             const tl = gsap.timeline({
                 delay,
                 scrollTrigger: {
@@ -60,8 +67,8 @@ export default function Misregister({ children, className, delay = 0, start = "t
                 },
             });
             PLATES.forEach((p, i) => {
-                // From the CSS first frame (parsed as x/y) into near-register.
-                tl.to(plates[i], { x: p.rest.x, y: p.rest.y, duration: 1.4, ease: "expo.out" }, i * 0.08);
+                // From the CSS first frame (t = 1) into near-register (t = 0).
+                tl.to(el, { [`--misreg-${p.name}-t`]: 0, duration: 1.4, ease: "expo.out" }, i * 0.08);
             });
         }, el);
 
@@ -69,27 +76,8 @@ export default function Misregister({ children, className, delay = 0, start = "t
     }, [reduced, delay, start]);
 
     return (
-        <span ref={ref} className={cn("misreg", className)}>
-            {PLATES.map((p) => (
-                <span
-                    key={p.name}
-                    aria-hidden="true"
-                    inert
-                    className="misreg-plate"
-                    style={
-                        {
-                            "--misreg-ink": p.ink,
-                            "--misreg-x": `${p.rest.x}px`,
-                            "--misreg-y": `${p.rest.y}px`,
-                            "--misreg-from-x": `${p.from.x}px`,
-                            "--misreg-from-y": `${p.from.y}px`,
-                        } as CSSProperties
-                    }
-                >
-                    {children}
-                </span>
-            ))}
-            <span className="misreg-key">{children}</span>
+        <span ref={ref} className={cn("misreg", className)} style={PLATE_VARS}>
+            {children}
         </span>
     );
 }
