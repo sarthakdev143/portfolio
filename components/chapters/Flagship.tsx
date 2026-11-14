@@ -6,7 +6,8 @@ import RegistrationMark from "@/components/print/RegistrationMark";
 import MagneticButton from "@/components/print/MagneticButton";
 import ChapterLabel, { CHAPTER_NAMES } from "./ChapterLabel";
 import ChapterFooter from "./ChapterFooter";
-import { framingFor, type RoleFraming } from "./framingFor";
+import { framingFor } from "./framingFor";
+import type { ChapterCopy } from "@/lib/chapterCopy";
 import HowItWorks, { Steps } from "./HowItWorks";
 import { ChapterNo, RoleHeadline, RoleKicker, RoleProof, RoleText } from "./RoleCopy";
 import type { Diagram } from "@/lib/schematic";
@@ -23,7 +24,8 @@ type Metric = { value: string; label: string };
 /** Everything a flagship spread prints: the role's framing (lib/copy, every role's) over
  *  the record (lib/config), which prints the same for every role. */
 type FlagshipView = {
-    framing: RoleFraming;
+    /** The explorer's framing (the server's); the islands switch it per role. */
+    framing: ChapterCopy;
     name: string;
     meta: string;
     /** A mono line under the headline: role, company, dates. */
@@ -109,10 +111,10 @@ export default function Flagship({
                 <header className="flagship-head lg:row-start-1">
                     <div className="flagship-kicker flex flex-wrap items-baseline gap-x-5 gap-y-2">
                         <p className="t-signature">{v.name}</p>
-                        <RoleKicker texts={v.framing.kicker} />
+                        <RoleKicker id={id} explorer={v.framing.kicker} />
                     </div>
                     <h2 id={titleId} className="t-chapter mt-4">
-                        <RoleHeadline texts={v.framing.headline} />
+                        <RoleHeadline id={id} explorer={v.framing.headline} />
                     </h2>
                     {v.byline && <p className="t-label mt-6">{v.byline}</p>}
                 </header>
@@ -121,7 +123,7 @@ export default function Flagship({
 
                 <div className={cn("flagship-text", rowA)}>
                     <p className="t-lede">
-                        <RoleText texts={v.framing.hook} />
+                        <RoleText id={id} explorer={v.framing.hook} />
                     </p>
                     {v.body.map((t) => (
                         <p key={t} className="t-body mt-5">
@@ -136,7 +138,7 @@ export default function Flagship({
 
                 <div className={cn("flagship-text", rowB)}>
                     {/* Every role's framing has proof lines (lib/copy.test.ts). */}
-                    <RoleProof lists={v.framing.proof} />
+                    <RoleProof id={id} explorer={v.framing.proof} />
 
                     <div className="mt-8">
                         <p className="t-label">Stack</p>

@@ -20,16 +20,16 @@ export default function WorkIndex() {
 
             <div className="mt-10 grid gap-8 lg:mt-14 lg:grid-cols-12 lg:gap-x-12">
                 <div className="lg:col-span-7">
-                    <RoleKicker texts={copy.kicker} />
+                    <RoleKicker id="index" explorer={copy.kicker} />
                     <h2 id="index-title" className="t-chapter mt-4">
-                        <RoleHeadline texts={copy.headline} />
+                        <RoleHeadline id="index" explorer={copy.headline} />
                     </h2>
                 </div>
                 <div className="lg:col-span-4 lg:col-start-9 lg:self-end">
                     <p className="t-lede">
-                        <RoleText texts={copy.hook} />
+                        <RoleText id="index" explorer={copy.hook} />
                     </p>
-                    <RoleProof lists={copy.proof} className="mt-6" />
+                    <RoleProof id="index" explorer={copy.proof} className="mt-6" />
                 </div>
             </div>
 

@@ -1,16 +1,17 @@
 "use client";
 
-import type { ByRole } from "@/lib/roles";
+import type { ChapterId } from "@/lib/roles";
 import { useRole } from "@/components/role/RoleProvider";
+import { useRoleCopy } from "./roleCopyStore";
 
-// The reader's running foot under a chapter (ChapterFooter works out every role's).
+// The reader's running foot under a chapter (lib/chapterFeet). Explorers and founders
+// read on without one, so the server renders nothing here; recruiters' and engineers'
+// feet come with the role copy (roleCopyStore), loaded before their role applies.
 
-export type FootLink = { href: string; label: string; mark: "↓" | "↗"; download?: boolean };
-export type Foot = { label: string; note?: string; links: FootLink[] };
-
-export function RoleFoot({ feet }: { feet: ByRole<Foot | null> }) {
+export function RoleFoot({ id }: { id: ChapterId }) {
     const role = useRole().role ?? "explorer";
-    const foot = feet[role];
+    const copy = useRoleCopy();
+    const foot = role === "explorer" || !copy ? null : copy.foot(id, role);
     if (!foot) return null;
     return (
         // A running foot, set like the chapter's running head (ChapterLabel).

@@ -32,12 +32,12 @@ export default function Origins() {
 
             <div className="mt-10 grid gap-14 lg:mt-14 lg:grid-cols-12 lg:gap-x-12">
                 <div className="lg:col-span-7">
-                    <RoleKicker texts={copy.kicker} />
+                    <RoleKicker id="origins" explorer={copy.kicker} />
                     <h2 id="origins-title" className="t-chapter mt-4">
-                        <RoleHeadline texts={copy.headline} />
+                        <RoleHeadline id="origins" explorer={copy.headline} />
                     </h2>
                     <p className="t-lede mt-10">
-                        <RoleText texts={copy.hook} />
+                        <RoleText id="origins" explorer={copy.hook} />
                     </p>
                     {/* The same for every role: the story, and the one place age is said. */}
                     <p className="t-body mt-6 text-ink">
@@ -49,7 +49,7 @@ export default function Origins() {
                         Augment Infotech, seven enterprise accounts across four timezones, and after that, 8x.
                         These days I’m also working toward a B.Tech in IoT &amp; Cybersecurity.
                     </p>
-                    <RoleProof lists={copy.proof} className="mt-8" />
+                    <RoleProof id="origins" explorer={copy.proof} className="mt-8" />
                 </div>
 
                 <aside aria-label="Education and honours" className="lg:col-span-5 lg:col-start-8 lg:pt-4">

@@ -1,5 +1,5 @@
+import { CHAPTER_COPY, type ChapterCopy } from "./chapterCopy";
 import {
-    CHAPTER_COPY,
     CHECKIN_PROMPTS,
     ENDING_COPY,
     ENDING_LINES,
@@ -13,7 +13,6 @@ import {
     keepCaseParts,
     listJoin,
     splitAccent,
-    type ChapterCopy,
 } from "./copy";
 import { CHAPTER_ORDER, ROLES } from "./roles";
 import { buildSheetRow } from "./checkin/sheet";
