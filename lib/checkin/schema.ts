@@ -38,7 +38,11 @@ export function normalizeLinkedIn(input: string): { url: string | null } | { err
     handle = m ? m[1] : null;
   }
   if (!handle || !HANDLE_RE.test(handle)) return bad;
-  return { url: `https://www.linkedin.com/in/${handle}` };
+  const url = `https://www.linkedin.com/in/${handle}`;
+  // The URL must survive its own parse: "." / ".." (or "%2e") would be read as a path
+  // segment and erased, and the server, re-checking the stored URL, would turn it down.
+  if (new URL(url).pathname.replace(/\/$/, "") !== `/in/${handle}`) return bad;
+  return { url };
 }
 
 export function validateField(

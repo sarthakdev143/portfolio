@@ -18,6 +18,12 @@ describe("checkinReducer", () => {
     s = checkinReducer(s, { type: "answer", value: "LinkedIn" });
     s = checkinReducer(s, { type: "submitted" }); expect(s.step).toBe("done");
   });
+  it("a failed submit that names a field goes back to that question, answers kept", () => {
+    const at = { step: "submitting" as const, answers: { name: "Priya", linkedin: "https://www.linkedin.com/in/p", source: "GitHub" }, error: null };
+    const s = checkinReducer(at, { type: "failed", message: "That doesn't look like a LinkedIn profile.", field: "linkedin" });
+    expect(s).toEqual({ ...at, step: "linkedin", error: "That doesn't look like a LinkedIn profile." });
+    expect(checkinReducer(at, { type: "failed", message: "boom" }).step).toBe("source");
+  });
   it("name is not skippable and back at name stays", () => {
     expect(checkinReducer({ ...initialCheckin, step: "name" }, { type: "skip" }).step).toBe("name");
     expect(checkinReducer(initialCheckin, { type: "back" }).step).toBe("name");

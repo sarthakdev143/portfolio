@@ -15,6 +15,20 @@ describe("normalizeLinkedIn", () => {
     expect(normalizeLinkedIn("https://linkedin.com.evil.com/in/x")).toHaveProperty("error");
     expect(normalizeLinkedIn("https://linkedin.com/company/x")).toHaveProperty("error");
   });
+  it("rejects handles that are dot segments, which the URL parser would erase", () => {
+    // Accepted here, "/in/." parses back to "/in/" and the server's own check (a
+    // re-parse of the stored URL) turns the whole check-in down.
+    for (const h of [".", "..", "in/..", "@.", "%2e", "%2E%2e"]) {
+      expect(normalizeLinkedIn(h)).toHaveProperty("error");
+    }
+    expect(normalizeLinkedIn("priya.s")).toEqual({ url: "https://www.linkedin.com/in/priya.s" });
+  });
+  it("only ever returns a URL that passes its own check again", () => {
+    for (const h of ["priya", "priya.s", "a%2Fb", "@x_y-z", "https://www.linkedin.com/in/p%C3%A9"]) {
+      const r = normalizeLinkedIn(h);
+      if ("url" in r && r.url) expect(normalizeLinkedIn(r.url)).toEqual(r);
+    }
+  });
 });
 
 describe("validateField", () => {

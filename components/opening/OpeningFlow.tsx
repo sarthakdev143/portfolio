@@ -17,9 +17,16 @@ import { greetingFor } from "./rules";
 // browser) is admitted by RoleProvider and never sees it.
 
 // Its code loads only for a first-time visitor: warmed once the page has loaded, or
-// fetched on the spot if the opening finishes first.
+// fetched on the spot if the opening finishes first. If it can't load at all (offline,
+// or a deploy mid-visit), the door opens instead: the page must never stay locked
+// behind a check-in that isn't there.
 const loadCheckIn = () => import("@/components/checkin/CheckIn");
-const CheckIn = dynamic(loadCheckIn, { ssr: false });
+const CheckIn = dynamic(() => loadCheckIn().catch(() => ({ default: CheckInUnavailable })), { ssr: false });
+
+function CheckInUnavailable({ onClose }: { onCheckedIn: () => void; onClose: () => void }) {
+    useEffect(onClose, [onClose]);
+    return null;
+}
 
 /** After the page has loaded, wait this long (the opening is still playing) before
  *  fetching the check-in's code and pictures, so they never compete with the opening. */
@@ -48,7 +55,7 @@ export default function OpeningFlow() {
         let timer = 0;
         const start = () => {
             timer = window.setTimeout(() => {
-                void loadCheckIn();
+                loadCheckIn().catch(() => {}); // a miss here is retried (or given up) on open
                 setWarm(true);
             }, WARM_AFTER_LOAD_MS);
         };

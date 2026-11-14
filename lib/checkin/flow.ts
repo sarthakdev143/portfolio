@@ -7,7 +7,8 @@ export type CheckinAction =
   | { type: "skip" }
   | { type: "back" }
   | { type: "submitted" }
-  | { type: "failed"; message: string };
+  /** A submit turned down; back to `field`'s question if the server named one, else the last. */
+  | { type: "failed"; message: string; field?: CheckinField };
 
 export const initialCheckin: CheckinState = { step: "name", answers: {}, error: null };
 
@@ -39,6 +40,6 @@ export function checkinReducer(s: CheckinState, a: CheckinAction): CheckinState 
     case "submitted":
       return { ...s, step: "done", error: null };
     case "failed":
-      return { ...s, step: "source", error: a.message };
+      return { ...s, step: a.field ?? "source", error: a.message };
   }
 }

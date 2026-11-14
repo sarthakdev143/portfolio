@@ -164,7 +164,8 @@ export default function CheckIn({ onCheckedIn, onClose }: Props) {
             // Closed mid-flight (the abort above): not a failure, and nothing to update.
             if (!live.current) return;
             if (outcome.admit) letIn(answers);
-            else dispatch({ type: "failed", message: outcome.message });
+            // Turned down: back to the question the server named (or the last), saying why.
+            else dispatch({ type: "failed", message: outcome.message, field: outcome.field });
         },
         [letIn],
     );

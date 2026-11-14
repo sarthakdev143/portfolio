@@ -191,10 +191,16 @@ describe("outcomeOf", () => {
         expect(outcomeOf(502, "<html>")).toEqual({ admit: true });
     });
 
-    it("keeps them at the door on a 400, with the server's reason", () => {
+    it("keeps them at the door on a 400, with the server's reason and the question it's about", () => {
         expect(outcomeOf(400, { ok: false, errors: { email: "That email doesn't look right." } })).toEqual({
             admit: false,
             message: "That email doesn't look right.",
+            field: "email",
+        });
+        // The route's malformed-body reply names no question.
+        expect(outcomeOf(400, { ok: false, errors: { honeypot: "Invalid request." } })).toEqual({
+            admit: false,
+            message: "Invalid request.",
         });
         expect(outcomeOf(400, { ok: false })).toEqual({ admit: false, message: SEND_FAILED });
         expect(outcomeOf(400, null)).toEqual({ admit: false, message: SEND_FAILED });

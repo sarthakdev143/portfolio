@@ -125,17 +125,23 @@ export function visitorFrom(answers: Answers, at: Date): Visitor {
 
 export const SEND_FAILED = "Something went wrong on my side. Mind trying that once more?";
 
-export type SendOutcome = { admit: true } | { admit: false; message: string };
+export type SendOutcome = { admit: true } | { admit: false; message: string; field?: Question };
 
 /**
  * After a submit: only a 400 (the server turned an answer down) keeps the visitor at
- * the door, with the server's reason. Anything else lets them in: the route answers
- * 200 even when the Sheet is down, and a broken server must never lock anyone out.
- * (A network failure or timeout never reaches here; the caller admits on those too.)
+ * the door, with the server's reason and, when it names a question, that question to
+ * go back to. Anything else lets them in: the route answers 200 even when the Sheet
+ * is down, and a broken server must never lock anyone out. (A network failure or
+ * timeout never reaches here; the caller admits on those too.)
  */
 export function outcomeOf(status: number, body: unknown): SendOutcome {
     if (status !== 400) return { admit: true };
-    const errors = (body as { errors?: Record<string, unknown> } | null)?.errors;
-    const first = errors ? Object.values(errors).find((m): m is string => typeof m === "string" && m.length > 0) : undefined;
-    return { admit: false, message: first ?? SEND_FAILED };
+    const errors = (body as { errors?: Record<string, unknown> } | null)?.errors ?? {};
+    for (const [key, message] of Object.entries(errors)) {
+        if (typeof message !== "string" || !message) continue;
+        return QUESTIONS.includes(key as Question)
+            ? { admit: false, message, field: key as Question }
+            : { admit: false, message };
+    }
+    return { admit: false, message: SEND_FAILED };
 }
