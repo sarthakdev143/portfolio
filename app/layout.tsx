@@ -4,6 +4,7 @@ import { Archivo, Instrument_Serif, JetBrains_Mono } from "next/font/google";
 import Analytics from "@/components/Analytics";
 import SmoothScroll from "@/components/SmoothScroll";
 import Grain from "@/components/print/Grain";
+import { LAZY_LAYOUT_ATTR } from "@/components/chapters/lazyLayout";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { SITE_CONFIG } from "@/lib/config";
@@ -53,7 +54,9 @@ export const viewport: Viewport = {
 // chapters below the cover only as they come near (content-visibility), so the first
 // frame doesn't lay out the whole page. Anything else gets the whole page laid out at
 // once, so a restored or anchored scroll lands where it should.
-const LAZY_LAYOUT = `try{var n=performance.getEntriesByType("navigation")[0];if(!location.hash&&(!n||n.type==="navigate"))document.documentElement.setAttribute("data-lazy-layout","")}catch(e){}`;
+// The mark comes off again (components/chapters/lazyLayout) once anything could put an
+// unseen chapter above the reader.
+const LAZY_LAYOUT = `try{var n=performance.getEntriesByType("navigation")[0];if(!location.hash&&(!n||n.type==="navigate"))document.documentElement.setAttribute(${JSON.stringify(LAZY_LAYOUT_ATTR)},"")}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

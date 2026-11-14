@@ -1424,8 +1424,10 @@
    laid out and painted as they come near, not all in the first frame: about four
    fifths of the first style and layout work is for content nobody can see yet.
    Until then each holds an estimated height, and remembers its real one after
-   (`auto`); PathOrder re-measures the scroll triggers when a height arrives, and
-   drops the mark (the whole page laid out) on the first in-page jump.
+   (`auto`); PathOrder re-measures the scroll triggers when a height arrives. The
+   mark comes off (the whole page laid out) on anything that could put an unseen
+   chapter above the reader: the first in-page jump, a role switch, and the
+   visitor being let in (components/chapters/lazyLayout).
    The index is left out: its preview card can hang past the section's edge, and
    the paint containment content-visibility brings would clip it.
    ───────────────────────────────────────────────────────────────────────────── */

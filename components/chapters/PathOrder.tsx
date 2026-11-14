@@ -5,6 +5,7 @@ import { chaptersFor, isFlipped, type ChapterId } from "@/lib/roles";
 import { useRole } from "@/components/role/RoleProvider";
 import Seam from "@/components/print/Seam";
 import { remeasureSoon } from "./HowItWorks";
+import { endLazyLayout, isLazyLayout } from "./lazyLayout";
 
 // The one island that knows the path's order. The chapters themselves are rendered on
 // the server (Path), once; this sets them in the reader's order, each in its section,
@@ -53,11 +54,10 @@ export default function PathOrder({ chapters }: { chapters: Record<ChapterId, Re
     // laid out, whose real heights would then arrive above the reader as they scroll back.
     // So the first jump lays the whole page out, before the browser scrolls to its target.
     useEffect(() => {
-        const root = document.documentElement;
-        if (!root.hasAttribute("data-lazy-layout")) return;
+        if (!isLazyLayout()) return;
         const onClick = (e: MouseEvent) => {
             if (e.target instanceof Element && e.target.closest('a[href^="#"]')) {
-                root.removeAttribute("data-lazy-layout");
+                endLazyLayout();
                 document.removeEventListener("click", onClick, true);
             }
         };
