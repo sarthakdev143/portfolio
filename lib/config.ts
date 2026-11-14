@@ -102,12 +102,16 @@ export const EXPERIENCE_DATA = [
     },
 ];
 
+export const BIRTH = { year: 2008, month: 5 } as const;
+
 // `diagram` drives a code-drawn schematic (components/ProjectSchematic.tsx) so each
 // project SHOWS its architecture instead of only describing it. Copy is deliberately
 // written fresh here — it is not the résumé text verbatim.
 export const PROJECTS = [
     {
         id: "01",
+        slug: "downbeat",
+        tier: "flagship" as "flagship" | "index",
         title: "DOWNBEAT",
         tagline: "SONG IN, MUSIC VIDEO OUT",
         hook: "Drop in a song and raw phone footage, and it cuts a music video on the beat — without a byte leaving your browser.",
@@ -131,6 +135,8 @@ export const PROJECTS = [
     },
     {
         id: "02",
+        slug: "doomscroller",
+        tier: "flagship" as "flagship" | "index",
         title: "DOOMSCROLLER",
         tagline: "A SHORTS STUDIO THAT RUNS ITSELF",
         hook: "Turns long videos into captioned Shorts and runs several YouTube channels on its own, learning what to post from its own analytics.",
@@ -152,6 +158,8 @@ export const PROJECTS = [
     },
     {
         id: "03",
+        slug: "oss-scout",
+        tier: "flagship" as "flagship" | "index",
         title: "OSS-SCOUT",
         tagline: "OPEN SOURCE, ON AUTOPILOT",
         hook: "Finds open-source issues worth fixing, writes a failing test and the fix in a sandbox, opens the PR, and keeps re-proving the fix.",
@@ -174,6 +182,8 @@ export const PROJECTS = [
     },
     {
         id: "04",
+        slug: "wingman",
+        tier: "index" as "flagship" | "index",
         title: "WINGMAN",
         tagline: "IT ANSWERS BEFORE YOU DO",
         hook: "It hears the interview through your own system audio and has the answer forming before the question ends.",
@@ -195,6 +205,8 @@ export const PROJECTS = [
     },
     {
         id: "05",
+        slug: "shadow",
+        tier: "index" as "flagship" | "index",
         title: "SHADOW",
         tagline: "A LANGUAGE MODEL, NOTHING BORROWED",
         hook: "A 2.2M-parameter language model, architected and trained from scratch — no HuggingFace anywhere.",
@@ -215,6 +227,8 @@ export const PROJECTS = [
     },
     {
         id: "06",
+        slug: "toofan-express",
+        tier: "index" as "flagship" | "index",
         title: "TOOFAN EXPRESS",
         tagline: "A NEWSROOM THAT NEVER SLEEPS",
         hook: "A crew of AI agents runs an entire newspaper end to end, and reflows the page live as stories change.",
@@ -237,6 +251,8 @@ export const PROJECTS = [
     },
     {
         id: "07",
+        slug: "seekcode",
+        tier: "index" as "flagship" | "index",
         title: "SEEKCODE",
         tagline: "A CHAT LLM, GIVEN HANDS",
         hook: "Turns an ordinary chat model into a coding agent that parses the repo, plans, refactors, tests and commits.",
@@ -259,6 +275,8 @@ export const PROJECTS = [
     },
     {
         id: "08",
+        slug: "sentinel-c2",
+        tier: "index" as "flagship" | "index",
         title: "SENTINEL C2",
         tagline: "WINDOWS, STUDIED FROM THE INSIDE",
         hook: "A red-team implant that treats Windows as its subject, phoning home over an encrypted channel.",
@@ -272,6 +290,53 @@ export const PROJECTS = [
             left: { label: "IMPLANT", sub: "target host" },
             right: { label: "OPERATOR", sub: "async channel" },
             tunnel: "ENCRYPTED SESSION",
+        },
+    },
+    {
+        id: "09",
+        slug: "yt-automation-factory",
+        tier: "index" as "flagship" | "index",
+        title: "YT AUTOMATION FACTORY",
+        tagline: "SEVEN PLATFORMS IN, CHANNELS OUT",
+        hook: "Pulls short-form video from seven platforms, edits it, and schedules uploads to several channels from a web UI or Telegram.",
+        desc: "Multi-platform pipeline ingesting short-form video from 7 platforms via yt-dlp; FFmpeg editing with TikTok watermark removal, Groq-optimized metadata, faster-whisper subtitles, and batch upload/scheduling to multiple channels from a Next.js web UI and Telegram bot.",
+        tech: ["Next.js 16", "FastAPI", "yt-dlp", "FFmpeg", "faster-whisper", "Groq", "SQLite"],
+        link: "https://github.com/sarthakdev143-lite/ultimate-youtube-automation",
+        accent: "var(--color-brand)",
+        diagram: {
+            kind: "pipeline",
+            caption: "7 platforms · batch upload",
+            nodes: [
+                { label: "INGEST", sub: "yt-dlp" },
+                { label: "EDIT", sub: "FFmpeg" },
+                { label: "SUBTITLE", sub: "faster-whisper" },
+                { label: "METADATA", sub: "Groq" },
+                { label: "SCHEDULE", sub: "multi-channel" },
+            ],
+        },
+    },
+    {
+        id: "10",
+        slug: "pdf-encryption-research",
+        tier: "index" as "flagship" | "index",
+        title: "PDF ENCRYPTION RESEARCH",
+        tagline: "SIX PDF ENGINES, ONE BUG",
+        hook: "A fuzzing harness that found a ReportLab AES-256 bug where the correct password stops working in other readers.",
+        desc: "A harness running about 7,000 no-password, authentication and fuzzing probes across 6 PDF engines (pdf.js, PDFium, MuPDF, qpdf, pypdf, pdfminer). It found 3 bugs. The headline is a medium-severity (self-assessed) ReportLab AES-256 bug: it writes non-conforming /UE, /OE and /Perms entries, so the correct password fails in MuPDF, pypdf and pdfminer. A fix PR is open upstream.",
+        tech: ["Python", "pdf.js", "PDFium", "MuPDF", "qpdf", "fuzzing"],
+        link: "https://github.com/sarthakdev143-lite/pdf-encryption-research",
+        accent: "var(--color-brand)",
+        diagram: {
+            kind: "fanout",
+            caption: "~7,000 probes · 6 engines · 3 bugs",
+            source: { label: "PROBE HARNESS", sub: "fuzz + auth" },
+            agents: [
+                { label: "PDF.JS" },
+                { label: "PDFIUM" },
+                { label: "MUPDF" },
+            ],
+            sink: { label: "DIFFERENTIAL" },
+            out: { label: "REPORTLAB BUG", sub: "fix PR open" },
         },
     },
 ];
