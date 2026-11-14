@@ -15,6 +15,7 @@ import {
     splitAccent,
 } from "./copy";
 import { CHAPTER_ORDER, ROLES } from "./roles";
+import { PROJECTS } from "./config";
 import { buildSheetRow } from "./checkin/sheet";
 
 const BUZZWORDS = /synerg|passionate|cutting[- ]edge|leverag|innovative|disrupt|rockstar|ninja|world[- ]class|seamless/i;
@@ -136,7 +137,12 @@ describe("CHAPTER_COPY", () => {
     });
 
     it("never headlines OSS-Scout's autopilot: by default every PR waits for approval", () => {
-        for (const { id } of ROLES) expect(CHAPTER_COPY["oss-scout"][id].headline).not.toMatch(/autopilot|automatic|on its own/i);
+        const AUTOPILOT = /autopilot|automatic|on its own/i;
+        for (const { id } of ROLES) expect(CHAPTER_COPY["oss-scout"][id].headline).not.toMatch(AUTOPILOT);
+        // Nor its tagline, which the terminal's `projects` prints as its one line.
+        const oss = PROJECTS.find((p) => p.slug === "oss-scout");
+        expect(oss?.tagline).toMatch(/\S/);
+        expect(oss?.tagline).not.toMatch(AUTOPILOT);
     });
 
     it("doesn't claim Doomscroller runs with no one at the controls (it has quota guards and takedown pauses)", () => {
@@ -246,6 +252,12 @@ describe("PRIVACY", () => {
         expect(PRIVACY.stored).toMatch(/private Google Sheet I own/);
         expect(PRIVACY.message).toMatch(/Formspree/);
         expect(PRIVACY.never).toMatch(/never|not|None/);
+    });
+
+    it("doesn't say it's never shared, straight after naming the services that handle it", () => {
+        expect(PRIVACY.never).toMatch(/sold/);
+        expect(PRIVACY.never).not.toMatch(/shared/);
+        expect(PRIVACY.never).toMatch(/services named above/);
     });
 
     it("is what the check-in's \"What's stored?\" says", () => {

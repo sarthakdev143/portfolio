@@ -176,7 +176,7 @@ export const PROJECTS: Project[] = [
         slug: "oss-scout",
         tier: "flagship",
         title: "OSS-SCOUT",
-        tagline: "OPEN SOURCE, ON AUTOPILOT",
+        tagline: "OPEN SOURCE, TEST FIRST",
         hook: "Finds open-source issues worth fixing, writes a failing test and the fix in a sandbox, opens the PR, and keeps re-proving the fix.",
         desc: "It screens repos for maintainer activity, merge rate and AI policy, picks unclaimed issues, then writes a failing test and a minimal fix inside a Docker sandbox. A verification gate and a separate critic model must both pass it. By default every PR waits for my approval; on autopilot it runs daily on GitHub Actions, and a nightly audit re-runs each claim — the fix must pass and reverting it must fail — closing any PR that doesn't reproduce. Its PRs have gone to OWASP, Wagtail, Rocket.Chat and djangoproject.com, and the first is merged at OWASP.",
         tech: ["TypeScript", "Bun", "opencode", "Docker", "GitHub API", "GitHub Actions"],

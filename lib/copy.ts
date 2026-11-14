@@ -56,7 +56,8 @@ export const PRIVACY = {
     message: "A message you send from this page goes to my inbox through Formspree, with the name and email you give it.",
     /** The Google tag in app/layout.tsx. */
     analytics: "Google Analytics counts visits, with its own cookies.",
-    never: "None of it is shared or sold.",
+    /** Follows the services named above it in the footer, so it says where it stops. */
+    never: "None of it is ever sold, and it goes no further than the services named above, which handle it for me.",
     /** Followed by the email address, then a full stop. */
     deletion: "To have any of it deleted, email",
 } as const;

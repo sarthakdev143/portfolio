@@ -5,8 +5,9 @@ import TerminalLink from "@/components/terminal/TerminalLink";
 
 // The colophon. The privacy note prints the same sentences as the check-in's
 // "What's stored?" (PRIVACY in lib/copy.ts), plus what the message form and analytics
-// keep. The check-in's privacy line links here (#privacy). The small "terminal" link is
-// the easter egg's front door (the ` key is the back one).
+// keep. The check-in doesn't link here: it opens those sentences in place, so the
+// visitor never leaves the sheet (#privacy is for a direct link). The small "terminal"
+// link is the easter egg's front door (the ` key is the back one).
 
 const LINKS = [
     { label: "GitHub", href: SITE_CONFIG.socials.github, external: true },

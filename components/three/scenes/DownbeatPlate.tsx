@@ -103,7 +103,8 @@ export default function DownbeatPlate() {
             load={load}
             clock={clock}
             fallback="/scenes/downbeat.webp"
-            label={`A vinyl record printed in blue and orange halftone, ringed by 128 bars: the waveform of "${TITLE}", the song Downbeat was built around.`}
+            // No bar count: a phone draws half as many as a wide screen.
+            label={`A vinyl record printed in blue and orange halftone, ringed by the bars of a waveform: "${TITLE}", the song Downbeat was built around.`}
             title={
                 <>
                     Side A<span className="t-slash" aria-hidden="true">/</span>
