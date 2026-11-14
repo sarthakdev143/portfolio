@@ -29,6 +29,32 @@ describe("POST /api/checkin", () => {
     const res = await POST(new Request("http://x/api/checkin", { method: "POST", body: "{nope" }));
     expect(res.status).toBe(400);
   });
+  it("returns 200 and logs when the sheet fetch rejects", async () => {
+    process.env.CHECKIN_SHEET_URL = "https://sheet";
+    fetchMock.mockImplementationOnce(async () => { throw new Error("down"); });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await POST(req(good));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+  it("returns 200 and logs when the sheet returns 500", async () => {
+    process.env.CHECKIN_SHEET_URL = "https://sheet";
+    fetchMock.mockImplementationOnce(async () => new Response("no", { status: 500 }));
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await POST(req(good));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+  it("too-fast submit returns 200 without forwarding", async () => {
+    process.env.CHECKIN_SHEET_URL = "https://sheet";
+    const res = await POST(req({ ...good, elapsedMs: 1000 }));
+    expect(res.status).toBe(200);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
   it("honeypot returns 200 without forwarding", async () => {
     process.env.CHECKIN_SHEET_URL = "https://sheet";
     const res = await POST(req({ ...good, honeypot: "spam" }));
