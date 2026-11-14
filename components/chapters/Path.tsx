@@ -8,6 +8,7 @@ import { useRole } from "@/components/role/RoleProvider";
 import Seam from "@/components/print/Seam";
 import WorkIndex from "@/components/work-index/WorkIndex";
 import DownbeatPlate from "@/components/three/scenes/DownbeatPlate";
+import InboxPlate from "@/components/three/scenes/InboxPlate";
 import Flagship, { isFlagship, type FlagshipId } from "./Flagship";
 import Career from "./Career";
 import Origins from "./Origins";
@@ -61,6 +62,7 @@ export default function Path() {
 
 /** Each flagship's printed-3D plate; the rest print their proof until theirs lands. */
 function sceneFor(id: FlagshipId): ReactNode {
+    if (id === "8x") return <InboxPlate />;
     if (id === "downbeat") return <DownbeatPlate />;
     return undefined;
 }

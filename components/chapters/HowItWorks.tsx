@@ -1,8 +1,28 @@
+"use client";
+
 import type { ReactNode } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 // A native disclosure: keyboard and screen-reader behaviour for free, and the full
 // text sits in the HTML for crawlers even while it is closed. Engineers get it open
 // by default (Task 8 passes `open` per role).
+//
+// Opening or closing it changes the chapter's height, which moves everything below,
+// so every scroll trigger measured before (the printed scenes' progress among them)
+// is re-measured the frame after: once, however many toggle together (a role switch
+// opens or closes all four).
+
+let pending = 0;
+
+function remeasureSoon() {
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(() => {
+        pending = 0;
+        gsap.registerPlugin(ScrollTrigger);
+        ScrollTrigger.refresh();
+    });
+}
 
 export default function HowItWorks({
     open,
@@ -14,7 +34,7 @@ export default function HowItWorks({
     label?: string;
 }) {
     return (
-        <details open={open} className="group mt-10 border-y-2 border-ink">
+        <details open={open} onToggle={remeasureSoon} className="group mt-10 border-y-2 border-ink">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 [&::-webkit-details-marker]:hidden">
                 <span className="t-label t-label-ink">{label}</span>
                 <span
