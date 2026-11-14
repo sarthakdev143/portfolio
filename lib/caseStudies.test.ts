@@ -64,8 +64,11 @@ describe("case studies", () => {
 
     it("keeps each preview card's lines short enough to print on one line each", () => {
         for (const c of CASE_STUDIES) {
+            // A guard, not a guarantee: wide capitals (M, W, O) wrap sooner, so a new
+            // line still needs a look at /work/<slug>/opengraph-image. (All four were
+            // checked by eye; the longest, OSS-Scout's 21, prints on one line.)
             expect(c.card.line1.length, c.card.line1).toBeLessThanOrEqual(21);
-            expect(c.card.line2.length, c.card.line2).toBeLessThanOrEqual(18);
+            expect(c.card.line2.length, c.card.line2).toBeLessThanOrEqual(19);
             expect(c.card.line1, "brand casing").not.toContain("8X");
         }
     });

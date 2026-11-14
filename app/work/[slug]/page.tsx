@@ -94,7 +94,9 @@ export default async function CaseStudyPage({ params }: Props) {
                                 />
                                 <RegistrationMark size={22} className="absolute bottom-4 right-4 text-ink/60" />
                             </div>
-                            <figcaption className="t-label mt-4">Plate {no} · {c.name}, printed</figcaption>
+                            <figcaption className="t-label mt-4">
+                                <Caps text={`Plate ${no} · ${c.name}, printed`} />
+                            </figcaption>
                         </figure>
                     </div>
 
@@ -154,7 +156,9 @@ function Section({ section, no }: { section: CaseSection; no: string }) {
     return (
         <section>
             <p className="t-label tabular-nums">{no}</p>
-            <h2 className="t-title mt-3">{section.heading}</h2>
+            <h2 className="t-title mt-3">
+                <Caps text={section.heading} />
+            </h2>
             {section.paragraphs?.map((p) => (
                 <p key={p} className="t-body mt-5 max-w-[62ch]">
                     {p}

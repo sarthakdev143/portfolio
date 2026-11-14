@@ -274,7 +274,8 @@ export const CASE_STUDIES: CaseStudy[] = [
             alt: "Five phones printed in blue halftone, fanned out like a hand of cards. Each screen plays a generated Short: a soft orange shape, two lines of captions with the spoken word in orange, and a progress bar.",
         },
         links: [{ href: project("doomscroller").link, label: "Read the source" }],
-        card: { line1: "DOOMSCROLLER POSTS,", line2: "then it learns.", proof: "1,100+ tests. Several channels." },
+        // Wide capitals: "DOOMSCROLLER" alone already fills most of the line.
+        card: { line1: "DOOMSCROLLER:", line2: "posts, then learns.", proof: "1,100+ tests. Several channels." },
     },
 ];
 
