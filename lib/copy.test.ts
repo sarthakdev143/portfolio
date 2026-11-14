@@ -230,7 +230,7 @@ describe("listJoin", () => {
 
 describe("PRIVACY", () => {
     const row = buildSheetRow(
-        { name: "P", email: "p@example.com", linkedin: null, role: "founder", reason: "r", source: "s", honeypot: "", elapsedMs: 0, referrer: null },
+        { name: "P", email: "p@example.com", linkedin: null, role: "founder", reason: "r", source: "s", honeypot: "", elapsedMs: 0, referrer: "" },
         { at: new Date(0), country: null, referrer: null, userAgent: null },
     );
 
