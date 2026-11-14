@@ -1,0 +1,60 @@
+import type { ReactNode } from "react";
+
+// A native disclosure: keyboard and screen-reader behaviour for free, and the full
+// text sits in the HTML for crawlers even while it is closed. Engineers get it open
+// by default (Task 8 passes `open` per role).
+
+export default function HowItWorks({
+    open,
+    children,
+    label = "How it works",
+}: {
+    open: boolean;
+    children: ReactNode;
+    label?: string;
+}) {
+    return (
+        <details open={open} className="group mt-10 border-y-2 border-ink">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 [&::-webkit-details-marker]:hidden">
+                <span className="t-label t-label-ink">{label}</span>
+                <span
+                    aria-hidden="true"
+                    className="grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-sheet font-mono text-[18px] leading-none transition-[transform,background-color,color] duration-300 group-open:rotate-45 group-open:bg-ink group-open:text-paper group-hover:bg-orange group-open:group-hover:bg-blue"
+                >
+                    +
+                </span>
+            </summary>
+            <div className="pb-7 pt-1">{children}</div>
+        </details>
+    );
+}
+
+type StepNode = { label: string; sub?: string };
+
+/** An architecture drawn as numbered steps; a step can hold parallel parts. */
+export function Steps({ steps, caption }: { steps: StepNode[][]; caption?: string }) {
+    return (
+        <figure className="mt-6">
+            <ol className="border-t border-ink/25">
+                {steps.map((group, i) => (
+                    <li
+                        key={i}
+                        className="grid grid-cols-[2.25rem_minmax(0,1fr)] items-baseline gap-3 border-b border-ink/25 py-2.5"
+                    >
+                        <span className="t-label tabular-nums">{String(i + 1).padStart(2, "0")}</span>
+                        <span className="font-mono text-[13px] font-semibold uppercase leading-snug tracking-[0.05em] text-ink">
+                            {group.map((n, j) => (
+                                <span key={n.label}>
+                                    {j > 0 && <span className="text-orange"> + </span>}
+                                    {n.label}
+                                    {n.sub && <span className="font-normal normal-case tracking-normal text-muted"> ({n.sub})</span>}
+                                </span>
+                            ))}
+                        </span>
+                    </li>
+                ))}
+            </ol>
+            {caption && <figcaption className="t-label mt-3">{caption}</figcaption>}
+        </figure>
+    );
+}

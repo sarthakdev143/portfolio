@@ -1,16 +1,23 @@
 // app/layout.tsx
-import type { Metadata } from "next";
-import { JetBrains_Mono, Geist } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Archivo, Instrument_Serif, JetBrains_Mono } from "next/font/google";
 import Script from "next/script";
 import SmoothScroll from "@/components/SmoothScroll";
+import Grain from "@/components/print/Grain";
 import "./globals.css";
 import { cn } from "@/lib/utils";
-import HUD from "@/components/HUD";
-import Noise from "@/components/Noise";
-// import Preloader from "@/components/Preloader";
 import { SITE_CONFIG } from "@/lib/config";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
+// Display and body. The width axis lets headlines squeeze to ~62–70% while body copy
+// stays at 100%, from one font file.
+const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-display" });
+// Accent words only. `subsets` is needed for next/font to preload it.
+const instrumentSerif = Instrument_Serif({
+  weight: "400",
+  style: ["normal", "italic"],
+  subsets: ["latin"],
+  variable: "--font-serif",
+});
 const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
@@ -35,21 +42,17 @@ export const metadata: Metadata = {
   },
 };
 
+export const viewport: Viewport = {
+  themeColor: "#f8ecdf",
+  colorScheme: "light",
+};
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={cn(jetbrainsMono.variable, geist.variable, "dark")}>
-
-      <body className="antialiased bg-[#0f0f11] text-white">
-        <noscript>
-          <div style={{ padding: "2rem", fontFamily: "monospace", color: "var(--color-brand)", background: "#0f0f11" }}>
-            This portfolio requires JavaScript to run. Please enable it in your browser settings.
-          </div>
-        </noscript>
-        <SmoothScroll>
-          <Noise />
-          <HUD />
-          <main>{children}</main>
-        </SmoothScroll>
+    <html lang="en" className={cn(archivo.variable, instrumentSerif.variable, jetbrainsMono.variable)}>
+      <body className="antialiased">
+        <SmoothScroll>{children}</SmoothScroll>
+        <Grain />
         {/* Google tag (gtag.js) */}
         <Script
           src="https://www.googletagmanager.com/gtag/js?id=G-JH022B3HQH"

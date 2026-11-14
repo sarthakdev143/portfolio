@@ -1,160 +1,93 @@
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+/* ─────────────────────────────────────────────────────────────────────────────
+   The print shop. Paper, ink, two riso colours and nothing else. No dark mode:
+   the paper is the brand.
+   ───────────────────────────────────────────────────────────────────────────── */
 
+@theme {
+  --color-paper: #f8ecdf;
+  --color-ink: #171514;
+  --color-blue: #2a3cc0;
+  --color-orange: #ff5b2e;
+  --color-muted: #6f655c;
+  /* Supporting tones, all mixed from the palette above. */
+  --color-sheet: #fffaf3; /* the lighter stock cards are printed on */
+  --color-ink-soft: #3a332d; /* long-form body copy */
+  --color-rule: color-mix(in srgb, var(--color-ink) 22%, transparent);
+  /* Legacy alias: ProjectSchematic still reads `brand` until Task 13 restyles it. */
+  --color-brand: var(--color-blue);
+}
+
+/* next/font declares --font-display / --font-serif / --font-mono on <html> (unlayered,
+   so it outranks Tailwind's layered :root theme). `inline` resolves them at the use
+   site and appends a sane fallback stack. */
 @theme inline {
-  --color-brand: #00BFFF;
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: "Geist", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --font-heading: var(--font-sans);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
-}
-
-:root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-}
-
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --font-display: var(--font-display), "Arial Narrow", "Helvetica Neue", sans-serif;
+  --font-serif: var(--font-serif), Georgia, "Times New Roman", serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: var(--font-display), system-ui, sans-serif;
 }
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
+  html {
+    font-family: var(--font-display), system-ui, sans-serif;
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
   }
 
   body {
-    @apply bg-background text-foreground;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-size: 17px;
+    line-height: 1.5;
+    font-weight: 400;
+    font-stretch: 100%;
   }
 
-  html {
-    @apply font-sans;
+  ::selection {
+    background: var(--color-orange);
+    color: var(--color-ink);
   }
 
-  /* Global Custom Scrollbar */
+  :focus-visible {
+    outline: 2px solid var(--color-blue);
+    outline-offset: 3px;
+  }
+
+  a {
+    color: inherit;
+  }
+
+  /* Anchored chapters clear the sticky header. */
+  [data-chapter],
+  #skills,
+  #contact,
+  #privacy {
+    scroll-margin-top: 72px;
+  }
+
   ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
   }
 
   ::-webkit-scrollbar-track {
-    background: var(--background);
-    border-left: 1px solid var(--border);
+    background: var(--color-paper);
+    border-left: 1px solid var(--color-rule);
   }
 
   ::-webkit-scrollbar-thumb {
-    background: var(--muted-foreground);
-    border-radius: 4px;
-    border: 2px solid var(--background);
-    /* Creates a padding effect */
+    background: var(--color-ink);
+    border: 3px solid var(--color-paper);
+    border-radius: 99px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: var(--primary);
-    /* Pops with your accent color on hover */
+    background: var(--color-blue);
   }
 
-  /* Ultra-thin scrollbar specifically for the Terminal */
+  /* Ultra-thin scrollbar for the terminal easter egg (Task 14 re-themes it). */
   .scrollbar-ide::-webkit-scrollbar {
     width: 6px;
   }
@@ -166,34 +99,17 @@
 
   .scrollbar-ide::-webkit-scrollbar-thumb {
     background: #3f3f46;
-    /* zinc-700 */
     border-radius: 3px;
     border: none;
   }
 
-  .scrollbar-ide::-webkit-scrollbar-thumb:hover {
-    background: #52525b;
-    /* zinc-600 */
-  }
-
   @media (max-width: 639px) {
-    html,
-    body {
-      overflow-x: hidden;
-    }
-
-    body {
-      background:
-        linear-gradient(180deg, #0f0f11 0%, #111116 42%, #0f0f11 100%);
-    }
-
     .terminal-footer span:last-child {
       display: none;
     }
   }
 
-  /* Project architecture schematics: the flow connectors pulse gently in the
-     direction of data. Motion is opt-out — only when reduced motion isn't requested. */
+  /* Project schematics: connectors pulse in the direction of data. */
   @media (prefers-reduced-motion: no-preference) {
     .sch-pulse {
       animation: sch-pulse 1.6s ease-in-out infinite;
@@ -201,7 +117,8 @@
   }
 
   @keyframes sch-pulse {
-    0%, 100% {
+    0%,
+    100% {
       opacity: 0.35;
       transform: translateY(-1px);
     }
@@ -212,11 +129,231 @@
   }
 }
 
-/* Global reduced-motion safety net. Anyone with the OS setting enabled gets a calm,
-   static site instead of scroll-jacking, marquees and flowing diagrams — this is a
-   vestibular-safety concern, not just a preference. */
-@media (prefers-reduced-motion: reduce) {
+/* ─────────────────────────────────────────────────────────────────────────────
+   Type. Display is Archivo at full weight, squeezed on its width axis; accents
+   are Instrument Serif italic in riso blue; labels are JetBrains Mono.
+   ───────────────────────────────────────────────────────────────────────────── */
 
+@layer components {
+  /* The page measure: one gutter everywhere, so crop marks line up down the page. */
+  .wrap {
+    --gutter: clamp(16px, 5vw, 80px);
+    width: 100%;
+    max-width: 1520px;
+    margin-inline: auto;
+    padding-inline: var(--gutter);
+  }
+
+  .t-mega {
+    font-family: var(--font-display), sans-serif;
+    font-weight: 900;
+    font-stretch: 68%;
+    font-size: clamp(56px, 10.5vw, 170px);
+    line-height: 0.84;
+    letter-spacing: -0.02em;
+    text-transform: uppercase;
+  }
+
+  .t-chapter {
+    font-family: var(--font-display), sans-serif;
+    font-weight: 900;
+    font-stretch: 70%;
+    font-size: clamp(50px, 7.4vw, 120px);
+    line-height: 0.86;
+    letter-spacing: -0.015em;
+    text-transform: uppercase;
+    overflow-wrap: break-word;
+    text-wrap: balance;
+  }
+
+  .t-title {
+    font-family: var(--font-display), sans-serif;
+    font-weight: 900;
+    font-stretch: 72%;
+    font-size: clamp(30px, 3.4vw, 50px);
+    line-height: 0.9;
+    letter-spacing: -0.01em;
+    text-transform: uppercase;
+    overflow-wrap: break-word;
+  }
+
+  .t-stat {
+    font-family: var(--font-display), sans-serif;
+    font-weight: 900;
+    font-stretch: 64%;
+    font-size: clamp(64px, 9vw, 148px);
+    line-height: 0.8;
+    letter-spacing: -0.03em;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  /* The serif accent: one or two words per headline, never a whole line. */
+  .t-accent {
+    font-family: var(--font-serif), serif;
+    font-style: italic;
+    font-weight: 400;
+    font-stretch: 100%;
+    font-size: 0.8em;
+    line-height: 1;
+    letter-spacing: -0.01em;
+    text-transform: none;
+    color: var(--color-blue);
+    /* Accents are one or two words; never strand half of one on the next line. */
+    white-space: nowrap;
+  }
+
+  .t-signature {
+    font-family: var(--font-serif), serif;
+    font-style: italic;
+    font-weight: 400;
+    font-size: clamp(34px, 4vw, 60px);
+    line-height: 1;
+    letter-spacing: -0.01em;
+    color: var(--color-blue);
+  }
+
+  .t-label {
+    font-family: var(--font-mono), monospace;
+    font-weight: 600;
+    font-size: 12px;
+    line-height: 1.2;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+
+  .t-label-ink {
+    color: var(--color-ink);
+  }
+
+  .t-slash {
+    color: var(--color-orange);
+    padding-inline: 0.45em;
+  }
+
+  .t-lede {
+    font-size: clamp(19px, 1.45vw, 22px);
+    line-height: 1.45;
+    color: var(--color-ink-soft);
+    max-width: 36ch;
+    text-wrap: pretty;
+  }
+
+  .t-body {
+    font-size: 17px;
+    line-height: 1.6;
+    color: var(--color-ink-soft);
+    max-width: 62ch;
+    text-wrap: pretty;
+  }
+
+  /* ── Print furniture ─────────────────────────────────────────────────────── */
+
+  /* A card printed on lighter stock: 2px ink, hard offset shadow in orange that
+     swaps to blue as it lifts. */
+  .print-card {
+    background: var(--color-sheet);
+    border: 2px solid var(--color-ink);
+    border-radius: 14px;
+    box-shadow: 7px 7px 0 var(--color-orange);
+    transition:
+      transform 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.2),
+      box-shadow 0.35s;
+  }
+
+  .print-card-lift:hover {
+    transform: translate(-3px, -3px) rotate(-0.6deg);
+    box-shadow: 11px 11px 0 var(--color-blue);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    font-family: var(--font-mono), monospace;
+    font-weight: 600;
+    font-size: 11px;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    border: 1.5px solid var(--color-ink);
+    border-radius: 99px;
+    padding: 6px 9px;
+    white-space: nowrap;
+  }
+
+  .btn-ink,
+  .btn-paper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6em;
+    font-family: var(--font-display), sans-serif;
+    font-weight: 800;
+    font-stretch: 85%;
+    font-size: 18px;
+    line-height: 1;
+    text-transform: uppercase;
+    text-decoration: none;
+    padding: 16px 24px;
+    border-radius: 99px;
+    border: 2px solid var(--color-ink);
+    transition:
+      transform 0.25s cubic-bezier(0.2, 0.9, 0.25, 1.2),
+      box-shadow 0.25s,
+      background-color 0.25s;
+  }
+
+  .btn-ink {
+    background: var(--color-ink);
+    color: var(--color-paper);
+    box-shadow: 6px 6px 0 var(--color-orange);
+  }
+
+  .btn-paper {
+    background: var(--color-sheet);
+    color: var(--color-ink);
+    box-shadow: 4px 4px 0 var(--color-ink);
+  }
+
+  .btn-ink:hover,
+  .btn-ink:focus-visible {
+    transform: translate(-2px, -2px);
+    box-shadow: 9px 9px 0 var(--color-blue);
+  }
+
+  .btn-paper:hover,
+  .btn-paper:focus-visible {
+    transform: translate(-2px, -2px);
+    box-shadow: 7px 7px 0 var(--color-orange);
+  }
+
+  /* Underlined text link with an ink rule that turns orange. */
+  .link-rule {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.22em;
+    text-decoration-color: var(--color-ink);
+    transition: text-decoration-color 0.2s, color 0.2s;
+  }
+
+  .link-rule:hover {
+    color: var(--color-blue);
+    text-decoration-color: var(--color-orange);
+  }
+
+  /* A screen of halftone dots, for plates waiting on their printed scene. */
+  .halftone {
+    background-image: radial-gradient(circle at center, currentColor 0 34%, transparent 36%);
+    background-size: 9px 9px;
+  }
+
+  /* Overprint: a layer in multiply so two inks darken where they meet. */
+  .overprint {
+    mix-blend-mode: multiply;
+  }
+}
+
+/* Reduced-motion safety net: anyone with the OS setting gets a calm, static page.
+   A vestibular-safety concern, not just a preference. */
+@media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {

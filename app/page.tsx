@@ -1,31 +1,23 @@
+import RoleProvider from "@/components/role/RoleProvider";
+import SiteHeader from "@/components/SiteHeader";
+import Path from "@/components/chapters/Path";
+import Seam from "@/components/print/Seam";
+import Ending from "@/components/ending/Ending";
+import SiteFooter from "@/components/SiteFooter";
 
-import Hero from "@/components/HeroSection";
-import CurvedLoop from "@/components/CurvedLoop";
-// import ScrollReveal from "@/components/ScrollReveal";
-import ProjectGallery from "@/components/ProjectGallery";
-import ExperienceShowcase from "@/components/ExperienceShowcase";
-import { SITE_CONFIG } from "@/lib/config";
+// One page, server-rendered with every chapter in it. The client re-orders the path
+// once a visitor picks a role; crawlers and link previews see the explorer's order.
 
 export default function Home() {
-  return (
-    <div className="relative w-full overflow-x-hidden">
-      {/* 1. Hero Introduction Entrypoint */}
-      <Hero />
-
-      {/* 2. Interactive Ambient Separator Belt */}
-      <div className="hidden md:block py-8 bg-[#0f0f11] overflow-hidden">
-        <CurvedLoop
-          marqueeText={SITE_CONFIG.marqueeText}
-          speed={2.5}
-          interactive={true}
-        />
-      </div>
-
-      {/* 3. Active Experience Showcase Circuit Pipeline */}
-      <ExperienceShowcase />
-
-      {/* 4. Production Application Showcases & Interactive Console Terminal */}
-      <ProjectGallery />
-    </div>
-  );
+    return (
+        <RoleProvider>
+            <SiteHeader />
+            <main>
+                <Path />
+                <Seam />
+                <Ending />
+            </main>
+            <SiteFooter />
+        </RoleProvider>
+    );
 }

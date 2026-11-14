@@ -16,7 +16,6 @@ export const SITE_CONFIG = {
     // Served from /public — the terminal's `resume` command links here.
     resumePath: "/Sarthak_Parulekar_Resume.pdf",
     accent: "var(--color-brand)",
-    marqueeText: "FULL STACK & AI ENGINEER // SARTHAK PARULEKAR // ",
 } as const;
 
 export const EXPERIENCE_DATA = [
@@ -30,7 +29,7 @@ export const EXPERIENCE_DATA = [
             "Gemini", "MCP", "Resend", "Slack API", "Playwright", "Sentry", "Vercel",
         ],
         highlights: [
-            "Hired out of 8x's Playmakers trial on the strength of Downbeat (below), then handed full ownership of the customer support platform behind every 8x play and vertical.",
+            "Hired out of 8x's Playmakers trial on the strength of Downbeat, then handed full ownership of the customer support platform behind every 8x play and vertical.",
             "Took it from an email inbox to Intercom-style support: an embeddable chat widget shipped as an installable SDK, signed visitor identity, a public help center, and AI that answers from approved knowledge and hands over to a person.",
             "Built the AI layer: reply drafts grounded in the thread, help articles and the creator's live account data, with an answer-quality eval set, the evidence shown beside every draft, and per-client daily budgets.",
             "Hardened it for production: signed webhooks behind an SSRF guard and a transactional outbox, idempotent mail sends, a nonce-based CSP, data erasure on request, and a read-only MCP server for teammates' AI clients.",
@@ -402,31 +401,3 @@ export const ACHIEVEMENTS = [
     "1st Place — Debate & Extempore (inter-school, multiple occasions).",
     "1st Place — Mono-acting, Singing, and Dancing at school-level creative competitions.",
 ];
-
-export const HERO_PANELS = {
-    panel1: {
-        tag: "[ CORE ]",
-        meta: "01 // STACK",
-        title: "FULL STACK & AI ENGINEER",
-        desc: "I engineer experiences from API contracts to pixel-perfect motion, shipped to production and built to last.",
-        stack: [
-            "TypeScript", "Next.js", "Java", "Spring Boot", "Go", "Python",
-            "FastAPI", "PostgreSQL", "Prisma", "LLMs", "AWS", "Docker",
-        ],
-    },
-    panel2: {
-        tag: "[ SHIPPED ]",
-        meta: "02 // 8X",
-        headline: "273 PRs,\n23 days",
-        subtext: "Owned 8x's customer support platform end to end, shipped through a pipeline of coding agents I directed.",
-    },
-    panel3: {
-        tag: "[ CURRENT STATUS ]",
-        title: "SHIPPING_\nIN PROD",
-        desc: "Evaluating GenAI at iMerit and building autonomous AI tools, from Indore, India.",
-    },
-    panel4: {
-        tag: "[ OPEN TO COLLABORATE ]",
-        cta: "PING ME_",
-    },
-} as const;
