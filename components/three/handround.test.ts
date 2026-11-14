@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { createLeasePool } from "./lease";
-import { fadeInMs, mayTake, nextToStart, shouldLand, type Seat } from "./handround";
+import { fadeInMs, HANDOVER_MARGIN, MIN_HOLD_MS, mayTake, nextToStart, shouldLand, type Seat } from "./handround";
 
+// A plate on screen shows all of itself unless a test says otherwise, and a holder has
+// had the context for a good while.
 const seat = (id: string, s: Partial<Omit<Seat, "id">> = {}): Seat => ({
     id,
     near: true,
     visible: false,
+    share: s.visible ? 1 : 0,
     waiting: false,
     loading: false,
+    heldMs: 10_000,
     ...s,
 });
 
@@ -24,11 +28,15 @@ describe("mayTake", () => {
         expect(mayTake("b", seats, held())).toBe(true);
     });
 
-    it("moves a held context only to a plate on screen, from one that isn't", () => {
+    it("moves a held context only to a plate on screen", () => {
         const pool = held("a");
         expect(mayTake("b", [seat("a"), seat("b", { visible: true })], pool)).toBe(true);
         expect(mayTake("b", [seat("a"), seat("b")], pool)).toBe(false);
-        expect(mayTake("b", [seat("a", { visible: true }), seat("b", { visible: true })], pool)).toBe(false);
+    });
+
+    it("takes it from a holder that has left the screen at once, however briefly it held it", () => {
+        const seats = [seat("a", { heldMs: 0 }), seat("b", { visible: true, share: 0.02 })];
+        expect(mayTake("b", seats, held("a"))).toBe(true);
     });
 
     it("lets the holder keep what it holds", () => {
@@ -37,6 +45,56 @@ describe("mayTake", () => {
 
     it("treats a holder that has left the page as off screen", () => {
         expect(mayTake("b", [seat("b", { visible: true })], held("gone"))).toBe(true);
+    });
+});
+
+describe("mayTake: two plates on screen", () => {
+    const both = (holder: number, other: number, heldMs = 10_000) => [
+        seat("a", { visible: true, share: holder, heldMs }),
+        seat("b", { visible: true, share: other }),
+    ];
+
+    it("hands the context to the plate that clearly shows more of itself than the holder", () => {
+        // Scrolling down from a to b: a's bottom edge and most of b's top showing.
+        expect(mayTake("b", both(0.1, 0.1 + HANDOVER_MARGIN + 0.02), held("a"))).toBe(true);
+        expect(mayTake("b", both(0.05, 0.6), held("a"))).toBe(true);
+    });
+
+    it("leaves it with the holder while the two show about as much", () => {
+        expect(mayTake("b", both(0.17, 0.17), held("a"))).toBe(false);
+        expect(mayTake("b", both(0.15, 0.15 + HANDOVER_MARGIN - 0.02), held("a"))).toBe(false);
+        // Both whole on a tall screen: the holder keeps it.
+        expect(mayTake("b", both(1, 1), held("a"))).toBe(false);
+    });
+
+    it("leaves it with a holder that has only just taken it, however much more the other shows", () => {
+        expect(mayTake("b", both(0.1, 0.5, MIN_HOLD_MS - 50), held("a"))).toBe(false);
+        expect(mayTake("b", both(0.1, 0.5, MIN_HOLD_MS + 50), held("a"))).toBe(true);
+    });
+
+    it("doesn't trade it back and forth: a takeover isn't undone by the plate it was taken from", () => {
+        // b took it from a as b came to show clearly more. Scrolled a little back, a now
+        // shows a touch more than b, but not clearly more: b keeps it.
+        const backALittle = [
+            seat("a", { visible: true, share: 0.2 }),
+            seat("b", { visible: true, share: 0.16, heldMs: 2_000 }),
+        ];
+        expect(mayTake("a", backALittle, held("b"))).toBe(false);
+        expect(nextToStart([{ ...backALittle[0], waiting: true }, backALittle[1]], held("b"))).toBeNull();
+        // Scrolled well back, but straight after the takeover: still b's, until its hold is up.
+        const backFast = [
+            seat("a", { visible: true, share: 0.4, waiting: true }),
+            seat("b", { visible: true, share: 0.05, heldMs: 200 }),
+        ];
+        expect(nextToStart(backFast, held("b"))).toBeNull();
+        // Once the hold is up, the plate being looked at takes it back.
+        const later = [backFast[0], { ...backFast[1], heldMs: MIN_HOLD_MS + 1 }];
+        expect(nextToStart(later, held("b"))).toBe("a");
+    });
+
+    it("needs a real margin and hold, so the rule has hysteresis", () => {
+        expect(HANDOVER_MARGIN).toBeGreaterThan(0);
+        expect(MIN_HOLD_MS).toBeGreaterThan(0);
     });
 });
 
@@ -66,9 +124,14 @@ describe("nextToStart", () => {
         expect(nextToStart(seats, held())).toBeNull();
     });
 
-    it("leaves the context with a holder on screen, even with another plate on screen waiting", () => {
+    it("leaves the context with a holder on screen that shows as much as the plate waiting", () => {
         const seats = [seat("a", { visible: true }), seat("b", { waiting: true, visible: true })];
         expect(nextToStart(seats, held("a"))).toBeNull();
+    });
+
+    it("starts the plate on screen that clearly shows more than the holder on screen", () => {
+        const seats = [seat("a", { visible: true, share: 0.08 }), seat("b", { waiting: true, visible: true, share: 0.3 })];
+        expect(nextToStart(seats, held("a"))).toBe("b");
     });
 
     it("hands a held context from an off-screen holder to the plate on screen, of three", () => {
@@ -108,14 +171,45 @@ describe("shouldLand", () => {
         expect(shouldLand("a", waiting, held())).toBe(false);
     });
 
-    it("doesn't yield to a plate on screen that couldn't take the context anyway", () => {
-        // c holds it on screen, so b (on screen too) can't take it; a may still not land,
-        // since c holds it and a is off screen.
-        const seats = [seat("a", { loading: true }), seat("b", { waiting: true, visible: true }), seat("c", { visible: true })];
+    it("never lands an off-screen warm-up while a plate on screen holds the context", () => {
+        // c holds it on screen and b, on screen too, waits behind it. a, off screen, can't
+        // take a held context at all, so it puts its scene down.
+        const seats = [
+            seat("a", { loading: true }),
+            seat("b", { waiting: true, visible: true, share: 0.3 }),
+            seat("c", { visible: true, share: 0.3 }),
+        ];
         expect(shouldLand("a", seats, held("c"))).toBe(false);
-        // Free context, b waiting on screen but failed plates never wait: a lands.
-        const failed = [seat("a", { loading: true }), seat("b", { visible: true })];
-        expect(shouldLand("a", failed, held())).toBe(true);
+    });
+
+    it("lands an off-screen warm-up beside a plate on screen that can't go live (it failed, so it isn't waiting)", () => {
+        const seats = [seat("a", { loading: true }), seat("b", { visible: true })];
+        expect(shouldLand("a", seats, held())).toBe(true);
+    });
+
+    it("only ever lands an off-screen warm-up on a free context, which any plate on screen could take", () => {
+        // Held by anyone else, on screen or off, the warm-up can't take it.
+        for (const c of [seat("c"), seat("c", { visible: true, share: 0.05 }), seat("c", { visible: true })]) {
+            const seats = [seat("a", { loading: true }), seat("b", { waiting: true, visible: true, share: 0.3 }), c];
+            expect(shouldLand("a", seats, held("c"))).toBe(false);
+        }
+        // Free, every plate on screen may take it, whatever it shows. So there is never a
+        // plate on screen the warm-up could land past: it yields to any that is loading or
+        // waiting.
+        for (const share of [0.01, 0.3, 1]) {
+            const seats = [seat("a", { loading: true }), seat("b", { waiting: true, visible: true, share })];
+            expect(mayTake("b", seats, held())).toBe(true);
+            expect(shouldLand("a", seats, held())).toBe(false);
+        }
+    });
+
+    it("puts down a load on screen that finished before it clearly showed more than the holder, and doesn't restart it", () => {
+        // b started as it came to show clearly more than a; scrolled back while it loaded.
+        const landing = [seat("a", { visible: true, share: 0.2 }), seat("b", { loading: true, visible: true, share: 0.22 })];
+        expect(shouldLand("b", landing, held("a"))).toBe(false);
+        // b is waiting again, on unchanged seats: nothing starts, so nothing loops.
+        const after = [landing[0], { ...landing[1], loading: false, waiting: true }];
+        expect(nextToStart(after, held("a"))).toBeNull();
     });
 
     it("settles without a loop: an off-screen plate that yielded isn't restarted while the plate on screen loads", () => {

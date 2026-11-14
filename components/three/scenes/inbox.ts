@@ -14,6 +14,7 @@ import {
 } from "three";
 import type { PrintPipeline, PrintScene } from "../pipeline";
 import { inboxLayout, tagReveal } from "./inbox.layout";
+import { clamp01, damp, lerp, smooth } from "./math";
 
 // 8x's plate: the support platform Sarthak owned, as one inbox. Conversations fly in
 // from both edges as chat bubbles (rounded slabs with a tail, a couple of lines of
@@ -57,14 +58,6 @@ const TRAY_FACE = new Color("#ececec");
 const TRAY_WALL = new Color("#bdbdbd");
 const TRAY_HEAD = new Color("#a8a8a8");
 
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const smooth = (x: number) => {
-    const t = clamp01(x);
-    return t * t * (3 - 2 * t);
-};
-/** Frame-rate independent ease toward a target at `rate` per second. */
-const damp = (from: number, to: number, rate: number, dt: number) => lerp(from, to, 1 - Math.exp(-rate * dt));
 /** A small overshoot, so a tag is stamped on rather than faded in. */
 const easeOutBack = (t: number) => {
     const c = 1.5;

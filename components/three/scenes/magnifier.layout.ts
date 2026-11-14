@@ -7,6 +7,8 @@
 // its bottom (reading order). `progress` is the story's, 0 to 1 (the scene maps the
 // plate's passage through the viewport onto it).
 
+import { clamp01, smooth } from "./math";
+
 export type Spot = { x: number; y: number };
 export type BugState = "hidden" | "found" | "fixed";
 
@@ -44,11 +46,6 @@ export const CODE_RIGHT = 0.9;
 /** The line numbers' right edge. */
 export const GUTTER_RIGHT = -0.72;
 
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const smooth = (x: number) => {
-    const t = clamp01(x);
-    return t * t * (3 - 2 * t);
-};
 const easeOutCubic = (t: number) => 1 - (1 - clamp01(t)) ** 3;
 /** Float slack, so a threshold that is a sum (i / n + 0.1) is met where it reads as met. */
 const EPS = 1e-9;

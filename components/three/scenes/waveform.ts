@@ -29,6 +29,7 @@ import {
     songLength,
     type BeatMap,
 } from "./waveform.layout";
+import { clamp01, damp, lerp, smooth } from "./math";
 
 // Downbeat's plate: "Beyond the Hours" pressed into a record on a turntable. The record
 // prints in the blue drum, its label in orange; round it, past a band of bare paper,
@@ -68,14 +69,6 @@ const FOV = 26;
 const TONE_BAR = new Color("#ffad8a");
 const TONE_HOT = new Color("#8f2a12");
 
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const smooth = (x: number) => {
-    const t = clamp01(x);
-    return t * t * (3 - 2 * t);
-};
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-/** Frame-rate independent ease toward a target at `rate` per second. */
-const damp = (from: number, to: number, rate: number, dt: number) => lerp(from, to, 1 - Math.exp(-rate * dt));
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function createWaveformScene(map: BeatMap, deck: Deck, opts: { bars?: number } = {}): PrintScene {

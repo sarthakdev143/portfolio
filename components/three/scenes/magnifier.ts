@@ -30,6 +30,7 @@ import {
 } from "three";
 import type { PrintPipeline, PrintScene } from "../pipeline";
 import { BUGS, bugHeat, bugInk, codeLines, CODE_LEFT, CODE_RIGHT, GUTTER_RIGHT, lensAt, prReveal } from "./magnifier.layout";
+import { clamp01, damp, lerp, smooth } from "./math";
 
 // OSS-Scout's plate: a magnifier working down a printed page of code. The page is
 // abstract (pill-shaped bars for tokens, indented, line numbers down the gutter), set in
@@ -105,14 +106,6 @@ const FACE = new Color("#1c1c1c");
 const WALL = new Color("#141414");
 const ORANGE = new Color("#ff5b2e");
 
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const smooth = (x: number) => {
-    const t = clamp01(x);
-    return t * t * (3 - 2 * t);
-};
-/** Frame-rate independent ease toward a target at `rate` per second. */
-const damp = (from: number, to: number, rate: number, dt: number) => lerp(from, to, 1 - Math.exp(-rate * dt));
 
 /** A rounded rectangle centred on the origin; radius h/2 makes a pill. */
 function roundedRect(w: number, h: number, r: number): Shape {

@@ -6,6 +6,8 @@
 // Units are the plate's: x = ±1 is its left and right edge and the column stands at
 // x = 0; y runs down the column (screen order), with the column centred on y = 0.
 
+import { clamp01, smooth } from "./math";
+
 export type BubblePose = {
     x: number;
     y: number;
@@ -29,11 +31,6 @@ const TAG_RISE = 0.1;
 /** The last tag is fully in by here. */
 const TAGS_DONE = 0.97;
 
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const smooth = (x: number) => {
-    const t = clamp01(x);
-    return t * t * (3 - 2 * t);
-};
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
 const easeOutQuad = (t: number) => 1 - (1 - t) ** 2;
 

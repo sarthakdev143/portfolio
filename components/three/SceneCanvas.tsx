@@ -5,7 +5,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { prefersReducedMotion, useReducedMotion } from "@/components/print/useReducedMotion";
 import { scenePool } from "./lease";
-import { fadeInMs, nextToStart, shouldLand, type Seat } from "./handround";
+import { fadeInMs, MIN_HOLD_MS, nextToStart, shouldLand, type Seat } from "./handround";
 import { browserCanUseWebGL, pixelRatioFor } from "./webgl";
 import type { PrintPipeline, PrintScene } from "./pipeline";
 
@@ -24,10 +24,11 @@ import type { PrintPipeline, PrintScene } from "./pipeline";
 //
 // The page has one context (lease.ts), and neighbouring chapters' plates can both be
 // near at once, so it is handed round (`offer`, by the rules in handround.ts): free, it
-// goes to a near plate (one on screen first); held, it moves only to a plate on screen
-// from one that isn't. So the plate being looked at is never cut back to its still for
-// one that isn't, and a plate scrolled back to takes the context back as it comes on
-// screen. The one giving it up shows its still meanwhile.
+// goes to a near plate (one on screen first); held, it moves only to a plate on screen:
+// from a holder off screen at once, from one on screen once the other clearly shows more
+// of itself. So the plate being looked at is never cut back to its still for one that
+// isn't, and scrolling from one plate to the next, the next takes over while only its
+// edge shows. The one giving it up shows its still meanwhile.
 //
 // The scene is fed a ScrollTrigger progress (measured only: nothing is pinned or tweened,
 // least of all the section, which React moves when the role changes) and a clock:
@@ -64,9 +65,13 @@ type Live = {
 type Plate = {
     near: boolean;
     visible: boolean;
+    /** How much of its height is on screen now, 0 to 1. */
+    share(): number;
     /** Near, not live, not loading, not failed: it would go live if offered the context. */
     waiting(): boolean;
     loading(): boolean;
+    /** How long it has held the context, ms (0 if it doesn't). */
+    heldMs(): number;
     start(): void;
 };
 
@@ -78,14 +83,16 @@ function seats(): Seat[] {
         id,
         near: p.near,
         visible: p.visible,
+        share: p.visible ? p.share() : 0,
         waiting: p.waiting(),
         loading: p.loading(),
+        heldMs: p.heldMs(),
     }));
 }
 
 /** Offers the context to the plates waiting for it, one on screen first. Called whenever
- *  a plate comes near or goes far, shows or hides, or settles a load. A load in flight
- *  offers again when it settles. */
+ *  a plate comes near or goes far, shows more or less of itself, settles a load, or its
+ *  hold on the context runs out. A load in flight offers again when it settles. */
 function offer() {
     const id = nextToStart(seats(), scenePool);
     if (id !== null) plates.get(id)?.start();
@@ -96,6 +103,19 @@ function shareOnScreen(el: Element): number {
     const r = el.getBoundingClientRect();
     if (r.height <= 0) return 0;
     return Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0)) / r.height;
+}
+
+/** Share-on-screen steps at which a plate re-offers the context (every 4% of it), so a
+ *  handover between two plates on screen follows the scroll. */
+const SHARE_STEPS = Array.from({ length: 26 }, (_, i) => i / 25);
+
+/** Runs a step of a teardown; if it throws, the rest still runs. */
+function attempt(step: () => void) {
+    try {
+        step();
+    } catch {
+        // a scene or renderer that won't dispose cleanly: the context goes regardless
+    }
 }
 
 export default function SceneCanvas({ load, fallback, label, clock, track = "section" }: SceneCanvasProps) {
@@ -132,12 +152,30 @@ export default function SceneCanvas({ load, fallback, label, clock, track = "sec
         let generation = 0;
         let loading = false;
         let failed = false;
+        let heldSince = 0;
+        let holdTimer = 0;
         const plate: Plate = {
             near: false,
             visible: false,
+            share: () => shareOnScreen(host),
             waiting: () => plate.near && !live && !loading && !failed,
             loading: () => loading,
+            heldMs: () => (live ? performance.now() - heldSince : 0),
             start: () => void start(),
+        };
+
+        // Puts back everything a scene took, live or half set up: the lease and the canvas
+        // first, then each of the rest on its own, so a dispose that throws can't keep the
+        // page's one context.
+        const teardown = (parts: Partial<Live> & Pick<Live, "canvas" | "scene">) => {
+            window.clearTimeout(holdTimer);
+            scenePool.release(id);
+            parts.canvas.remove();
+            if (parts.tick) gsap.ticker.remove(parts.tick);
+            attempt(() => parts.resize?.disconnect());
+            attempt(() => parts.trigger?.kill());
+            attempt(() => parts.scene.dispose());
+            attempt(() => parts.pipeline?.dispose());
         };
 
         const stop = () => {
@@ -145,16 +183,7 @@ export default function SceneCanvas({ load, fallback, label, clock, track = "sec
             const l = live;
             if (!l) return;
             live = null;
-            gsap.ticker.remove(l.tick);
-            l.resize.disconnect();
-            l.trigger.kill();
-            try {
-                l.scene.dispose();
-            } finally {
-                l.pipeline.dispose();
-                l.canvas.remove();
-                scenePool.release(id);
-            }
+            teardown(l);
         };
 
         // Another plate took the context: the still until it's offered back.
@@ -208,98 +237,99 @@ export default function SceneCanvas({ load, fallback, label, clock, track = "sec
                 return;
             }
             if (gen !== generation) {
-                scene.dispose(); // gone far while it loaded
+                attempt(() => scene.dispose()); // gone far while it loaded
                 return;
             }
             if (!shouldLand(id, seats(), scenePool)) {
                 // A plate on screen has the context or wants it: wait to be offered it.
-                scene.dispose();
+                attempt(() => scene.dispose());
                 mark("idle");
                 return;
             }
 
             // Lease first, so whoever held the context has let it go before ours exists.
             scenePool.acquire(id, onRevoke);
+            heldSince = performance.now();
             const canvas = document.createElement("canvas");
             canvas.setAttribute("aria-hidden", "true");
             canvas.className =
                 "pointer-events-none absolute inset-0 block h-full w-full opacity-0 transition-opacity duration-700 ease-out";
             host.appendChild(canvas);
 
-            const size = () => ({ w: host.clientWidth, h: host.clientHeight });
-            let pipeline: PrintPipeline | null = null;
+            // Everything taken from here on, so a throw anywhere in the set-up puts it all
+            // back (nothing is `live` yet, so stop() has nothing to undo).
+            const parts: Partial<Live> & Pick<Live, "canvas" | "scene"> = { canvas, scene };
             try {
-                pipeline = pipelineModule.createPrintPipeline(canvas, {
+                const size = () => ({ w: host.clientWidth, h: host.clientHeight });
+                const press = pipelineModule.createPrintPipeline(canvas, {
                     dpr: pixelRatioFor(window.innerWidth, window.devicePixelRatio),
                 });
-                if (!pipeline) throw new Error("no WebGL2 context");
+                if (!press) throw new Error("no WebGL2 context");
+                parts.pipeline = press;
                 const first = size();
-                pipeline.setSize(first.w, first.h);
-                scene.mount(pipeline, first);
+                press.setSize(first.w, first.h);
+                scene.mount(press, first);
+
+                const trigger = ScrollTrigger.create({
+                    trigger: trackRef.current === "plate" ? host : section,
+                    start: "top bottom",
+                    end: "bottom top",
+                });
+                parts.trigger = trigger;
+                const resize = new ResizeObserver(() => {
+                    const s = size();
+                    if (s.w > 0 && s.h > 0) press.setSize(s.w, s.h);
+                });
+                parts.resize = resize;
+                resize.observe(host);
+
+                const t0 = performance.now();
+                let shown = false;
+                const tick = () => {
+                    // The first frame draws at once, still half a screen away, so the
+                    // shaders compile there rather than as the plate scrolls in. After
+                    // that, only frames someone can see.
+                    if (shown && !plate.visible) return;
+                    const wall = (performance.now() - t0) / 1000;
+                    const t = clockRef.current ? clockRef.current(wall) : wall;
+                    try {
+                        scene.update(trigger.progress, t);
+                    } catch {
+                        fail();
+                        return;
+                    }
+                    if (!shown) {
+                        shown = true;
+                        // Off screen it fades in slowly; on screen, how fast depends on
+                        // how much of the plate shows (handround.ts fadeInMs).
+                        const ms = fadeInMs(plate.visible ? shareOnScreen(host) : 0);
+                        canvas.style.transitionDuration = `${ms}ms`;
+                        // A crossfade someone watches eases in as well as out.
+                        if (plate.visible && ms > 150) canvas.style.transitionTimingFunction = "ease-in-out";
+                        canvas.style.opacity = "1";
+                        mark("live");
+                    }
+                };
+                gsap.ticker.add(tick);
+                parts.tick = tick;
+
+                // A context the browser takes back (GPU reset, too many tabs) is a failure too.
+                canvas.addEventListener("webglcontextlost", () => {
+                    if (live?.canvas === canvas) fail();
+                });
+
+                live = { canvas, scene, pipeline: press, trigger, resize, tick };
             } catch {
-                // Couldn't set up: put back everything taken (nothing is `live` yet, so
-                // stop() has nothing to undo) and print the still until it comes back.
-                try {
-                    scene.dispose();
-                } catch {
-                    // a half-mounted scene may not dispose cleanly; the context goes anyway
-                } finally {
-                    pipeline?.dispose();
-                    canvas.remove();
-                    scenePool.release(id);
-                }
+                // Couldn't set up: put back everything taken and print the still until it
+                // comes back.
+                teardown(parts);
                 failed = true;
                 mark("still");
                 return;
             }
-
-            const trigger = ScrollTrigger.create({
-                trigger: trackRef.current === "plate" ? host : section,
-                start: "top bottom",
-                end: "bottom top",
-            });
-            const press = pipeline; // set up: no longer null
-            const resize = new ResizeObserver(() => {
-                const s = size();
-                if (s.w > 0 && s.h > 0) press.setSize(s.w, s.h);
-            });
-            resize.observe(host);
-
-            const t0 = performance.now();
-            let shown = false;
-            const tick = () => {
-                // The first frame draws at once, still half a screen away, so the shaders
-                // compile there rather than as the plate scrolls in. After that, only
-                // frames someone can see.
-                if (shown && !plate.visible) return;
-                const wall = (performance.now() - t0) / 1000;
-                const t = clockRef.current ? clockRef.current(wall) : wall;
-                try {
-                    scene.update(trigger.progress, t);
-                } catch {
-                    fail();
-                    return;
-                }
-                if (!shown) {
-                    shown = true;
-                    // Off screen it fades in slowly; on screen, how fast depends on how
-                    // much of the plate shows (handround.ts fadeInMs).
-                    const ms = fadeInMs(plate.visible ? shareOnScreen(host) : 0);
-                    canvas.style.transitionDuration = `${ms}ms`;
-                    // A crossfade someone watches eases in as well as out.
-                    if (plate.visible && ms > 150) canvas.style.transitionTimingFunction = "ease-in-out";
-                    canvas.style.opacity = "1";
-                    mark("live");
-                }
-            };
-            gsap.ticker.add(tick);
-
-            // A context the browser takes back (GPU reset, too many tabs) is a failure too.
-            canvas.addEventListener("webglcontextlost", () => {
-                if (live?.canvas === canvas) fail();
-            });
-
-            live = { canvas, pipeline: press, scene, trigger, resize, tick };
+            // Once the hold is up, a plate on screen showing clearly more may take over:
+            // ask then, in case nothing scrolls in the meantime.
+            holdTimer = window.setTimeout(offer, MIN_HOLD_MS + 50);
         };
 
         // An observer can deliver several entries for the plate at once (it moved again
@@ -318,10 +348,16 @@ export default function SceneCanvas({ load, fallback, label, clock, track = "sec
             },
             { rootMargin: "50% 0px" },
         );
-        const onScreen = new IntersectionObserver((entries) => {
-            plate.visible = latest(entries);
-            offer();
-        });
+        // Fires as the plate comes on screen and leaves it, and at every SHARE_STEPS step
+        // of it on screen between, so a handover between two plates on screen follows
+        // the scroll.
+        const onScreen = new IntersectionObserver(
+            (entries) => {
+                plate.visible = latest(entries);
+                offer();
+            },
+            { threshold: SHARE_STEPS },
+        );
         plates.set(id, plate);
         mark("idle");
         near.observe(host);
