@@ -8,6 +8,7 @@ import { LAZY_LAYOUT_ATTR } from "@/components/chapters/lazyLayout";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { SITE_CONFIG } from "@/lib/config";
+import { serializeJsonLd, siteJsonLd } from "@/lib/seo";
 
 // Display and body. The width axis lets headlines squeeze to ~62–70% while body copy
 // stays at 100%, from one font file.
@@ -27,14 +28,26 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_CONFIG.url),
   title: SITE_CONFIG.title,
   description: SITE_CONFIG.description,
+  authors: [{ name: SITE_CONFIG.name, url: SITE_CONFIG.url }],
+  creator: SITE_CONFIG.name,
   alternates: { canonical: "/" },
+  // Let Google show the big preview image and a full-length snippet.
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
+  },
   openGraph: {
     title: SITE_CONFIG.title,
     description: SITE_CONFIG.description,
     url: "/",
     siteName: SITE_CONFIG.name,
-    // Images come from app/opengraph-image.tsx via the file convention.
-    type: "website",
+    locale: "en_US",
+    // Images come from app/opengraph-image.tsx via the file convention. A profile,
+    // so link previews know this page is about a person.
+    type: "profile",
+    firstName: SITE_CONFIG.name.split(" ")[0],
+    lastName: SITE_CONFIG.name.split(" ").slice(1).join(" "),
   },
   twitter: {
     card: "summary_large_image",
@@ -70,6 +83,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: LAZY_LAYOUT }} />
       </head>
       <body className="antialiased">
+        {/* Who this site is about, for search and answer engines (lib/seo). */}
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(siteJsonLd()) }} />
         <SmoothScroll>{children}</SmoothScroll>
         <Grain />
         {/* Google tag (gtag.js), on first interaction or a few idle seconds after load. */}

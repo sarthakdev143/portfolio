@@ -5,15 +5,17 @@ import type { Diagram } from "./schematic";
 export const SITE_CONFIG = {
     name: "Sarthak Parulekar",
     title: "Sarthak Parulekar • Full-Stack & AI Engineer",
+    // The search-result snippet: name first, at most 160 characters so it isn't cut off.
     description:
-        "Full-Stack & AI Engineer. Owned 8x's customer support platform end to end, and builds autonomous AI systems — from in-browser music-video editing to agents that ship open-source fixes.",
+        "Sarthak Parulekar is a full-stack & AI engineer in Indore, India. He owned 8x's support platform end to end and builds AI systems that run themselves.",
     // Single source of truth for metadataBase, sitemap, robots and OG tags.
     url: "https://sarthakdev.vercel.app",
     email: "sarthakdev143.official@gmail.com",
     location: "Indore, M.P., India",
     socials: {
         github: "https://github.com/sarthakdev143-lite",
-        linkedin: "https://linkedin.com/in/sarthak-parulekar",
+        // LinkedIn's canonical form, so search engines match it to the profile exactly.
+        linkedin: "https://www.linkedin.com/in/sarthak-parulekar",
     },
     // Served from /public — the terminal's `resume` command links here.
     resumePath: "/Sarthak_Parulekar_Resume.pdf",
