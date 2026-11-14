@@ -630,8 +630,10 @@
   }
 
   /* His bubble, then him, standing on the sheet's bottom edge. */
+  /* On a phone he stays a supporting figure: shorter than the headline block is tall
+     plus the proof, so the type still carries the screen. */
   .opening-host {
-    --host-h: min(34svh, 300px);
+    --host-h: min(27svh, 232px);
     display: flex;
     flex-direction: column;
     align-items: flex-end;

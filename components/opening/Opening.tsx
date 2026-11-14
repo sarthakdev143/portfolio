@@ -159,8 +159,12 @@ export default function Opening({ onDone }: Props) {
         mm.add(
             { motion: "(prefers-reduced-motion: no-preference)", still: "(prefers-reduced-motion: reduce)" },
             (ctx) => {
-                if (ctx.conditions?.still) {
-                    // No pin under reduced motion: done once most of the opening is above the fold.
+                // No pin to scrub: under reduced motion, or where the CSS that adds the
+                // pin's scroll didn't apply (a browser without the `scripting` media
+                // feature). A zero-length scrub would fire `onDone` on the first pixel of
+                // scroll, so finish once most of the opening is above the fold instead.
+                const pinned = section.offsetHeight - stage.offsetHeight > 2;
+                if (ctx.conditions?.still || !pinned) {
                     ScrollTrigger.create({
                         trigger: section,
                         start: "bottom 40%",
