@@ -1,0 +1,114 @@
+/* components/morph/morph.css: the prototype's own type and cursor. */
+
+.mx-title {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 900;
+  font-stretch: 68%;
+  font-size: clamp(56px, 9.5vw, 176px);
+  line-height: 0.82;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  color: var(--color-ink);
+  white-space: nowrap;
+  width: max-content;
+}
+/* Brand casing: "8x", never "8X". */
+.mx-title.mx-keep {
+  text-transform: none;
+}
+@media (max-width: 899px) {
+  .mx-title {
+    font-size: clamp(52px, 14vw, 120px);
+  }
+}
+
+/* The opening line under the name. */
+.mx-tagline {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 900;
+  font-stretch: 70%;
+  font-size: clamp(30px, 3.6vw, 60px);
+  line-height: 0.9;
+  text-transform: uppercase;
+  color: var(--color-ink);
+}
+.mx-tagline .t-accent {
+  font-size: 0.86em;
+}
+
+.mx-line {
+  font-family: var(--font-serif), serif;
+  font-style: italic;
+  font-size: clamp(22px, 2.4vw, 34px);
+  line-height: 1.15;
+  color: var(--color-blue);
+  text-wrap: balance;
+}
+
+.mx-statnum {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 900;
+  font-stretch: 70%;
+  font-size: clamp(52px, 6.5vw, 104px);
+  line-height: 0.85;
+  color: var(--color-ink);
+}
+
+/* A dot that trails the pointer and opens into a ring over links. */
+.mx-cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  display: none;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 999px;
+  background: var(--color-orange);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    opacity 0.3s,
+    width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    margin 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 0.3s;
+}
+.mx-cursor[data-on="1"] {
+  opacity: 1;
+}
+.mx-cursor[data-hot="1"] {
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  background: transparent;
+  border: 1.5px solid var(--color-ink);
+}
+
+/* "Keep going": a line that draws down, over and over. */
+.mx-scroll-cue {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 1.5px;
+  height: 7vh;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--color-ink) 15%, transparent);
+}
+.mx-scroll-cue span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--color-ink);
+  animation: mx-cue 1.8s cubic-bezier(0.7, 0, 0.3, 1) infinite;
+}
+@keyframes mx-cue {
+  0% { transform: translateY(-100%); }
+  60%, 100% { transform: translateY(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mx-scroll-cue span { animation: none; }
+}
