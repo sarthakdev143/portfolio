@@ -32,6 +32,9 @@ type Props = {
     /** ScrollTrigger end, used when scrubbing. Clamped so a block near the page's
      *  end still finishes revealing at the bottom. */
     end?: string;
+    /** The caller owns the lines' motion (the opening times its load-in in CSS, from
+     *  first paint): render the masks only, with no GSAP reveal on top. */
+    manual?: boolean;
 };
 
 export default function MaskReveal({
@@ -43,6 +46,7 @@ export default function MaskReveal({
     delay = 0,
     start,
     end = "clamp(top 40%)",
+    manual = false,
 }: Props) {
     const ref = useRef<HTMLElement | null>(null);
     const reduced = useReducedMotion();
@@ -52,7 +56,7 @@ export default function MaskReveal({
 
     useEffect(() => {
         const el = ref.current;
-        if (!el || reduced || prefersReducedMotion()) return;
+        if (!el || manual || reduced || prefersReducedMotion()) return;
         gsap.registerPlugin(ScrollTrigger);
 
         const ctx = gsap.context(() => {
@@ -84,7 +88,7 @@ export default function MaskReveal({
         }, el);
 
         return () => ctx.revert();
-    }, [reduced, scrub, delay, start, end, lineCount]);
+    }, [reduced, scrub, delay, start, end, lineCount, manual]);
 
     // One element type stands in for the three allowed tags.
     const Tag = as as "p";

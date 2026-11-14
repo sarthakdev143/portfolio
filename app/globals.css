@@ -30,6 +30,18 @@
 }
 
 @layer base {
+  /* The sticky header's height (SiteHeader: the bar plus its 1.5px rule). The opening's
+     sticky stage sits right under it. */
+  :root {
+    --header-h: 57.5px;
+  }
+
+  @media (min-width: 640px) {
+    :root {
+      --header-h: 65.5px;
+    }
+  }
+
   html {
     font-family: var(--font-display), system-ui, sans-serif;
     -webkit-text-size-adjust: 100%;
@@ -59,7 +71,9 @@
     color: inherit;
   }
 
-  /* Anchored chapters clear the sticky header. */
+  /* Anchored chapters clear the sticky header. (#top is the opening: the margin takes
+     the jump all the way to the top of the page, not 64px into its pinned scroll.) */
+  #top,
   [data-chapter],
   #skills,
   #contact,
@@ -394,6 +408,437 @@
     .misreg {
       --misreg-blue-t: 1;
       --misreg-orange-t: 1;
+    }
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Preload (components/print/Preload). The press lining up: a registration mark
+   draws in while its blue and orange plates slide into register under the ink,
+   then it lifts away. About 600 ms, CSS only, from the first paint. It is only
+   ever shown where motion is allowed.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+@layer components {
+  .preload {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .preload {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+      color: var(--color-ink);
+    }
+
+    .preload-mark {
+      width: clamp(60px, 6.4vw, 96px);
+      height: auto;
+      overflow: visible;
+      animation: preload-out 380ms cubic-bezier(0.7, 0, 0.84, 0) 640ms both;
+    }
+
+    .preload-draw,
+    .preload-plate {
+      fill: none;
+      stroke-width: 1.7;
+    }
+
+    /* Key plate: each stroke has pathLength 1, so a dash of 1 draws it end to end. */
+    .preload-draw {
+      stroke: currentColor;
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+      animation: preload-draw 480ms cubic-bezier(0.65, 0, 0.35, 1) both;
+    }
+
+    .preload-arm {
+      animation-duration: 380ms;
+      animation-delay: 150ms;
+    }
+
+    .preload-dot {
+      fill: currentColor;
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: preload-dot 300ms cubic-bezier(0.34, 1.56, 0.64, 1) 360ms both;
+    }
+
+    /* Colour plates: printed off register, sliding home under the key. */
+    .preload-plate {
+      mix-blend-mode: multiply;
+      animation: preload-register 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    .preload-plate-orange {
+      stroke: var(--color-orange);
+      --dx: 7px;
+      --dy: 5px;
+    }
+
+    .preload-plate-blue {
+      stroke: var(--color-blue);
+      --dx: -6px;
+      --dy: -6px;
+    }
+  }
+
+  @keyframes preload-draw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes preload-dot {
+    from {
+      transform: scale(0);
+    }
+    to {
+      transform: none;
+    }
+  }
+
+  @keyframes preload-register {
+    from {
+      opacity: 0;
+      transform: translate(var(--dx), var(--dy));
+    }
+    20% {
+      opacity: 1;
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes preload-out {
+    to {
+      opacity: 0;
+      transform: scale(0.72);
+      visibility: hidden;
+    }
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Opening (components/opening). A cover sheet held on screen while the visitor
+   scrolls 100svh, then released. The intro is all CSS, timed from the first
+   paint, so it never waits on hydration; the scrub (GSAP) moves different
+   elements from the intro, so each transform has exactly one owner:
+     intro: .mask-line-inner, .opening-in, .opening-figure, .opening-bubble-in
+     scrub: .opening-sink, the .misreg plates, .opening-slug, .opening-cue
+   ───────────────────────────────────────────────────────────────────────────── */
+
+@layer components {
+  .opening {
+    position: relative;
+  }
+
+  /* Held under the header for the length of the section: a pin with no pin-spacer. */
+  .opening-stage {
+    position: sticky;
+    top: var(--header-h);
+    height: calc(100svh - var(--header-h));
+    min-height: 500px;
+    overflow: hidden;
+  }
+
+  /* 100svh of scroll beneath the stage: the pin. Only where the scrub will run;
+     with reduced motion or no script the opening is one screen and scrolls away. */
+  @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+    .opening {
+      height: calc(200svh - var(--header-h));
+    }
+  }
+
+  .opening-sheet {
+    position: relative;
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-top: clamp(18px, 3.6svh, 40px);
+  }
+
+  .opening-body {
+    --ground: clamp(14px, 2.6svh, 28px); /* he stands this far up, level with the scroll cue */
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    row-gap: clamp(16px, 2.6svh, 32px);
+    min-height: 0;
+    padding-top: clamp(24px, 5svh, 56px);
+    padding-bottom: var(--ground);
+  }
+
+  /* The headline is sized to its own column (container units), so its longest line
+     always fits, and capped by height so the cover stays one screen. */
+  .opening-copy {
+    container-type: inline-size;
+    min-width: 0;
+  }
+
+  .opening-title {
+    font-family: var(--font-display), sans-serif;
+    font-weight: 900;
+    font-stretch: 68%;
+    /* "THINGS THAT" is the longest line, 5.02em wide: 19.2cqi keeps it inside. */
+    font-size: min(19.2cqi, 19.5svh, 210px);
+    line-height: 0.84;
+    letter-spacing: -0.02em;
+    text-transform: uppercase;
+    /* Lines are set by hand; never let a font swap re-wrap them. */
+    white-space: nowrap;
+    color: var(--color-ink);
+  }
+
+  .opening-title .t-accent {
+    font-size: 0.84em;
+  }
+
+  /* The plates as in .misreg, plus a scrubbed --lift that slips them off register
+     as the type leaves. Misregister owns t (its settle); the scrub owns lift. */
+  .opening-title .misreg {
+    --lift: 0;
+    text-shadow:
+      calc(var(--misreg-blue-x) + (var(--misreg-blue-t) + var(--lift)) * var(--misreg-blue-dx))
+        calc(var(--misreg-blue-y) + (var(--misreg-blue-t) + var(--lift)) * var(--misreg-blue-dy)) 0 var(--color-blue),
+      calc(var(--misreg-orange-x) + (var(--misreg-orange-t) + var(--lift)) * var(--misreg-orange-dx))
+        calc(var(--misreg-orange-y) + (var(--misreg-orange-t) + var(--lift)) * var(--misreg-orange-dy)) 0
+        var(--color-orange);
+  }
+
+  .opening-sink {
+    display: block;
+  }
+
+  .opening-proof {
+    margin-top: clamp(20px, 3.4svh, 40px);
+    font-size: clamp(18px, 1.45vw, 24px);
+    line-height: 1.3;
+    letter-spacing: -0.005em;
+    color: var(--color-ink-soft);
+    white-space: nowrap;
+  }
+
+  .opening-proof .mask-line:first-child {
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+
+  /* His bubble, then him, standing on the sheet's bottom edge. */
+  .opening-host {
+    --host-h: min(34svh, 300px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: flex-end;
+    min-height: 0;
+  }
+
+  /* He gives way when the sheet is short: the figure shrinks; the text never moves. */
+  .opening-figure {
+    flex: 0 1 auto;
+    min-height: 0;
+    height: var(--host-h);
+    transform-origin: 50% 100%;
+  }
+
+  /* Flush right over him; the tail is placed to land on his head (Opening.tsx). */
+  .opening-bubble {
+    flex: none;
+    /* Held open before the bubble mounts (a chip-high bubble, HostBubble's minimum),
+       so its arrival never nudges him. */
+    min-height: 84px;
+    max-width: min(320px, 100%);
+    margin-bottom: 26px;
+  }
+
+  .opening-cue {
+    position: absolute;
+    left: var(--gutter);
+    bottom: clamp(14px, 2.6svh, 28px);
+  }
+
+  .opening-in-cue {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .opening-cue-rule {
+    display: block;
+    width: 44px;
+    height: 1.5px;
+    background: var(--color-ink);
+  }
+
+  @media (min-width: 1024px) {
+    .opening-body {
+      grid-template-columns: minmax(0, 1fr) clamp(300px, 24vw, 380px);
+      grid-template-rows: minmax(0, 1fr);
+      column-gap: clamp(24px, 3vw, 56px);
+      align-items: end;
+    }
+
+    .opening-copy {
+      padding-bottom: clamp(64px, 12svh, 128px);
+    }
+
+    .opening-host {
+      --host-h: min(54svh, 480px);
+    }
+
+    .opening-bubble {
+      max-width: min(360px, 100%);
+    }
+  }
+
+  /* The host waits, hidden, for his picture (Opening.tsx sets data-ready once it has
+     loaded), so a late decorative image is never first painted visible and taken for
+     the page's LCP. With motion his entrance is held at its first frame; without, he
+     simply appears. No script, no wait: he enters on the CSS clock alone. */
+  @media (scripting: enabled) {
+    .opening-figure:not([data-ready]) {
+      animation-play-state: paused;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) and (scripting: enabled) {
+    .opening-figure:not([data-ready]) {
+      opacity: 0;
+    }
+  }
+
+  /* The opening times its own lines (below), so its masks never wait on MaskReveal's JS. */
+  .opening .mask-line-inner {
+    transform: none;
+  }
+
+  /* Every hidden first frame lives in here. The global reduce rule shortens
+     durations but not delays, so a delayed backwards fill outside this query would
+     hold things hidden under reduced motion. */
+  @media (prefers-reduced-motion: no-preference) {
+    .opening-title .mask-line-inner,
+    .opening-proof .mask-line-inner {
+      animation: opening-rise 1050ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    .opening-title .mask-line:nth-child(1) .mask-line-inner {
+      animation-delay: 380ms;
+    }
+
+    .opening-title .mask-line:nth-child(2) .mask-line-inner {
+      animation-delay: 480ms;
+    }
+
+    .opening-title .mask-line:nth-child(3) .mask-line-inner {
+      animation-delay: 580ms;
+    }
+
+    .opening-proof .mask-line-inner {
+      animation-duration: 900ms;
+    }
+
+    .opening-proof .mask-line:nth-child(1) .mask-line-inner {
+      animation-delay: 980ms;
+    }
+
+    .opening-proof .mask-line:nth-child(2) .mask-line-inner {
+      animation-delay: 1060ms;
+    }
+
+    .opening-in {
+      animation: opening-fade-up 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .opening-in-slug {
+      animation-delay: 280ms;
+    }
+
+    .opening-in-cue {
+      animation-delay: 2700ms;
+    }
+
+    /* Not a walk: a pose arriving with an eased scale and offset, from his feet. */
+    .opening-figure {
+      animation: opening-host-in 760ms cubic-bezier(0.3, 1.35, 0.6, 1) 1300ms both;
+    }
+
+    .opening-bubble-in {
+      transform-origin: calc(100% - var(--host-h) * 0.256) calc(100% + 20px);
+      animation: opening-bubble-in 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    }
+
+    .opening-cue-rule {
+      animation: opening-cue 2.4s cubic-bezier(0.65, 0, 0.35, 1) 3.2s infinite both;
+    }
+  }
+
+  @keyframes opening-rise {
+    from {
+      transform: translateY(110%);
+    }
+    to {
+      transform: none;
+    }
+  }
+
+  @keyframes opening-fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes opening-host-in {
+    from {
+      opacity: 0;
+      transform: translate(6%, 6%) scale(0.86) rotate(2.5deg);
+    }
+    40% {
+      opacity: 1;
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes opening-bubble-in {
+    from {
+      opacity: 0;
+      transform: scale(0.82);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes opening-cue {
+    0% {
+      transform: scaleX(0);
+      transform-origin: left;
+    }
+    45%,
+    55% {
+      transform: scaleX(1);
+      transform-origin: left;
+    }
+    56% {
+      transform-origin: right;
+    }
+    100% {
+      transform: scaleX(0);
+      transform-origin: right;
     }
   }
 }

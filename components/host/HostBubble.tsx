@@ -3,22 +3,36 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import useReducedMotion from "@/components/print/useReducedMotion";
-import { faceSrc, typedState, type HostFace, type TypedState } from "./host";
+import { FACE_ART, faceCrop, faceSrc, typedState, type HostFace, type TypedState } from "./model";
 
 type Props = {
     text: string;
     face: HostFace;
     onDone?: () => void;
-    /** Which side the host stands on; the tail points that way. */
+    /** Which side the host stands on; the tail leans that way. */
     side?: "left" | "right";
+    /** How far in from that side the tail sits (px, or any CSS length), so a layout can
+     *  land its tip over the host's head. */
+    tailInset?: number | string;
     className?: string;
 };
 
 const MS_PER_CHAR = 22;
 const MOUTH_EVERY = 3; // characters between talking/rest face swaps
+const CHIP = 52; // face chip, border included
+const CHIP_INNER = CHIP - 4;
+
+// The tail: a wedge leaning toward the host, in the bubble's own ink, with the bubble's
+// orange shadow printed under it. Its top edge overlaps the bubble's bottom border so
+// the sheet runs straight into it.
+const TAIL_W = 30;
+const TAIL_H = 22;
+const TAIL_FILL = "2,-1 18,-1 24,18";
+const TAIL_EDGE = "2,1 24,18 18,1";
+const SHADOW = 6; // matches the bubble's box-shadow offset
 
 /** Speech bubble in the card language: ink border, orange hard shadow, tail to the host. */
-export default function HostBubble({ text, face, onDone, side = "left", className }: Props) {
+export default function HostBubble({ text, face, onDone, side = "left", tailInset = 26, className }: Props) {
     const reduced = useReducedMotion();
     const [progress, setProgress] = useState<TypedState>({ text: "", count: 0 });
     const doneRef = useRef(onDone);
@@ -49,7 +63,6 @@ export default function HostBubble({ text, face, onDone, side = "left", classNam
     }, [done, text]);
 
     const shown = done ? face : Math.floor(count / MOUTH_EVERY) % 2 === 0 ? "talking" : face;
-    const tailLeft = side === "left";
 
     return (
         <div
@@ -60,20 +73,20 @@ export default function HostBubble({ text, face, onDone, side = "left", classNam
                 alignItems: "center",
                 gap: 14,
                 maxWidth: 420,
-                padding: "16px 18px",
+                padding: "14px 18px 14px 14px",
                 background: "var(--color-sheet, #fffaf3)",
                 color: "var(--color-ink)",
                 border: "2px solid var(--color-ink)",
                 borderRadius: 18,
-                boxShadow: "6px 6px 0 var(--color-orange)",
+                boxShadow: `${SHADOW}px ${SHADOW}px 0 var(--color-orange)`,
             }}
         >
             <span
                 aria-hidden="true"
                 style={{
                     flex: "none",
-                    width: 52,
-                    height: 52,
+                    width: CHIP,
+                    height: CHIP,
                     borderRadius: "50%",
                     border: "2px solid var(--color-ink)",
                     overflow: "hidden",
@@ -81,53 +94,97 @@ export default function HostBubble({ text, face, onDone, side = "left", classNam
                     position: "relative",
                 }}
             >
-                <Image
-                    src={faceSrc(shown)}
-                    alt=""
-                    width={364}
-                    height={381}
-                    style={{ position: "absolute", width: "150%", maxWidth: "none", left: "-25%", top: "-6%" }}
-                />
+                {/* Both faces stay mounted and swap by visibility: no refetch, no blank
+                    frame each time the mouth moves. */}
+                {(face === "talking" ? [face] : [face, "talking" as const]).map((f) => (
+                    <FaceImage key={f} face={f} hidden={f !== shown} />
+                ))}
             </span>
-            <p style={{ margin: 0, fontFamily: "var(--font-serif)", fontSize: "1.25rem", lineHeight: 1.3 }}>
-                <span className="sr-only" style={srOnly}>
-                    {text}
-                </span>
+            <p
+                style={{
+                    margin: 0,
+                    fontFamily: "var(--font-serif)",
+                    fontSize: "clamp(1.0625rem, 0.95rem + 0.45vw, 1.25rem)",
+                    lineHeight: 1.3,
+                    textWrap: "pretty",
+                }}
+            >
+                <span style={srOnly}>{text}</span>
+                {/* The untyped rest is set but invisible, so the bubble is its final size from
+                    the first frame (no layout shift) and words never jump lines mid-type. */}
                 <span aria-hidden="true">
                     {text.slice(0, count)}
-                    {!done && <span style={{ opacity: 0.4 }}>|</span>}
+                    {!done && (
+                        <span style={{ display: "inline-block", width: 0, overflow: "visible", opacity: 0.4 }}>|</span>
+                    )}
+                    <span style={{ visibility: "hidden" }}>{text.slice(count)}</span>
                 </span>
             </p>
-            {/* tail: ink triangle with a sheet-coloured one on top to fake the border */}
-            <span
+            <svg
                 aria-hidden="true"
+                width={TAIL_W}
+                height={TAIL_H + SHADOW}
+                viewBox={`0 0 ${TAIL_W} ${TAIL_H + SHADOW}`}
                 style={{
                     position: "absolute",
-                    bottom: -14,
-                    [tailLeft ? "left" : "right"]: 28,
-                    width: 0,
-                    height: 0,
-                    borderLeft: "10px solid transparent",
-                    borderRight: "10px solid transparent",
-                    borderTop: "14px solid var(--color-ink)",
-                    transform: tailLeft ? "skewX(20deg)" : "skewX(-20deg)",
+                    top: "100%",
+                    [side]: tailInset,
+                    overflow: "visible",
+                    // Drawn leaning right; mirrored for a host on the left.
+                    transform: side === "left" ? "scaleX(-1)" : undefined,
                 }}
-            />
-            <span
-                aria-hidden="true"
-                style={{
-                    position: "absolute",
-                    bottom: -9,
-                    [tailLeft ? "left" : "right"]: 30,
-                    width: 0,
-                    height: 0,
-                    borderLeft: "8px solid transparent",
-                    borderRight: "8px solid transparent",
-                    borderTop: "11px solid var(--color-sheet, #fffaf3)",
-                    transform: tailLeft ? "skewX(20deg)" : "skewX(-20deg)",
-                }}
-            />
+            >
+                <polygon points={TAIL_FILL} transform={`translate(${SHADOW} ${SHADOW})`} fill="var(--color-orange)" />
+                <polygon points={TAIL_FILL} fill="var(--color-sheet, #fffaf3)" />
+                <polyline
+                    points={TAIL_EDGE}
+                    fill="none"
+                    stroke="var(--color-ink)"
+                    strokeWidth={2}
+                    strokeLinejoin="miter"
+                />
+            </svg>
         </div>
+    );
+}
+
+/** One expression, cropped to sit centred in the chip. */
+function FaceImage({ face, hidden = false }: { face: HostFace; hidden?: boolean }) {
+    const crop = faceCrop(face, CHIP_INNER);
+    const art = FACE_ART[face];
+    return (
+        <Image
+            src={faceSrc(face)}
+            alt=""
+            width={art.width}
+            height={art.height}
+            sizes={`${Math.ceil(crop.width)}px`}
+            loading="eager"
+            style={{
+                position: "absolute",
+                width: crop.width,
+                height: crop.height,
+                maxWidth: "none",
+                left: crop.left,
+                top: crop.top,
+                visibility: hidden ? "hidden" : undefined,
+            }}
+        />
+    );
+}
+
+/**
+ * Fetches a bubble's faces ahead of it (same sizes, so the same files), for a layout
+ * that knows a bubble is coming, so the chip is never empty when it opens.
+ */
+export function HostFacesPrefetch({ faces }: { faces: readonly HostFace[] }) {
+    const all = [...new Set<HostFace>([...faces, "talking"])];
+    return (
+        <span hidden>
+            {all.map((f) => (
+                <FaceImage key={f} face={f} />
+            ))}
+        </span>
     );
 }
 

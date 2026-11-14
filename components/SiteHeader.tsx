@@ -11,8 +11,9 @@ const JUMPS = [
 
 export default function SiteHeader() {
     return (
-        <header className="sticky top-0 z-40 border-b-[1.5px] border-ink bg-paper">
-            <div className="wrap flex h-14 items-center justify-between gap-4 sm:h-16">
+        // Its height is --header-h (globals.css), which the opening's sticky stage reads too.
+        <header className="sticky top-0 z-40 h-(--header-h) border-b-[1.5px] border-ink bg-paper">
+            <div className="wrap flex h-full items-center justify-between gap-4">
                 <a href="#top" className="t-label t-label-ink shrink-0 whitespace-nowrap hover:text-blue">
                     {SITE_CONFIG.name}
                 </a>
