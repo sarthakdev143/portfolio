@@ -35,6 +35,18 @@ describe("ChapterTitle", () => {
     });
 });
 
+describe("ChapterTitle without plates", () => {
+    const Title = ChapterTitle as ComponentType<{ id: string; className: string; plates?: boolean; children?: ReactNode }>;
+    const html = renderToStaticMarkup(createElement(Title, { id: "skills-title", className: "t-title", plates: false }, "The type case"));
+
+    it("still rises out of its mask, with no plates under it", () => {
+        expect(html).toMatch(/^<h2 id="skills-title" class="t-title">/);
+        expect(html.match(/class="mask-line"/g)).toHaveLength(1);
+        expect(html).not.toMatch(/misreg/);
+        expect(html.replace(/<[^>]+>/g, "")).toBe("The type case");
+    });
+});
+
 describe("revealMargin", () => {
     it("cuts the bottom of the screen short, so a block counts once its top is above the line", () => {
         expect(revealMargin(0.88)).toBe("0px 0px -12% 0px");

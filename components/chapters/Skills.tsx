@@ -13,7 +13,8 @@ export default function Skills() {
         <section id="skills" aria-labelledby="skills-title">
             <div className="wrap py-[clamp(56px,7vw,104px)]">
                 <div className="flex flex-col gap-3 border-b-2 border-ink pb-4 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-                    <ChapterTitle id="skills-title" className="t-title">
+                    {/* No plates: at this size their fringe smears the accent. */}
+                    <ChapterTitle id="skills-title" className="t-title" plates={false}>
                         The type <em className="t-accent">case</em>
                     </ChapterTitle>
                     <p className="t-label shrink-0 pb-1">

@@ -12,20 +12,27 @@ type Props = {
     /** The heading's id: its section is labelled by it. */
     id: string;
     className: string;
+    /** Print the misregistered plates (the default). Off for a small headline, where
+     *  their resting 1–2px fringe reads as a smear rather than a print: it only rises. */
+    plates?: boolean;
     children: ReactNode;
 };
 
-export default function ChapterTitle({ id, className, children }: Props) {
+export default function ChapterTitle({ id, className, plates = true, children }: Props) {
     return (
         <MaskReveal
             as="h2"
             id={id}
             className={className}
-            settle
+            settle={plates}
             lines={[
-                <Misregister key="title" manual>
-                    {children}
-                </Misregister>,
+                plates ? (
+                    <Misregister key="title" manual>
+                        {children}
+                    </Misregister>
+                ) : (
+                    children
+                ),
             ]}
         />
     );
