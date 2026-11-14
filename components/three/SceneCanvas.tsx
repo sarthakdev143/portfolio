@@ -5,6 +5,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { prefersReducedMotion, useReducedMotion } from "@/components/print/useReducedMotion";
 import { scenePool } from "./lease";
+import { fadeInMs, nextToStart, shouldLand, type Seat } from "./handround";
 import { browserCanUseWebGL, pixelRatioFor } from "./webgl";
 import type { PrintPipeline, PrintScene } from "./pipeline";
 
@@ -22,11 +23,11 @@ import type { PrintPipeline, PrintScene } from "./pipeline";
 // left and come back).
 //
 // The page has one context (lease.ts), and neighbouring chapters' plates can both be
-// near at once, so it is handed round (`offer`): free, it goes to a near plate (one on
-// screen first); held, it moves only to a plate on screen from one that isn't. So the
-// plate being looked at is never cut back to its still for one that isn't, and a plate
-// scrolled back to takes the context back as it comes on screen. The one giving it up
-// shows its still meanwhile.
+// near at once, so it is handed round (`offer`, by the rules in handround.ts): free, it
+// goes to a near plate (one on screen first); held, it moves only to a plate on screen
+// from one that isn't. So the plate being looked at is never cut back to its still for
+// one that isn't, and a plate scrolled back to takes the context back as it comes on
+// screen. The one giving it up shows its still meanwhile.
 //
 // The scene is fed a ScrollTrigger progress (measured only: nothing is pinned or tweened,
 // least of all the section, which React moves when the role changes) and a clock:
@@ -36,7 +37,7 @@ import type { PrintPipeline, PrintScene } from "./pipeline";
 // top. A scene that tells a story in order wants the plate's, since where the plate
 // sits in its section changes with the role, the screen and an open "How it works".
 
-type Props = {
+export type SceneCanvasProps = {
     /** Fetch and build the scene. Called each time the plate goes live. */
     load: () => Promise<PrintScene>;
     /** The scene's printed still. */
@@ -71,28 +72,33 @@ type Plate = {
 
 const plates = new Map<string, Plate>();
 
-/** Whether plate `id` may take the context now: nobody else holds it, or `id` is on
- *  screen and whoever holds it isn't. */
-function mayTake(id: string): boolean {
-    const holder = scenePool.active().find((h) => h !== id);
-    if (holder === undefined) return true;
-    return !!plates.get(id)?.visible && !plates.get(holder)?.visible;
+/** The plates as they stand, for the hand-round's rules. */
+function seats(): Seat[] {
+    return Array.from(plates, ([id, p]) => ({
+        id,
+        near: p.near,
+        visible: p.visible,
+        waiting: p.waiting(),
+        loading: p.loading(),
+    }));
 }
 
 /** Offers the context to the plates waiting for it, one on screen first. Called whenever
- *  a plate comes near or goes far, shows or hides, or settles a load. One load at a
- *  time: the one in flight offers again when it settles. */
+ *  a plate comes near or goes far, shows or hides, or settles a load. A load in flight
+ *  offers again when it settles. */
 function offer() {
-    let pick: string | null = null;
-    for (const [id, p] of plates) {
-        if (p.loading()) return;
-        if (!p.waiting() || !mayTake(id)) continue;
-        if (pick === null || (p.visible && !plates.get(pick)?.visible)) pick = id;
-    }
-    if (pick !== null) plates.get(pick)?.start();
+    const id = nextToStart(seats(), scenePool);
+    if (id !== null) plates.get(id)?.start();
 }
 
-export default function SceneCanvas({ load, fallback, label, clock, track = "section" }: Props) {
+/** How much of `el` is inside the viewport, 0 to 1. */
+function shareOnScreen(el: Element): number {
+    const r = el.getBoundingClientRect();
+    if (r.height <= 0) return 0;
+    return Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0)) / r.height;
+}
+
+export default function SceneCanvas({ load, fallback, label, clock, track = "section" }: SceneCanvasProps) {
     const hostRef = useRef<HTMLDivElement>(null);
     const id = useId();
     const reduced = useReducedMotion();
@@ -177,6 +183,12 @@ export default function SceneCanvas({ load, fallback, label, clock, track = "sec
             mark("loading");
             try {
                 await bring(gen);
+            } catch {
+                // bring() settles its own failures; anything else is one too.
+                if (gen === generation && !live) {
+                    failed = true;
+                    mark("still");
+                }
             } finally {
                 loading = false;
                 offer(); // however it went, the context may now be someone's to take
@@ -199,8 +211,9 @@ export default function SceneCanvas({ load, fallback, label, clock, track = "sec
                 scene.dispose(); // gone far while it loaded
                 return;
             }
-            if (!mayTake(id)) {
-                scene.dispose(); // a plate on screen has the context: wait to be offered it
+            if (!shouldLand(id, seats(), scenePool)) {
+                // A plate on screen has the context or wants it: wait to be offered it.
+                scene.dispose();
                 mark("idle");
                 return;
             }
@@ -213,31 +226,42 @@ export default function SceneCanvas({ load, fallback, label, clock, track = "sec
                 "pointer-events-none absolute inset-0 block h-full w-full opacity-0 transition-opacity duration-700 ease-out";
             host.appendChild(canvas);
 
-            const pipeline = pipelineModule.createPrintPipeline(canvas, {
-                dpr: pixelRatioFor(window.innerWidth, window.devicePixelRatio),
-            });
-            if (!pipeline) {
-                canvas.remove();
-                scenePool.release(id);
-                scene.dispose();
+            const size = () => ({ w: host.clientWidth, h: host.clientHeight });
+            let pipeline: PrintPipeline | null = null;
+            try {
+                pipeline = pipelineModule.createPrintPipeline(canvas, {
+                    dpr: pixelRatioFor(window.innerWidth, window.devicePixelRatio),
+                });
+                if (!pipeline) throw new Error("no WebGL2 context");
+                const first = size();
+                pipeline.setSize(first.w, first.h);
+                scene.mount(pipeline, first);
+            } catch {
+                // Couldn't set up: put back everything taken (nothing is `live` yet, so
+                // stop() has nothing to undo) and print the still until it comes back.
+                try {
+                    scene.dispose();
+                } catch {
+                    // a half-mounted scene may not dispose cleanly; the context goes anyway
+                } finally {
+                    pipeline?.dispose();
+                    canvas.remove();
+                    scenePool.release(id);
+                }
                 failed = true;
                 mark("still");
                 return;
             }
-
-            const size = () => ({ w: host.clientWidth, h: host.clientHeight });
-            const first = size();
-            pipeline.setSize(first.w, first.h);
-            scene.mount(pipeline, first);
 
             const trigger = ScrollTrigger.create({
                 trigger: trackRef.current === "plate" ? host : section,
                 start: "top bottom",
                 end: "bottom top",
             });
+            const press = pipeline; // set up: no longer null
             const resize = new ResizeObserver(() => {
                 const s = size();
-                if (s.w > 0 && s.h > 0) pipeline.setSize(s.w, s.h);
+                if (s.w > 0 && s.h > 0) press.setSize(s.w, s.h);
             });
             resize.observe(host);
 
@@ -258,10 +282,12 @@ export default function SceneCanvas({ load, fallback, label, clock, track = "sec
                 }
                 if (!shown) {
                     shown = true;
-                    // Going live already on screen (handed the context as it came into
-                    // view): swap fast, while only the plate's edge shows, rather than
-                    // crossfade the still into a different moment of the scene.
-                    if (plate.visible) canvas.style.transitionDuration = "150ms";
+                    // Off screen it fades in slowly; on screen, how fast depends on how
+                    // much of the plate shows (handround.ts fadeInMs).
+                    const ms = fadeInMs(plate.visible ? shareOnScreen(host) : 0);
+                    canvas.style.transitionDuration = `${ms}ms`;
+                    // A crossfade someone watches eases in as well as out.
+                    if (plate.visible && ms > 150) canvas.style.transitionTimingFunction = "ease-in-out";
                     canvas.style.opacity = "1";
                     mark("live");
                 }
@@ -273,7 +299,7 @@ export default function SceneCanvas({ load, fallback, label, clock, track = "sec
                 if (live?.canvas === canvas) fail();
             });
 
-            live = { canvas, pipeline, scene, trigger, resize, tick };
+            live = { canvas, pipeline: press, scene, trigger, resize, tick };
         };
 
         // An observer can deliver several entries for the plate at once (it moved again
