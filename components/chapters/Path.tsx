@@ -9,6 +9,7 @@ import Seam from "@/components/print/Seam";
 import WorkIndex from "@/components/work-index/WorkIndex";
 import DownbeatPlate from "@/components/three/scenes/DownbeatPlate";
 import InboxPlate from "@/components/three/scenes/InboxPlate";
+import OssScoutPlate from "@/components/three/scenes/OssScoutPlate";
 import Flagship, { isFlagship, type FlagshipId } from "./Flagship";
 import Career from "./Career";
 import Origins from "./Origins";
@@ -64,6 +65,7 @@ export default function Path() {
 function sceneFor(id: FlagshipId): ReactNode {
     if (id === "8x") return <InboxPlate />;
     if (id === "downbeat") return <DownbeatPlate />;
+    if (id === "oss-scout") return <OssScoutPlate />;
     return undefined;
 }
 
