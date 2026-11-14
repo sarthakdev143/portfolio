@@ -34,6 +34,19 @@ const PLATE_VARS = Object.fromEntries(
     ]),
 ) as CSSProperties;
 
+/**
+ * Adds the plates' settle, for every `.misreg` in `targets`, to a timeline at `at`
+ * seconds: each from the CSS first frame (t = 1) into near-register (t = 0). For a
+ * caller that owns the motion (MaskReveal's `settle`, over `manual` plates).
+ */
+export function settlePlates(tl: gsap.core.Timeline, targets: ArrayLike<HTMLElement>, at = 0) {
+    const els = Array.from(targets);
+    if (!els.length) return;
+    PLATES.forEach((p, i) => {
+        tl.to(els, { [`--misreg-${p.name}-t`]: 0, duration: 1.4, ease: "expo.out" }, at + i * 0.08);
+    });
+}
+
 type Props = {
     children: ReactNode;
     className?: string;
@@ -45,15 +58,25 @@ type Props = {
     /** Always on screen at load (the opening's headline): settle after `delay`, with no
      *  ScrollTrigger to create and measure while the page hydrates. */
     immediate?: boolean;
+    /** The caller settles the plates (settlePlates, in its own timeline): print them
+     *  only, with no motion or trigger of their own. */
+    manual?: boolean;
 };
 
-export default function Misregister({ children, className, delay = 0, start = "top 88%", immediate = false }: Props) {
+export default function Misregister({
+    children,
+    className,
+    delay = 0,
+    start = "top 88%",
+    immediate = false,
+    manual = false,
+}: Props) {
     const ref = useRef<HTMLSpanElement>(null);
     const reduced = useReducedMotion();
 
     useEffect(() => {
         const el = ref.current;
-        if (!el || reduced || prefersReducedMotion()) return;
+        if (!el || manual || reduced || prefersReducedMotion()) return;
         gsap.registerPlugin(ScrollTrigger);
 
         const ctx = gsap.context(() => {
@@ -71,14 +94,11 @@ export default function Misregister({ children, className, delay = 0, start = "t
                           },
                       },
             });
-            PLATES.forEach((p, i) => {
-                // From the CSS first frame (t = 1) into near-register (t = 0).
-                tl.to(el, { [`--misreg-${p.name}-t`]: 0, duration: 1.4, ease: "expo.out" }, i * 0.08);
-            });
+            settlePlates(tl, [el]);
         }, el);
 
         return () => ctx.revert();
-    }, [reduced, delay, start, immediate]);
+    }, [reduced, delay, start, immediate, manual]);
 
     return (
         <span ref={ref} className={cn("misreg", className)} style={PLATE_VARS}>

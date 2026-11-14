@@ -3,6 +3,7 @@ import { ageOn } from "@/lib/age";
 import RegistrationMark from "@/components/print/RegistrationMark";
 import ChapterLabel from "./ChapterLabel";
 import ChapterFooter from "./ChapterFooter";
+import ChapterTitle from "./ChapterTitle";
 import { framingFor } from "./framingFor";
 import { ChapterNo, RoleHeadline, RoleKicker, RoleProof, RoleText } from "./RoleCopy";
 
@@ -33,9 +34,9 @@ export default function Origins() {
             <div className="mt-10 grid gap-14 lg:mt-14 lg:grid-cols-12 lg:gap-x-12">
                 <div className="lg:col-span-7">
                     <RoleKicker id="origins" explorer={copy.kicker} />
-                    <h2 id="origins-title" className="t-chapter mt-4">
+                    <ChapterTitle id="origins-title" className="t-chapter mt-4">
                         <RoleHeadline id="origins" explorer={copy.headline} />
-                    </h2>
+                    </ChapterTitle>
                     <p className="t-lede mt-10">
                         <RoleText id="origins" explorer={copy.hook} />
                     </p>

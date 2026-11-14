@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import RegistrationMark from "@/components/print/RegistrationMark";
 import MagneticButton from "@/components/print/MagneticButton";
 import ChapterLabel, { CHAPTER_NAMES } from "./ChapterLabel";
+import ChapterTitle from "./ChapterTitle";
 import ChapterFooter from "./ChapterFooter";
 import { framingFor } from "./framingFor";
 import type { ChapterCopy } from "@/lib/chapterCopy";
@@ -113,9 +114,9 @@ export default function Flagship({
                         <p className="t-signature">{v.name}</p>
                         <RoleKicker id={id} explorer={v.framing.kicker} />
                     </div>
-                    <h2 id={titleId} className="t-chapter mt-4">
+                    <ChapterTitle id={titleId} className="t-chapter mt-4">
                         <RoleHeadline id={id} explorer={v.framing.headline} />
-                    </h2>
+                    </ChapterTitle>
                     {v.byline && <p className="t-label mt-6">{v.byline}</p>}
                 </header>
 

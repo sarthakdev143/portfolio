@@ -1,6 +1,7 @@
 import { PROJECTS } from "@/lib/config";
 import ChapterLabel from "@/components/chapters/ChapterLabel";
 import ChapterFooter from "@/components/chapters/ChapterFooter";
+import ChapterTitle from "@/components/chapters/ChapterTitle";
 import { framingFor } from "@/components/chapters/framingFor";
 import { ChapterNo, RoleHeadline, RoleKicker, RoleProof, RoleText } from "@/components/chapters/RoleCopy";
 import RegistrationMark from "@/components/print/RegistrationMark";
@@ -21,9 +22,9 @@ export default function WorkIndex() {
             <div className="mt-10 grid gap-8 lg:mt-14 lg:grid-cols-12 lg:gap-x-12">
                 <div className="lg:col-span-7">
                     <RoleKicker id="index" explorer={copy.kicker} />
-                    <h2 id="index-title" className="t-chapter mt-4">
+                    <ChapterTitle id="index-title" className="t-chapter mt-4">
                         <RoleHeadline id="index" explorer={copy.headline} />
-                    </h2>
+                    </ChapterTitle>
                 </div>
                 <div className="lg:col-span-4 lg:col-start-9 lg:self-end">
                     <p className="t-lede">

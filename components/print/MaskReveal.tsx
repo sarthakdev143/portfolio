@@ -2,50 +2,58 @@
 
 import { Fragment, useEffect, useRef, type ReactNode, type RefObject } from "react";
 import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { settlePlates } from "./Misregister";
 import { prefersReducedMotion, useReducedMotion } from "./useReducedMotion";
 
 // A headline set line by line, each line rising out of its own mask like type being
 // pulled up into the forme. Lines are given, not measured, so the server HTML is
-// final: no splitting on the client, no reflow, no layout shift.
+// final: no splitting on the client, no reflow, no layout shift. (A line may wrap; it
+// rises as one.)
 //
-// The hidden first frame lives in globals.css (.mask-line-inner), so it's in place
-// before hydration. Under reduced motion that rule doesn't apply and this never
-// animates: the lines simply sit where they are.
+// The hidden first frame lives in globals.css (.mask-line-inner, translateY(110%)), so
+// it's in place before hydration, and it's where the rise starts from: GSAP reads it
+// back. Without scripts, or under reduced motion, that rule doesn't apply and this
+// never animates: the lines simply sit where they are.
+//
+// It plays once, when the block's top first comes up past `at` of the screen. That is
+// an IntersectionObserver, not a ScrollTrigger: nothing is measured until the block is
+// on screen, so a chapter still waiting to be laid out (globals.css, "Lazy layout") is
+// never laid out early for it, and nothing needs re-measuring when a role re-orders the
+// chapters or a real height arrives. A block jumped past rises when it's scrolled back
+// to; one already revealed stays revealed.
 
-/** Mirrors `.mask-line-inner`'s transform in globals.css. */
-const FROM_Y_PERCENT = 110;
+/** The observer's root margin for "the top has come up past `at` of the screen": the
+ *  screen, cut short at the bottom by the rest. */
+export function revealMargin(at: number): string {
+    return `0px 0px ${-Math.round((1 - at) * 100)}% 0px`;
+}
 
 type Props = {
     /** One entry per line, in reading order. Inline markup (accents, Misregister) is fine. */
     lines: ReactNode[];
     as?: "h1" | "h2" | "p";
-    /** Tie the reveal to scroll position instead of playing once on enter. */
-    scrub?: boolean;
     className?: string;
     id?: string;
-    /** Seconds to wait after entering before the first line moves (ignored when scrubbing). */
+    /** Seconds to wait, once it's due, before the first line moves. */
     delay?: number;
-    /** ScrollTrigger start. Defaults to the block's top passing 88% of the viewport
-     *  (90% when scrubbing); content already in view at load plays at once. */
-    start?: string;
-    /** ScrollTrigger end, used when scrubbing. Clamped so a block near the page's
-     *  end still finishes revealing at the bottom. */
-    end?: string;
+    /** How far down the screen the block's top must come before it plays: 0.88 is 88%. */
+    at?: number;
+    /** Settle the Misregister plates inside (`manual` ones) in the same motion, so a
+     *  headline has one observer for both. */
+    settle?: boolean;
     /** The caller owns the lines' motion (the opening times its load-in in CSS, from
-     *  first paint): render the masks only, with no GSAP reveal on top. */
+     *  first paint): render the masks only, with no reveal on top. */
     manual?: boolean;
 };
 
 export default function MaskReveal({
     lines,
     as = "p",
-    scrub = false,
     className,
     id,
     delay = 0,
-    start,
-    end = "clamp(top 40%)",
+    at = 0.88,
+    settle = false,
     manual = false,
 }: Props) {
     const ref = useRef<HTMLElement | null>(null);
@@ -57,38 +65,30 @@ export default function MaskReveal({
     useEffect(() => {
         const el = ref.current;
         if (!el || manual || reduced || prefersReducedMotion()) return;
-        gsap.registerPlugin(ScrollTrigger);
 
-        const ctx = gsap.context(() => {
-            gsap.fromTo(
-                ".mask-line-inner",
-                // `y: 0` too: GSAP reads the CSS translateY(110%) as pixels of `y`.
-                { yPercent: FROM_Y_PERCENT, y: 0 },
-                {
-                    yPercent: 0,
-                    y: 0,
-                    duration: 1.1,
-                    ease: scrub ? "none" : "power4.out",
-                    stagger: 0.09,
-                    delay: scrub ? 0 : delay,
-                    scrollTrigger: scrub
-                        ? { trigger: el, start: start ?? "top 90%", end, scrub: true }
-                        : {
-                              trigger: el,
-                              start: start ?? "top 88%",
-                              once: true,
-                              // Too near the page's end ever to reach `start`: reveal it
-                              // now rather than leave it masked for good.
-                              onRefresh: (self) => {
-                                  if (self.start >= ScrollTrigger.maxScroll(window)) self.animation?.play();
-                              },
-                          },
-                },
-            );
-        }, el);
+        const ctx = gsap.context(() => {}, el);
+        const io = new IntersectionObserver(
+            (entries) => {
+                if (!entries.some((e) => e.isIntersecting)) return;
+                io.disconnect();
+                ctx.add(() => {
+                    const tl = gsap.timeline({ delay });
+                    // From the CSS first frame (GSAP reads it as pixels of `y`) to rest.
+                    const inner = el.querySelectorAll<HTMLElement>(".mask-line-inner");
+                    tl.to(inner, { y: 0, yPercent: 0, duration: 1.1, ease: "power4.out", stagger: 0.09 }, 0);
+                    // The plates come into register as the type arrives.
+                    if (settle) settlePlates(tl, el.querySelectorAll<HTMLElement>(".misreg"), 0.15);
+                });
+            },
+            { rootMargin: revealMargin(at) },
+        );
+        io.observe(el);
 
-        return () => ctx.revert();
-    }, [reduced, scrub, delay, start, end, lineCount, manual]);
+        return () => {
+            io.disconnect();
+            ctx.revert();
+        };
+    }, [reduced, delay, at, settle, lineCount, manual]);
 
     // One element type stands in for the three allowed tags.
     const Tag = as as "p";

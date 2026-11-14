@@ -1,5 +1,6 @@
 import { SITE_CONFIG } from "@/lib/config";
 import { ENDING_COPY } from "@/lib/copy";
+import ChapterTitle from "@/components/chapters/ChapterTitle";
 import EndingHost from "./EndingHost";
 import DmForm from "./DmForm";
 
@@ -23,9 +24,9 @@ export default function Ending() {
                 </div>
 
                 <div className="ending-body">
-                    <h2 id="contact-title" className="t-mega">
+                    <ChapterTitle id="contact-title" className="t-mega">
                         {COPY.headline.lead} <em className="t-accent">{COPY.headline.accent}</em>
-                    </h2>
+                    </ChapterTitle>
 
                     <div className="ending-scene">
                         <EndingHost />

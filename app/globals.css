@@ -372,7 +372,7 @@
      or with reduced motion, the rules don't apply and everything rests in place. */
   @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
     .mask-line-inner {
-      transform: translateY(110%); /* MaskReveal's FROM_Y_PERCENT */
+      transform: translateY(110%); /* MaskReveal reads this back as where the rise starts */
     }
 
     .misreg {

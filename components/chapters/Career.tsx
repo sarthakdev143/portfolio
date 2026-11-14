@@ -1,6 +1,7 @@
 import { EXPERIENCE_DATA } from "@/lib/config";
 import ChapterLabel from "./ChapterLabel";
 import ChapterFooter from "./ChapterFooter";
+import ChapterTitle from "./ChapterTitle";
 import { framingFor } from "./framingFor";
 import { ChapterNo, RoleHeadline, RoleKicker, RoleProof, RoleText } from "./RoleCopy";
 
@@ -16,9 +17,9 @@ export default function Career() {
             <div className="mt-10 grid gap-8 lg:mt-14 lg:grid-cols-12 lg:gap-x-12">
                 <div className="lg:col-span-7">
                     <RoleKicker id="career" explorer={copy.kicker} />
-                    <h2 id="career-title" className="t-chapter mt-4">
+                    <ChapterTitle id="career-title" className="t-chapter mt-4">
                         <RoleHeadline id="career" explorer={copy.headline} />
-                    </h2>
+                    </ChapterTitle>
                 </div>
                 <div className="lg:col-span-4 lg:col-start-9 lg:self-end">
                     <p className="t-lede">
