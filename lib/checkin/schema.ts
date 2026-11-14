@@ -1,0 +1,109 @@
+import { ROLES, type Role } from "@/lib/roles";
+
+export type CheckinInput = {
+  name: string;
+  email: string;
+  linkedin: string | null;
+  role: Role;
+  reason: string;
+  source: string;
+  honeypot: string;
+  elapsedMs: number;
+};
+
+export type CheckinField = "name" | "email" | "linkedin" | "role" | "reason" | "source";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const HANDLE_RE = /^[A-Za-z0-9\-_%.]+$/;
+
+export function normalizeLinkedIn(input: string): { url: string | null } | { error: string } {
+  const raw = input.trim();
+  if (!raw) return { url: null };
+  const bad = { error: "That doesn't look like a LinkedIn profile." };
+
+  let handle: string | null = null;
+  if (/^https?:\/\//i.test(raw) || /^(www\.)?linkedin\.com/i.test(raw)) {
+    let u: URL;
+    try {
+      u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+    } catch {
+      return bad;
+    }
+    const host = u.hostname.toLowerCase();
+    if (host !== "linkedin.com" && host !== "www.linkedin.com") return bad;
+    const m = u.pathname.match(/^\/in\/([^/]+)\/?$/);
+    handle = m ? m[1] : null;
+  } else {
+    const m = raw.match(/^(?:@|\/?in\/)?([^/?#\s]+)\/?$/i);
+    handle = m ? m[1] : null;
+  }
+  if (!handle || !HANDLE_RE.test(handle)) return bad;
+  return { url: `https://www.linkedin.com/in/${handle}` };
+}
+
+export function validateField(
+  field: CheckinField,
+  value: string,
+): { value: string | null } | { error: string } {
+  const v = typeof value === "string" ? value.trim() : "";
+  switch (field) {
+    case "name":
+      if (!v) return { error: "Please enter your name." };
+      return { value: v.slice(0, 80) };
+    case "email":
+      if (v.length > 254 || !EMAIL_RE.test(v)) return { error: "That email doesn't look right." };
+      return { value: v };
+    case "linkedin": {
+      const r = normalizeLinkedIn(v);
+      return "error" in r ? r : { value: r.url };
+    }
+    case "role":
+      if (!ROLES.some((r) => r.id === v)) return { error: "Please pick a role." };
+      return { value: v };
+    case "reason":
+      if (!v) return { error: "Please tell me why you're here." };
+      if (v.length > 200) return { error: "Keep it under 200 characters." };
+      return { value: v };
+    case "source":
+      if (!v) return { error: "Please tell me how you found this." };
+      if (v.length > 120) return { error: "Keep it under 120 characters." };
+      return { value: v };
+  }
+}
+
+const FIELDS: CheckinField[] = ["name", "email", "linkedin", "role", "reason", "source"];
+
+export function validateCheckin(
+  raw: unknown,
+): { ok: true; value: CheckinInput } | { ok: false; errors: Partial<Record<keyof CheckinInput, string>> } {
+  if (typeof raw !== "object" || raw === null) {
+    return { ok: false, errors: { name: "Invalid request." } };
+  }
+  const o = raw as Record<string, unknown>;
+  const errors: Partial<Record<keyof CheckinInput, string>> = {};
+  const out: Record<string, string | null> = {};
+  for (const f of FIELDS) {
+    const input = typeof o[f] === "string" ? (o[f] as string) : "";
+    const r = validateField(f, input);
+    if ("error" in r) errors[f] = r.error;
+    else out[f] = r.value;
+  }
+  if (Object.keys(errors).length) return { ok: false, errors };
+  return {
+    ok: true,
+    value: {
+      name: out.name as string,
+      email: out.email as string,
+      linkedin: out.linkedin,
+      role: out.role as Role,
+      reason: out.reason as string,
+      source: out.source as string,
+      honeypot: typeof o.honeypot === "string" ? o.honeypot : "",
+      elapsedMs: typeof o.elapsedMs === "number" && Number.isFinite(o.elapsedMs) ? o.elapsedMs : 0,
+    },
+  };
+}
+
+export function isLikelyBot(v: CheckinInput): boolean {
+  return v.honeypot.length > 0 || v.elapsedMs < 2500;
+}
