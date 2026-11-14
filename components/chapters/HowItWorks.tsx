@@ -71,7 +71,16 @@ export function Steps({ steps, caption }: { steps: StepNode[][]; caption?: strin
                         <span className="font-mono text-[13px] font-semibold uppercase leading-snug tracking-[0.05em] text-ink">
                             {group.map((n, j) => (
                                 <span key={n.label}>
-                                    {j > 0 && <span className="text-orange"> + </span>}
+                                    {/* The "+" is drawn, not read: a comma says it. */}
+                                    {j > 0 && (
+                                        <>
+                                            <span aria-hidden="true" className="text-orange">
+                                                {" "}
+                                                +{" "}
+                                            </span>
+                                            <span className="sr-only">, </span>
+                                        </>
+                                    )}
                                     {n.label}
                                     {n.sub && <span className="font-normal normal-case tracking-normal text-muted"> ({n.sub})</span>}
                                 </span>

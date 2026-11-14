@@ -15,7 +15,9 @@ export default function Home() {
     return (
         <RoleProvider>
             <SiteHeader />
-            <main>
+            {/* Focusable (not in the tab order) so focus lands here when the check-in
+                closes, not on <body> (components/checkin/scrollLock settleFocus). */}
+            <main tabIndex={-1}>
                 <OpeningFlow />
                 <Seam />
                 <Path />

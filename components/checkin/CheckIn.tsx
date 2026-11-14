@@ -25,6 +25,7 @@ import { saveVisitor } from "@/lib/checkin/visitor";
 import { SITE_CONFIG } from "@/lib/config";
 import { CHECKIN_PROMPTS, CHECKIN_TITLE, firstName } from "@/lib/copy";
 import CheckInPrefetch, { CHECKIN_HOST_SIZES } from "./CheckInPrefetch";
+import { inertOutside, settleFocus } from "./scrollLock";
 import {
     QUESTIONS,
     buildPayload,
@@ -109,24 +110,20 @@ export default function CheckIn({ onCheckedIn, onClose }: Props) {
     }, []);
 
     // While open: the clock for the bot check runs, and everything else on the page is
-    // inert (no tabbing or clicking into it, and screen readers stay in here).
+    // inert (no tabbing or clicking into it, and screen readers stay in here). Closed,
+    // focus goes back where it was, or into the page: never left on <body>.
     useEffect(() => {
         startedAt.current = performance.now();
         live.current = true;
         const root = rootRef.current;
-        const others = Array.from(document.body.children).filter(
-            (el): el is HTMLElement => el instanceof HTMLElement && el !== root && !el.inert,
-        );
-        for (const el of others) el.inert = true;
+        const releaseInert = root ? inertOutside(root) : () => {};
         const pending = timers.current;
         return () => {
             live.current = false;
             abortRef.current?.abort();
             for (const t of pending) window.clearTimeout(t);
-            for (const el of others) el.inert = false;
-            if (focusBefore instanceof HTMLElement && focusBefore !== document.body && focusBefore.isConnected) {
-                focusBefore.focus({ preventScroll: true });
-            }
+            releaseInert();
+            settleFocus(focusBefore);
         };
     }, [focusBefore]);
 

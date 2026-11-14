@@ -17,7 +17,7 @@ import { DM_LIMITS, sendDm, validateDm, type DmField } from "@/lib/dm";
 import { TERMINAL_PROMPT_ATTR } from "@/lib/terminal";
 import { useRole } from "@/components/role/RoleProvider";
 import { prefersReducedMotion } from "@/components/print/useReducedMotion";
-import { lockPageScroll } from "@/components/checkin/scrollLock";
+import { inertOutside, lockPageScroll } from "@/components/checkin/scrollLock";
 import { WELCOME, complete, run, suggest, type Line } from "@/components/terminal/commands";
 
 // The terminal easter egg, printed: a sheet of continuous-feed paper with sprocket
@@ -73,18 +73,16 @@ export default function Terminal({
 
     // While open, the page is held still and everything else on it is inert: focus can't
     // wander behind the sheet (a click that drops it on <body> can't Tab out of here), and
-    // screen readers stay in it.
+    // screen readers stay in it. Both holds are counted (scrollLock): the check-in can
+    // arrive over the terminal, and either may close first.
     useEffect(() => {
         alive.current = true;
         const release = lockPageScroll();
         const sheet = backdropRef.current;
-        const others = Array.from(document.body.children).filter(
-            (el): el is HTMLElement => el instanceof HTMLElement && !el.contains(sheet) && !el.inert,
-        );
-        for (const el of others) el.inert = true;
+        const releaseInert = sheet ? inertOutside(sheet) : () => {};
         return () => {
             alive.current = false;
-            for (const el of others) el.inert = false;
+            releaseInert();
             release();
         };
     }, []);

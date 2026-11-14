@@ -71,6 +71,12 @@
     outline-offset: 3px;
   }
 
+  /* <main> takes focus only from script, as a landing place once the check-in closes:
+     a ring round the whole page would say nothing. Its contents still show theirs. */
+  main:focus {
+    outline: none;
+  }
+
   a {
     color: inherit;
   }
