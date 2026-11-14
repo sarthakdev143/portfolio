@@ -593,6 +593,13 @@
     font-weight: 600;
   }
 
+  /* Under ~360px a proof line no longer fits at its 18px floor: it wraps, in its mask. */
+  @media (max-width: 359px) {
+    .opening-proof {
+      white-space: normal;
+    }
+  }
+
   /* His bubble, then him, standing on the sheet's bottom edge. */
   /* On a phone he stays a supporting figure: shorter than the headline block is tall
      plus the proof, so the type still carries the screen. */
@@ -660,6 +667,37 @@
 
     .opening-bubble {
       max-width: min(360px, 100%);
+    }
+  }
+
+  /* A phone on its side: the screen is shorter than the stage's 500px floor. The stage
+     fits the screen instead, the headline is capped by the shorter sheet, and he stands
+     beside the copy (as on a desktop), since there's no room for him below it. */
+  @media (orientation: landscape) and (max-height: 540px) {
+    .opening-stage {
+      min-height: 0;
+    }
+
+    .opening-title {
+      font-size: min(19.2cqi, 13.5svh, 210px);
+    }
+  }
+
+  @media (orientation: landscape) and (max-height: 540px) and (max-width: 1023px) {
+    .opening-body {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: minmax(0, 1fr);
+      column-gap: clamp(16px, 3vw, 32px);
+      align-items: end;
+    }
+
+    .opening-host {
+      --host-h: min(48svh, 232px);
+    }
+
+    /* The proof line stands clear of the scroll cue, which shares its ground. */
+    .opening-copy {
+      padding-bottom: calc(var(--ground) + 18px);
     }
   }
 
