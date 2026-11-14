@@ -55,11 +55,11 @@ const PLATE_DELAY = [0.35, 0.45, 0.55];
 const TITLE_LINES = [
     ...headline.lines.map((line, i) => (
         <Sink key={line}>
-            <Misregister delay={PLATE_DELAY[i]}>{line}</Misregister>
+            <Misregister delay={PLATE_DELAY[i]} immediate>{line}</Misregister>
         </Sink>
     )),
     <Sink key="accent">
-        <Misregister delay={PLATE_DELAY[2]}>
+        <Misregister delay={PLATE_DELAY[2]} immediate>
             <em className="t-accent">{headline.accent}</em>
             {headline.end}
         </Misregister>

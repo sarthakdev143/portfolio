@@ -42,9 +42,12 @@ type Props = {
     /** ScrollTrigger start; defaults to the top passing 88% of the viewport. Already
      *  in view at load, it settles at once. */
     start?: string;
+    /** Always on screen at load (the opening's headline): settle after `delay`, with no
+     *  ScrollTrigger to create and measure while the page hydrates. */
+    immediate?: boolean;
 };
 
-export default function Misregister({ children, className, delay = 0, start = "top 88%" }: Props) {
+export default function Misregister({ children, className, delay = 0, start = "top 88%", immediate = false }: Props) {
     const ref = useRef<HTMLSpanElement>(null);
     const reduced = useReducedMotion();
 
@@ -56,15 +59,17 @@ export default function Misregister({ children, className, delay = 0, start = "t
         const ctx = gsap.context(() => {
             const tl = gsap.timeline({
                 delay,
-                scrollTrigger: {
-                    trigger: el,
-                    start,
-                    once: true,
-                    // Too near the page's end ever to reach `start`: settle now.
-                    onRefresh: (self) => {
-                        if (self.start >= ScrollTrigger.maxScroll(window)) self.animation?.play();
-                    },
-                },
+                scrollTrigger: immediate
+                    ? undefined
+                    : {
+                          trigger: el,
+                          start,
+                          once: true,
+                          // Too near the page's end ever to reach `start`: settle now.
+                          onRefresh: (self) => {
+                              if (self.start >= ScrollTrigger.maxScroll(window)) self.animation?.play();
+                          },
+                      },
             });
             PLATES.forEach((p, i) => {
                 // From the CSS first frame (t = 1) into near-register (t = 0).
@@ -73,7 +78,7 @@ export default function Misregister({ children, className, delay = 0, start = "t
         }, el);
 
         return () => ctx.revert();
-    }, [reduced, delay, start]);
+    }, [reduced, delay, start, immediate]);
 
     return (
         <span ref={ref} className={cn("misreg", className)} style={PLATE_VARS}>
