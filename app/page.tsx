@@ -6,6 +6,7 @@ import Seam from "@/components/print/Seam";
 import Ending from "@/components/ending/Ending";
 import SiteFooter from "@/components/SiteFooter";
 import TerminalHost from "@/components/terminal/TerminalHost";
+import { profilePageJsonLd, serializeJsonLd } from "@/lib/seo";
 
 // One page, server-rendered with every chapter in it. The opening is the same for
 // everyone; the client re-orders the path once a visitor picks a role, and crawlers
@@ -14,6 +15,8 @@ import TerminalHost from "@/components/terminal/TerminalHost";
 export default function Home() {
     return (
         <RoleProvider>
+            {/* This page is his profile (lib/seo); the layout's JSON-LD says who he is. */}
+            <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(profilePageJsonLd()) }} />
             <SiteHeader />
             {/* Focusable (not in the tab order) so focus lands here when the check-in
                 closes, not on <body> (components/checkin/scrollLock settleFocus). */}

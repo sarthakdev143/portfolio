@@ -31,6 +31,12 @@ export const metadata: Metadata = {
   authors: [{ name: SITE_CONFIG.name, url: SITE_CONFIG.url }],
   creator: SITE_CONFIG.name,
   alternates: { canonical: "/" },
+  // Search Console / Bing Webmaster ownership tags, from env vars set in Vercel (README).
+  // Read at build time; unset, no tag is printed.
+  verification: {
+    google: process.env.GOOGLE_SITE_VERIFICATION || undefined,
+    other: process.env.BING_SITE_VERIFICATION ? { "msvalidate.01": process.env.BING_SITE_VERIFICATION } : undefined,
+  },
   // Let Google show the big preview image and a full-length snippet.
   robots: {
     index: true,

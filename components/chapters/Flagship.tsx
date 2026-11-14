@@ -12,6 +12,7 @@ import type { ChapterCopy } from "@/lib/chapterCopy";
 import HowItWorks, { Steps } from "./HowItWorks";
 import { ChapterNo, RoleHeadline, RoleKicker, RoleProof, RoleText } from "./RoleCopy";
 import type { Diagram } from "@/lib/schematic";
+import { caseStudyPath } from "@/lib/caseStudies";
 
 // A flagship spread, server-rendered once for every role. What changes with the reader
 // is left to small islands (RoleCopy): the framing's words, the chapter's number, the
@@ -163,6 +164,14 @@ export default function Flagship({
                             <span aria-hidden="true">↗</span>
                         </MagneticButton>
                     )}
+
+                    {/* The long version, on a page of its own (app/work/[slug]): in the
+                        server HTML for every role, so crawlers find it from here. */}
+                    <p className={v.link ? "mt-6" : "mt-9"}>
+                        <a href={caseStudyPath(id)} className="link-rule text-[16px] font-semibold">
+                            Read the full case study<span aria-hidden="true"> →</span>
+                        </a>
+                    </p>
 
                     {/* Open by default for engineers (HowItWorks reads the role). */}
                     <HowItWorks openFor="engineer">

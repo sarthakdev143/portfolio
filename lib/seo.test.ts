@@ -1,16 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { SITE_CONFIG } from "./config";
-import { serializeJsonLd, siteJsonLd } from "./seo";
+import { profilePageJsonLd, serializeJsonLd, siteJsonLd } from "./seo";
 
 type Node = Record<string, unknown> & { "@type": string };
 const graph = siteJsonLd()["@graph"] as Node[];
 const byType = (t: string) => graph.find((n) => n["@type"] === t)!;
 
 describe("site JSON-LD", () => {
-    it("describes the person, the site and the profile page, linked by @id", () => {
+    it("describes the person and the site on every page; the profile page is the home page's own", () => {
         const person = byType("Person");
         const site = byType("WebSite");
-        const page = byType("ProfilePage");
+        const page = profilePageJsonLd();
+        expect(graph.map((n) => n["@type"])).toEqual(["Person", "WebSite"]);
+        expect(page.url).toBe(SITE_CONFIG.url);
         expect(person.name).toBe("Sarthak Parulekar");
         expect(person.givenName).toBe("Sarthak");
         expect(person.familyName).toBe("Parulekar");
