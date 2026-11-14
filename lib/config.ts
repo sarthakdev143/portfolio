@@ -205,7 +205,8 @@ export const PROJECTS: Project[] = [
         hook: "A real-time AI assistant for interviews: it transcribes the question from your system audio and streams an answer, about 800 ms to first token.",
         desc: "A real-time AI assistant for interviews. It listens through your own system audio (WASAPI loopback); a voice-activity gate wakes Whisper, Whisper feeds the model, and the answer streams into a floating overlay, about 800 ms to first token.",
         tech: ["Electron", "React 18", "TypeScript", "Python", "Flask", "SQLite", "Groq Whisper", "WASAPI"],
-        link: "https://github.com/sarthakdev143-lite/interview-hacker",
+        // The live repo (interview-hacker is archived and points here).
+        link: "https://github.com/sarthakdev143-lite/wingman",
         diagram: {
             kind: "pipeline",
             caption: "~800 ms to first token",
