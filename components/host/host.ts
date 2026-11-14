@@ -44,3 +44,14 @@ export function poseSrc(p: HostPose): string {
 export function faceSrc(f: HostFace): string {
     return `/character/f-${FACE_ORDER.indexOf(f)}.webp`;
 }
+
+export type TypedState = { text: string; count: number };
+
+/**
+ * Visible characters and completion for `text`. Progress is keyed to the text it
+ * was made for, so a stale count from a previous line can never reveal a new one.
+ */
+export function typedState(state: TypedState, text: string, reduced: boolean) {
+    const count = reduced ? text.length : state.text === text ? Math.min(state.count, text.length) : 0;
+    return { count, done: count >= text.length };
+}

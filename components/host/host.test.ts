@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { faceSrc, poseSrc } from "./host";
+import { faceSrc, poseSrc, typedState } from "./host";
+
+describe("typedState", () => {
+    it("never shows or finishes a new, shorter line from a stale count", () => {
+        expect(typedState({ text: "a long previous line", count: 20 }, "short", false)).toEqual({ count: 0, done: false });
+    });
+    it("tracks progress for the same text", () => {
+        expect(typedState({ text: "hello", count: 5 }, "hello", false)).toEqual({ count: 5, done: true });
+        expect(typedState({ text: "hello", count: 2 }, "hello", false)).toEqual({ count: 2, done: false });
+    });
+    it("shows everything at once under reduced motion", () => {
+        expect(typedState({ text: "", count: 0 }, "hello", true)).toEqual({ count: 5, done: true });
+    });
+});
 
 describe("host asset helpers", () => {
     it("maps poses to cut-out paths", () => {

@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import useReducedMotion from "@/components/print/useReducedMotion";
-import { faceSrc, type HostFace } from "./host";
+import { faceSrc, typedState, type HostFace, type TypedState } from "./host";
 
 type Props = {
     text: string;
@@ -20,28 +20,26 @@ const MOUTH_EVERY = 3; // characters between talking/rest face swaps
 /** Speech bubble in the card language: ink border, orange hard shadow, tail to the host. */
 export default function HostBubble({ text, face, onDone, side = "left", className }: Props) {
     const reduced = useReducedMotion();
-    const [count, setCount] = useState(0);
+    const [progress, setProgress] = useState<TypedState>({ text: "", count: 0 });
     const doneRef = useRef(onDone);
     useEffect(() => {
         doneRef.current = onDone;
     });
 
     useEffect(() => {
-        setCount(0);
-        if (reduced || typeof window === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-            setCount(text.length);
-            return;
-        }
+        // Reduced motion: no timer; typedState() shows everything once `reduced` flips true.
+        if (reduced || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
         let i = 0;
         const id = window.setInterval(() => {
             i += 1;
-            setCount(i);
+            setProgress({ text, count: i });
             if (i >= text.length) window.clearInterval(id);
         }, MS_PER_CHAR);
         return () => window.clearInterval(id);
     }, [text, reduced]);
 
-    const done = count >= text.length;
+    // Progress is keyed to its text, so a new line always renders from 0 and is never done early.
+    const { count, done } = typedState(progress, text, reduced);
     const notified = useRef<string | null>(null);
     useEffect(() => {
         if (done && notified.current !== text) {
