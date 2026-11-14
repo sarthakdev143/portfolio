@@ -105,28 +105,6 @@
     background: var(--color-blue);
   }
 
-  /* Ultra-thin scrollbar for the terminal easter egg (Task 14 re-themes it). */
-  .scrollbar-ide::-webkit-scrollbar {
-    width: 6px;
-  }
-
-  .scrollbar-ide::-webkit-scrollbar-track {
-    background: transparent;
-    border-left: none;
-  }
-
-  .scrollbar-ide::-webkit-scrollbar-thumb {
-    background: #3f3f46;
-    border-radius: 3px;
-    border: none;
-  }
-
-  @media (max-width: 639px) {
-    .terminal-footer span:last-child {
-      display: none;
-    }
-  }
-
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -1807,6 +1785,843 @@
 
     .idx-preview {
       display: none;
+    }
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   The ending (components/ending). The headline; the host at his laptop saying the
+   closing line, with email, LinkedIn and the resume beside him; and the message slip
+   in the other column. The host stays modest: the ways to answer are the focus.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+@layer components {
+  .ending-body {
+    display: grid;
+    row-gap: clamp(40px, 4.5vw, 64px);
+    margin-top: clamp(40px, 5vw, 64px);
+  }
+
+  .ending-form {
+    margin-top: clamp(16px, 4vw, 32px);
+  }
+
+  /* Two columns: the headline over the host, and the slip beside him. The slip's top
+     lines up with the bubble's, so a line of error grows it downward, never shifting
+     the fields someone is typing in. */
+  @media (min-width: 1024px) {
+    .ending-body {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      column-gap: clamp(48px, 5vw, 96px);
+      align-items: start;
+    }
+
+    .ending-scene {
+      grid-column: 1;
+      grid-row: 2;
+    }
+
+    .ending-form {
+      grid-column: 2;
+      grid-row: 2;
+      margin-top: 0;
+    }
+  }
+
+  /* The bubble across the top; the host under its tail; beside him, the addresses and
+     the resume. */
+  .ending-scene {
+    --host-h: clamp(210px, 19vw, 290px);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+      "bubble bubble"
+      "figure list"
+      "figure resume";
+    column-gap: clamp(28px, 3.5vw, 56px);
+  }
+
+  .ending-bubble {
+    grid-area: bubble;
+    /* The tail, and a little air between its tip and his hair. */
+    padding-bottom: 30px;
+  }
+
+  .ending-figure {
+    grid-area: figure;
+    height: var(--host-h);
+  }
+
+  .ending-list {
+    grid-area: list;
+    align-self: end;
+    width: 100%;
+    max-width: 440px;
+    min-width: 0;
+  }
+
+  .ending-resume {
+    grid-area: resume;
+    justify-self: start;
+    align-self: end;
+    margin: 26px 0 6px;
+  }
+
+  .ending-list li {
+    display: grid;
+    gap: 6px;
+    padding: 13px 0 14px;
+    border-top: 1px solid var(--color-rule);
+  }
+
+  .ending-list li:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .ending-link {
+    justify-self: start;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  .ending-mark {
+    display: inline-block;
+    margin-left: 0.35em;
+    color: var(--color-orange);
+    font-family: var(--font-mono), monospace;
+    font-size: 0.8em;
+  }
+
+  /* Phones: the resume beside him (one tap, right by his feet), the addresses below. */
+  @media (max-width: 639px) {
+    .ending-scene {
+      --host-h: 190px;
+      grid-template-rows: auto auto auto;
+      grid-template-areas:
+        "bubble bubble"
+        "figure resume"
+        "list list";
+      column-gap: 20px;
+    }
+
+    .ending-resume {
+      margin: 0 0 10px;
+    }
+
+    .ending-list {
+      margin-top: 36px;
+    }
+  }
+
+  /* ── The message slip (DmForm) ─────────────────────────────────────────── */
+
+  .dm {
+    position: relative;
+    padding: clamp(24px, 2.6vw, 36px);
+  }
+
+  .dm-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .dm-title {
+    font-family: var(--font-display), sans-serif;
+    font-weight: 900;
+    font-stretch: 72%;
+    font-size: clamp(30px, 2.5vw, 38px);
+    line-height: 0.95;
+    letter-spacing: -0.01em;
+    text-transform: uppercase;
+  }
+
+  .dm-note {
+    margin-top: 10px;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--color-ink-soft);
+    text-wrap: pretty;
+  }
+
+  .dm-pair {
+    display: grid;
+    gap: 24px;
+    margin: 30px 0 24px;
+  }
+
+  @media (min-width: 640px) {
+    .dm-pair {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+
+  .dm-field {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .dm-label-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .dm-label {
+    transition: color 0.2s;
+  }
+
+  .dm-field:focus-within .dm-label {
+    color: var(--color-blue);
+  }
+
+  /* Fields are lines to write on, as on a printed order slip. */
+  .dm-input {
+    width: 100%;
+    margin-top: 8px;
+    padding: 6px 0 7px;
+    border: 0;
+    border-bottom: 2px solid var(--color-ink);
+    border-radius: 0;
+    background: transparent;
+    color: var(--color-ink);
+    font-family: var(--font-display), sans-serif;
+    font-weight: 600;
+    font-size: 18px; /* never under 16px: no zoom on iOS */
+    line-height: 1.35;
+    transition:
+      border-color 0.2s,
+      box-shadow 0.2s;
+  }
+
+  .dm-input:focus-visible {
+    outline: none;
+    border-bottom-color: var(--color-blue);
+    box-shadow: 0 2px 0 var(--color-blue);
+  }
+
+  /* While sending: held, not disabled (a disabled control would drop the focus). */
+  .dm-input[readonly] {
+    opacity: 0.6;
+  }
+
+  .dm-field[data-invalid] .dm-input {
+    border-bottom-color: var(--color-orange);
+    box-shadow: 0 2px 0 var(--color-orange);
+  }
+
+  /* The message: ruled stationery that scrolls with what's written on it. */
+  .dm-lined {
+    --lh: 32px;
+    display: block;
+    min-height: calc(var(--lh) * 4 + 2px);
+    padding: 0;
+    resize: vertical;
+    font-weight: 500;
+    line-height: var(--lh);
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0 calc(var(--lh) - 1px),
+      var(--color-rule) calc(var(--lh) - 1px) var(--lh)
+    );
+    background-attachment: local;
+  }
+
+  .dm-lined::placeholder {
+    color: var(--color-muted);
+    font-weight: 400;
+    opacity: 0.9;
+  }
+
+  .dm-count {
+    font-family: var(--font-mono), monospace;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .dm-count[data-low] {
+    color: var(--color-ink);
+  }
+
+  .dm-error {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    margin-top: 10px;
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--color-ink);
+  }
+
+  .dm-error::before {
+    content: "";
+    flex: none;
+    width: 8px;
+    height: 8px;
+    background: var(--color-orange);
+    transform: translateY(-1px);
+  }
+
+  .dm-actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 30px;
+  }
+
+  .dm-actions .btn-ink[aria-disabled="true"] {
+    cursor: progress;
+  }
+
+  .dm-problem {
+    margin-top: 22px;
+    padding: 12px 14px;
+    border: 2px solid var(--color-ink);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--color-orange) 14%, var(--color-sheet));
+    font-size: 15px;
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+
+  /* The honeypot: present for bots, nowhere for people. */
+  .dm-trap {
+    position: absolute;
+    left: -10000px;
+    top: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  /* Sent: the slip keeps its size (so nothing below it moves) and gets a stamp. */
+  .dm[data-sent] .dm-form {
+    visibility: hidden;
+  }
+
+  .dm-sent {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 22px;
+    padding: inherit;
+  }
+
+  .dm-stamp {
+    display: inline-block;
+    padding: 8px 20px 4px;
+    border: 4px solid var(--color-orange);
+    border-radius: 12px;
+    color: var(--color-orange);
+    font-family: var(--font-display), sans-serif;
+    font-weight: 900;
+    font-stretch: 70%;
+    font-size: clamp(56px, 5vw, 76px);
+    line-height: 1;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    transform: rotate(-7deg);
+    mix-blend-mode: multiply;
+    /* Rubber, not vector: the ink catches unevenly. */
+    -webkit-mask-image: radial-gradient(circle at 30% 40%, #000 0 55%, rgb(0 0 0 / 0.78) 80%);
+    mask-image: radial-gradient(circle at 30% 40%, #000 0 55%, rgb(0 0 0 / 0.78) 80%);
+  }
+
+  .dm-sent-line {
+    max-width: 26ch;
+    font-family: var(--font-serif), serif;
+    font-size: clamp(23px, 2vw, 29px);
+    line-height: 1.22;
+    color: var(--color-ink);
+    text-wrap: pretty;
+  }
+
+  .dm-sent-line:focus {
+    outline: none;
+  }
+
+  .dm-again {
+    min-height: 44px;
+    font-family: var(--font-mono), monospace;
+    font-weight: 600;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-ink);
+    text-decoration: underline;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+
+  .dm-again:hover {
+    color: var(--color-blue);
+    text-decoration-color: var(--color-orange);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .dm-stamp {
+      animation: dm-stamp 440ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+    }
+
+    .dm-sent-line,
+    .dm-again {
+      animation: dm-sent-in 420ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+    }
+  }
+
+  @keyframes dm-stamp {
+    from {
+      opacity: 0;
+      transform: rotate(-11deg) scale(1.7);
+    }
+    55% {
+      opacity: 1;
+    }
+    to {
+      transform: rotate(-7deg) scale(1);
+    }
+  }
+
+  @keyframes dm-sent-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
+  /* Where scripts don't run, the host's line is printed whole (HostBubble types it otherwise). */
+  @media (scripting: none) {
+    [data-bubble-rest] {
+      visibility: visible !important;
+    }
+
+    [data-bubble-caret] {
+      display: none;
+    }
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   The terminal easter egg (components/Terminal). Continuous-feed printer paper:
+   sprocket holes down both margins behind a perforation, faint bands across, ink
+   type; commands in riso blue, what went wrong in a darkened orange (AA on the
+   sheet). Opened with ` or the footer's "terminal" link.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+@layer components {
+  .term-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    place-items: center;
+    padding: 12px;
+    background: color-mix(in srgb, var(--color-ink) 45%, transparent);
+  }
+
+  .term {
+    --term-fs: 14px;
+    --term-lh: 1.6;
+    --term-orange: color-mix(in srgb, var(--color-orange) 70%, var(--color-ink));
+    --sprocket: 30px;
+    display: flex;
+    flex-direction: column;
+    width: min(100%, 860px);
+    height: min(calc(100dvh - 24px), 660px);
+    overflow: hidden;
+    background: var(--color-sheet);
+    color: var(--color-ink);
+    border: 2px solid var(--color-ink);
+    border-radius: 14px;
+    box-shadow: 9px 9px 0 var(--color-orange);
+    font-family: var(--font-mono), monospace;
+  }
+
+  .term-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 54px;
+    padding: 0 8px 0 18px;
+    border-bottom: 2px solid var(--color-ink);
+    background: var(--color-paper);
+  }
+
+  .term-path {
+    color: var(--color-blue);
+    text-transform: none;
+    letter-spacing: 0.02em;
+  }
+
+  .term-close {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 99px;
+    font-family: var(--font-mono), monospace;
+    font-weight: 600;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-ink);
+    cursor: pointer;
+    transition: color 0.2s;
+  }
+
+  .term-close:hover {
+    color: var(--color-blue);
+  }
+
+  .term-kbd,
+  .foot-terminal-kbd {
+    padding: 3px 6px 2px;
+    border: 1.5px solid currentColor;
+    border-radius: 6px;
+    font: inherit;
+    font-size: 10.5px;
+    line-height: 1;
+    letter-spacing: 0.06em;
+  }
+
+  .term-paper {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 18px calc(var(--sprocket) + 18px) 22px;
+    font-size: var(--term-fs);
+    line-height: var(--term-lh);
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-ink) transparent;
+    background:
+      radial-gradient(circle at 50% 50%, var(--color-paper) 0 4.5px, var(--color-rule) 5px 6px, transparent 6.5px) left top /
+        var(--sprocket) 24px repeat-y,
+      radial-gradient(circle at 50% 50%, var(--color-paper) 0 4.5px, var(--color-rule) 5px 6px, transparent 6.5px) right top /
+        var(--sprocket) 24px repeat-y,
+      linear-gradient(to bottom, var(--color-rule) 50%, transparent 0) var(--sprocket) top / 1px 8px repeat-y,
+      linear-gradient(to bottom, var(--color-rule) 50%, transparent 0) calc(100% - var(--sprocket)) top / 1px 8px repeat-y,
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0 72px,
+        color-mix(in srgb, var(--color-blue) 5%, transparent) 72px 144px
+      );
+    background-attachment: local;
+    cursor: text;
+  }
+
+  .term-line {
+    margin: 0;
+    min-height: calc(var(--term-fs) * var(--term-lh));
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--color-ink-soft);
+  }
+
+  .term-line [data-tone="ink"] {
+    color: var(--color-ink);
+  }
+
+  .term-line [data-tone="soft"] {
+    color: var(--color-ink-soft);
+  }
+
+  .term-line [data-tone="muted"] {
+    color: var(--color-muted);
+  }
+
+  .term-line [data-tone="blue"] {
+    color: var(--color-blue);
+  }
+
+  .term-line [data-tone="orange"] {
+    color: var(--term-orange);
+  }
+
+  .term-b {
+    font-weight: 700;
+  }
+
+  .term-link {
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 3px;
+    text-decoration-color: var(--color-orange);
+    cursor: pointer;
+  }
+
+  .term-link:hover {
+    background: color-mix(in srgb, var(--color-blue) 10%, transparent);
+  }
+
+  .term-echo {
+    margin-top: 6px;
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+
+  .term-ps1 {
+    font-weight: 700;
+    white-space: pre;
+  }
+
+  .term-ps1 .term-path {
+    color: var(--color-blue);
+  }
+
+  .term-dollar {
+    color: var(--term-orange);
+  }
+
+  .term-prompt {
+    display: flex;
+    align-items: baseline;
+    margin-top: 6px;
+  }
+
+  .term-input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-ink);
+    font: inherit;
+    font-weight: 600;
+    caret-color: var(--color-orange);
+  }
+
+  .term-prompt .term-input:focus-visible {
+    outline: none;
+  }
+
+  .term-hint {
+    color: var(--color-muted);
+  }
+
+  .term-foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 22px;
+    padding: 10px 18px;
+    border-top: 2px solid var(--color-ink);
+    background: var(--color-paper);
+    font-size: 10.5px;
+  }
+
+  .term-foot b {
+    color: var(--color-blue);
+  }
+
+  /* `dm`: the message form, printed into the feed. */
+  .term-dm {
+    display: grid;
+    gap: 12px;
+    max-width: 600px;
+    margin-top: 8px;
+    padding: 16px 18px;
+    border: 1.5px dashed var(--color-ink);
+    border-radius: 10px;
+    background: var(--color-sheet);
+    cursor: auto;
+  }
+
+  .term-field {
+    display: grid;
+    grid-template-columns: 9ch minmax(0, 1fr);
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .term-key {
+    color: var(--color-blue);
+    font-weight: 700;
+  }
+
+  .term-key::after {
+    content: ":";
+  }
+
+  .term-field .term-input {
+    padding: 2px 0 3px;
+    border-bottom: 1.5px solid var(--color-rule);
+    transition: border-color 0.2s;
+  }
+
+  .term-field .term-input:focus-visible {
+    outline: none;
+    border-bottom-color: var(--color-blue);
+  }
+
+  .term-field .term-input[aria-invalid="true"] {
+    border-bottom-color: var(--color-orange);
+  }
+
+  .term-field textarea.term-input {
+    min-height: 5.6em;
+    resize: vertical;
+  }
+
+  .term-dm-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 2px;
+  }
+
+  .term-btn {
+    min-height: 40px;
+    padding: 0 18px;
+    border: 2px solid var(--color-ink);
+    border-radius: 99px;
+    background: var(--color-ink);
+    color: var(--color-paper);
+    box-shadow: 3px 3px 0 var(--color-orange);
+    font: inherit;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition:
+      transform 0.2s,
+      box-shadow 0.2s;
+  }
+
+  .term-btn:hover:not([aria-disabled="true"]) {
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--color-blue);
+  }
+
+  .term-btn[aria-disabled="true"] {
+    cursor: progress;
+    opacity: 0.7;
+  }
+
+  .term-field .term-input[readonly] {
+    opacity: 0.6;
+  }
+
+  .term-btn-quiet {
+    background: transparent;
+    color: var(--color-ink);
+    box-shadow: none;
+  }
+
+  .term-btn-quiet:hover:not([aria-disabled="true"]) {
+    box-shadow: 3px 3px 0 var(--color-ink);
+  }
+
+  .term-count {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (max-width: 639px) {
+    .term {
+      --sprocket: 18px;
+      --term-fs: 13px;
+    }
+
+    .term-paper {
+      padding-inline: calc(var(--sprocket) + 10px);
+    }
+
+    .term-field {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+    }
+  }
+
+  /* Touch keyboards zoom into anything under 16px; and they have no Tab or Esc keys. */
+  @media (pointer: coarse) {
+    .term-input {
+      font-size: 16px;
+    }
+
+    .term-foot,
+    .term-kbd,
+    .foot-terminal-kbd {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .term-backdrop {
+      animation: term-fade 220ms ease-out both;
+    }
+
+    .term {
+      animation: term-feed 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+  }
+
+  @keyframes term-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes term-feed {
+    from {
+      opacity: 0;
+      transform: translateY(18px);
+    }
+  }
+
+  /* The footer's way in. */
+  .foot-terminal {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 10px;
+    min-height: 44px;
+    color: var(--color-muted);
+    cursor: pointer;
+    transition: color 0.2s;
+  }
+
+  .foot-terminal-ps1 {
+    color: var(--color-blue);
+    font-weight: 700;
+  }
+
+  .foot-terminal-word {
+    text-decoration: underline;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 4px;
+    text-decoration-color: var(--color-rule);
+    transition: text-decoration-color 0.2s;
+  }
+
+  .foot-terminal:hover {
+    color: var(--color-ink);
+  }
+
+  .foot-terminal:hover .foot-terminal-word {
+    text-decoration-color: var(--color-orange);
+  }
+
+  @media (min-width: 640px) {
+    .foot-terminal {
+      align-self: center;
     }
   }
 }

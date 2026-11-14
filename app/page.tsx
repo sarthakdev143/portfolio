@@ -5,6 +5,7 @@ import Path from "@/components/chapters/Path";
 import Seam from "@/components/print/Seam";
 import Ending from "@/components/ending/Ending";
 import SiteFooter from "@/components/SiteFooter";
+import TerminalHost from "@/components/terminal/TerminalHost";
 
 // One page, server-rendered with every chapter in it. The opening is the same for
 // everyone; the client re-orders the path once a visitor picks a role, and crawlers
@@ -22,6 +23,8 @@ export default function Home() {
                 <Ending />
             </main>
             <SiteFooter />
+            {/* The terminal easter egg: nothing on the page until ` or the footer's link. */}
+            <TerminalHost />
         </RoleProvider>
     );
 }

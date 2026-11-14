@@ -14,6 +14,9 @@ type Props = {
     /** How far in from that side the tail sits (px, or any CSS length), so a layout can
      *  land its tip over the host's head. */
     tailInset?: number | string;
+    /** False holds the line unsaid (its box already its full size) until a layout says go,
+     *  e.g. once the bubble scrolls into view. */
+    play?: boolean;
     className?: string;
 };
 
@@ -32,7 +35,7 @@ const TAIL_EDGE = "2,1 24,18 18,1";
 const SHADOW = 6; // matches the bubble's box-shadow offset
 
 /** Speech bubble in the card language: ink border, orange hard shadow, tail to the host. */
-export default function HostBubble({ text, face, onDone, side = "left", tailInset = 26, className }: Props) {
+export default function HostBubble({ text, face, onDone, side = "left", tailInset = 26, play = true, className }: Props) {
     const reduced = useReducedMotion();
     const [progress, setProgress] = useState<TypedState>({ text: "", count: 0 });
     const doneRef = useRef(onDone);
@@ -43,6 +46,7 @@ export default function HostBubble({ text, face, onDone, side = "left", tailInse
     useEffect(() => {
         // Reduced motion: no timer; typedState() shows everything once `reduced` flips true.
         if (reduced || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        if (!play) return;
         let i = 0;
         const id = window.setInterval(() => {
             i += 1;
@@ -50,7 +54,7 @@ export default function HostBubble({ text, face, onDone, side = "left", tailInse
             if (i >= text.length) window.clearInterval(id);
         }, MS_PER_CHAR);
         return () => window.clearInterval(id);
-    }, [text, reduced]);
+    }, [text, reduced, play]);
 
     // Progress is keyed to its text, so a new line always renders from 0 and is never done early.
     const { count, done } = typedState(progress, text, reduced);
@@ -115,9 +119,14 @@ export default function HostBubble({ text, face, onDone, side = "left", tailInse
                 <span aria-hidden="true">
                     {text.slice(0, count)}
                     {!done && (
-                        <span style={{ display: "inline-block", width: 0, overflow: "visible", opacity: 0.4 }}>|</span>
+                        <span data-bubble-caret="" style={{ display: "inline-block", width: 0, overflow: "visible", opacity: 0.4 }}>
+                            |
+                        </span>
                     )}
-                    <span style={{ visibility: "hidden" }}>{text.slice(count)}</span>
+                    {/* (Shown whole where scripts don't run: globals.css.) */}
+                    <span data-bubble-rest="" style={{ visibility: "hidden" }}>
+                        {text.slice(count)}
+                    </span>
                 </span>
             </p>
             <svg

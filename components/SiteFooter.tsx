@@ -1,8 +1,12 @@
 import { SITE_CONFIG } from "@/lib/config";
+import { PRIVACY } from "@/lib/copy";
 import RegistrationMark from "@/components/print/RegistrationMark";
+import TerminalLink from "@/components/terminal/TerminalLink";
 
-// The colophon. The privacy note is a placeholder that Task 14 finalises; the
-// check-in's privacy line links here (#privacy).
+// The colophon. The privacy note prints the same sentences as the check-in's
+// "What's stored?" (PRIVACY in lib/copy.ts), plus what the message form and analytics
+// keep. The check-in's privacy line links here (#privacy). The small "terminal" link is
+// the easter egg's front door (the ` key is the back one).
 
 const LINKS = [
     { label: "GitHub", href: SITE_CONFIG.socials.github, external: true },
@@ -46,25 +50,31 @@ export default function SiteFooter() {
                     <h2 id="privacy-title" className="t-label">
                         Privacy
                     </h2>
-                    <p className="mt-4 text-[15px] leading-relaxed text-ink-soft">
-                        What I store from the check-in: the name, email, LinkedIn and answers you give, plus the
-                        time, your country, the page that sent you and your browser, in a private Google Sheet I own.
-                        Your name and role also stay in this browser so the site can greet you next time. It’s
-                        never shared or sold. To have any of it deleted, email{" "}
-                        <a href={`mailto:${SITE_CONFIG.email}`} className="link-rule [overflow-wrap:anywhere]">
-                            {SITE_CONFIG.email}
-                        </a>
-                        .
-                    </p>
+                    <div className="mt-4 flex flex-col gap-3 text-[15px] leading-relaxed text-ink-soft [text-wrap:pretty]">
+                        <p>
+                            {PRIVACY.stored} {PRIVACY.browser}
+                        </p>
+                        <p>
+                            {PRIVACY.message} {PRIVACY.analytics}
+                        </p>
+                        <p>
+                            {PRIVACY.never} {PRIVACY.deletion}{" "}
+                            <a href={`mailto:${SITE_CONFIG.email}`} className="link-rule [overflow-wrap:anywhere]">
+                                {SITE_CONFIG.email}
+                            </a>
+                            .
+                        </p>
+                    </div>
                 </section>
             </div>
 
             <div className="wrap">
-                <div className="flex flex-col gap-3 border-t border-ink/25 py-6 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="t-label">
+                <div className="flex flex-col gap-1 border-t border-ink/25 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                    <p className="t-label py-2">
                         © {year} {SITE_CONFIG.name}
                     </p>
-                    <p className="t-label flex items-center gap-3">
+                    <TerminalLink />
+                    <p className="t-label flex items-center gap-3 py-2">
                         Set in Archivo, Instrument Serif &amp; JetBrains Mono
                         <RegistrationMark size={14} className="shrink-0 text-ink/60" />
                     </p>

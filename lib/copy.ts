@@ -1,15 +1,65 @@
 import type { CheckinInput } from "@/lib/checkin/schema";
 import type { Step } from "@/lib/checkin/flow";
+import type { SheetRow } from "@/lib/checkin/sheet";
 import type { ChapterId, Role } from "@/lib/roles";
 
 // The site's spoken copy, in one place so the words can be checked against the spec.
-// Opening (Task 6), check-in (Task 7), and the role paths' chapter framing and closing
-// lines (Task 8). Every claim traces to lib/config.ts or the verified fact sheet.
+// Opening (Task 6), check-in (Task 7), the role paths' chapter framing and closing
+// lines (Task 8), and the ending, its message form and the privacy note (Task 14).
+// Every claim traces to lib/config.ts or the verified fact sheet.
 
 /** The first word of a name: how the host addresses someone ("Priya Sharma" → "Priya"). */
 export function firstName(name: string | null | undefined): string {
     return (name ?? "").trim().split(/\s+/)[0] ?? "";
 }
+
+/** ["a", "b", "c"] → "a, b and c". */
+export function listJoin(items: readonly string[]): string {
+    if (items.length <= 1) return items[0] ?? "";
+    return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+// ── Privacy ───────────────────────────────────────────────────────────────────
+//
+// What the site keeps, said once. The check-in's "What's stored?" and the footer's
+// privacy note both print these sentences, so they can't drift apart.
+
+/**
+ * Every column the check-in writes to the Sheet (SheetRow in lib/checkin/sheet.ts), in
+ * plain words. Typed against SheetRow, so a new column can't be stored without being said.
+ */
+export const STORED_FIELDS: Record<keyof SheetRow, string> = {
+    name: "name",
+    email: "email",
+    linkedin: "LinkedIn if you gave one",
+    role: "role",
+    reason: "why you're here",
+    source: "how you found me",
+    timestamp: "the time",
+    country: "your country as my host sees it",
+    // The route stores the check-in request's Referer: this site's own address as they
+    // opened it (with any ?query), not the outside page that sent them.
+    referrer: "the link you opened this site with",
+    userAgent: "your browser",
+};
+
+/** What the visitor typed or picked, and what the server adds to it. Together: every column. */
+export const STORED_ANSWERS = ["name", "email", "linkedin", "role", "reason", "source"] as const satisfies readonly (keyof SheetRow)[];
+export const STORED_META = ["timestamp", "country", "referrer", "userAgent"] as const satisfies readonly (keyof SheetRow)[];
+
+export const PRIVACY = {
+    /** The Sheet: every column, in words. */
+    stored: `The check-in saves your answers (${listJoin(STORED_ANSWERS.map((k) => STORED_FIELDS[k]))}) to a private Google Sheet I own, along with ${listJoin(STORED_META.map((k) => STORED_FIELDS[k]))}.`,
+    /** localStorage (lib/checkin/visitor.ts: name, role, at). */
+    browser: "Your name, role and check-in time also stay in this browser, so the site can greet you next time.",
+    /** The DM form and the terminal's `dm` (lib/dm.ts). */
+    message: "A message you send from this page goes to my inbox through Formspree, with the name and email you give it.",
+    /** The Google tag in app/layout.tsx. */
+    analytics: "Google Analytics counts visits, with its own cookies.",
+    never: "None of it is shared or sold.",
+    /** Followed by the email address, then a full stop. */
+    deletion: "To have any of it deleted, email",
+} as const;
 
 /** What the host says in the opening. */
 export const HOST_LINES = {
@@ -53,8 +103,8 @@ export const CHECKIN_PROMPTS = {
         /** Verbatim (spec, "Calls made while writing this"). */
         privacy: "I use this only to know who's visiting. It's never shared or sold.",
         privacyMore: "What's stored?",
-        privacyDetail:
-            "Your answers go to a private Google Sheet I own, with the time, your country, the page that sent you and your browser. Your name and role also stay in this browser, so the site remembers you. To have any of it deleted, email",
+        /** The footer's privacy note says the same (PRIVACY); followed by the email address. */
+        privacyDetail: `${PRIVACY.stored} ${PRIVACY.browser} ${PRIVACY.deletion}`,
     },
     email: {
         ask: (a) => `Nice to meet you, ${firstName(a.name)}. What's the best email to reach you?`,
@@ -428,6 +478,31 @@ export const ENDING_LINES: Record<Role, string> = {
     engineer: "If you want to dig into how any of this works, or build something together, write to me.",
     explorer: "Thanks for reading this far. If something here sparked an idea, say hi.",
 };
+
+/** The ending around the host's closing line: the ways to answer it (Task 14). */
+export const ENDING_COPY = {
+    headline: { lead: "Let’s", accent: "talk." },
+    links: { email: "Email", linkedin: "LinkedIn", resume: "Resume", resumeAction: "Download the PDF" },
+    form: {
+        title: "Write to me",
+        note: "It lands in my inbox, and I reply from my own email.",
+        name: "Your name",
+        email: "Your email",
+        message: "Your message",
+        /** What to write about, in the reader's terms. */
+        placeholder: {
+            founder: "What you're building, and where you need a hand.",
+            recruiter: "The role, the team, and what you need from me.",
+            engineer: "What you'd like to dig into, or build together.",
+            explorer: "Say hi, or tell me what sparked an idea.",
+        } satisfies Record<Role, string>,
+        send: "Send it",
+        sending: "Sending…",
+        sent: (name: string, email: string) => `Thanks, ${firstName(name)}. It's in my inbox, and I'll reply to ${email}.`,
+        another: "Write another",
+        fallback: "Or email me at",
+    },
+} as const;
 
 /** The running foot under a chapter: a resume for recruiters, code for engineers. */
 export const CHAPTER_FOOTER = {

@@ -1,15 +1,22 @@
 import {
     CHAPTER_COPY,
     CHECKIN_PROMPTS,
+    ENDING_COPY,
     ENDING_LINES,
     HOST_LINES,
     OPENING_COPY,
+    PRIVACY,
+    STORED_ANSWERS,
+    STORED_FIELDS,
+    STORED_META,
     firstName,
     keepCaseParts,
+    listJoin,
     splitAccent,
     type ChapterCopy,
 } from "./copy";
 import { CHAPTER_ORDER, ROLES } from "./roles";
+import { buildSheetRow } from "./checkin/sheet";
 
 const BUZZWORDS = /synerg|passionate|cutting[- ]edge|leverag|innovative|disrupt|rockstar|ninja|world[- ]class|seamless/i;
 
@@ -183,6 +190,65 @@ describe("ENDING_LINES", () => {
         for (const { id } of ROLES) {
             expect(ENDING_LINES[id]).not.toMatch(BUZZWORDS);
             expect(ENDING_LINES[id]).not.toMatch(/!|273/);
+        }
+    });
+});
+
+describe("ENDING_COPY", () => {
+    it("keeps to the site's voice", () => {
+        const all = JSON.stringify(ENDING_COPY) + ENDING_COPY.form.sent("Priya Sharma", "priya@example.com");
+        expect(all).not.toMatch(BUZZWORDS);
+        expect(all).not.toMatch(/!/);
+    });
+
+    it("has a message prompt for every role", () => {
+        for (const { id } of ROLES) expect(ENDING_COPY.form.placeholder[id]).toMatch(/\S/);
+    });
+
+    it("thanks by first name and says where the reply will go", () => {
+        expect(ENDING_COPY.form.sent("Priya Sharma", "priya@example.com")).toBe(
+            "Thanks, Priya. It's in my inbox, and I'll reply to priya@example.com.",
+        );
+    });
+});
+
+describe("listJoin", () => {
+    it("joins like a sentence", () => {
+        expect(listJoin([])).toBe("");
+        expect(listJoin(["a"])).toBe("a");
+        expect(listJoin(["a", "b"])).toBe("a and b");
+        expect(listJoin(["a", "b", "c"])).toBe("a, b and c");
+    });
+});
+
+describe("PRIVACY", () => {
+    const row = buildSheetRow(
+        { name: "P", email: "p@example.com", linkedin: null, role: "founder", reason: "r", source: "s", honeypot: "", elapsedMs: 0 },
+        { at: new Date(0), country: null, referrer: null, userAgent: null },
+    );
+
+    it("names every column the check-in writes to the Sheet, once", () => {
+        const said = [...STORED_ANSWERS, ...STORED_META];
+        expect(new Set(said).size).toBe(said.length);
+        expect([...said].sort()).toEqual(Object.keys(row).sort());
+        expect(Object.keys(STORED_FIELDS).sort()).toEqual(Object.keys(row).sort());
+        for (const k of said) expect(PRIVACY.stored).toContain(STORED_FIELDS[k]);
+    });
+
+    it("says where it goes", () => {
+        expect(PRIVACY.stored).toMatch(/private Google Sheet I own/);
+        expect(PRIVACY.message).toMatch(/Formspree/);
+        expect(PRIVACY.never).toMatch(/never|not|None/);
+    });
+
+    it("is what the check-in's \"What's stored?\" says", () => {
+        expect(CHECKIN_PROMPTS.name.privacyDetail).toBe(`${PRIVACY.stored} ${PRIVACY.browser} ${PRIVACY.deletion}`);
+    });
+
+    it("keeps to the site's voice", () => {
+        for (const line of Object.values(PRIVACY)) {
+            expect(line).not.toMatch(BUZZWORDS);
+            expect(line).not.toMatch(/!/);
         }
     });
 });

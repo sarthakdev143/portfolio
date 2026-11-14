@@ -1,26 +1,20 @@
 import { SITE_CONFIG } from "@/lib/config";
-import RegistrationMark from "@/components/print/RegistrationMark";
-import MagneticButton from "@/components/print/MagneticButton";
-import EndingLine from "./EndingLine";
+import { ENDING_COPY } from "@/lib/copy";
+import EndingHost from "./EndingHost";
+import DmForm from "./DmForm";
 
-// The shared ending: an invitation, and every way to answer it, closing on a line written
-// for the visitor's role (ENDING_LINES). Task 14 brings the host with his laptop and the
-// inline DM form.
+// The shared ending: an invitation, and every way to answer it. The host sits with his
+// laptop and says the closing line written for the visitor's role (ENDING_LINES); beside
+// him, email and LinkedIn, and the resume in one tap; the message form takes the other
+// column. Everything here is in the server HTML; only the host's line and the form wake up.
 
-const github = SITE_CONFIG.socials.github;
 const linkedin = SITE_CONFIG.socials.linkedin;
-
-const SLIP = [
-    { term: "Email", value: SITE_CONFIG.email, href: `mailto:${SITE_CONFIG.email}`, mark: "→" },
-    { term: "LinkedIn", value: linkedin.replace(/^https?:\/\/(www\.)?linkedin\.com\//, ""), href: linkedin, mark: "↗" },
-    { term: "GitHub", value: github.replace(/^https?:\/\/(www\.)?github\.com\//, ""), href: github, mark: "↗" },
-    { term: "Resume", value: "Download the PDF", href: SITE_CONFIG.resumePath, mark: "↓" },
-] as const;
+const COPY = ENDING_COPY;
 
 export default function Ending() {
     return (
-        <section id="contact" aria-labelledby="contact-title">
-            <div className="wrap py-[clamp(80px,12vw,180px)]">
+        <section id="contact" aria-labelledby="contact-title" className="ending">
+            <div className="wrap py-[clamp(72px,11vw,168px)]">
                 <div className="flex items-center gap-4">
                     <p className="t-label t-label-ink shrink-0">
                         Fin<span className="t-slash" aria-hidden="true">/</span>Your turn
@@ -28,57 +22,37 @@ export default function Ending() {
                     <span aria-hidden="true" className="h-px flex-1 bg-ink/30" />
                 </div>
 
-                <div className="mt-12 grid gap-16 lg:grid-cols-12 lg:gap-x-12">
-                    <div className="lg:col-span-7">
-                        <h2 id="contact-title" className="t-mega">
-                            Let’s <em className="t-accent">talk.</em>
-                        </h2>
-                        <EndingLine className="mt-10" />
-                        <div className="mt-10 flex flex-wrap gap-4">
-                            <MagneticButton href={`mailto:${SITE_CONFIG.email}`} className="btn-ink">
-                                Write to me <span aria-hidden="true">→</span>
-                            </MagneticButton>
-                            <a href={SITE_CONFIG.resumePath} download className="btn-paper">
-                                Resume <span aria-hidden="true">↓</span>
-                            </a>
-                        </div>
+                <div className="ending-body">
+                    <h2 id="contact-title" className="t-mega">
+                        {COPY.headline.lead} <em className="t-accent">{COPY.headline.accent}</em>
+                    </h2>
+
+                    <div className="ending-scene">
+                        <EndingHost />
+                        <ul className="ending-list">
+                            <li>
+                                <span className="t-label">{COPY.links.email}</span>
+                                <a href={`mailto:${SITE_CONFIG.email}`} className="link-rule ending-link">
+                                    {SITE_CONFIG.email}
+                                </a>
+                            </li>
+                            <li>
+                                <span className="t-label">{COPY.links.linkedin}</span>
+                                <a href={linkedin} target="_blank" rel="noopener noreferrer" className="link-rule ending-link">
+                                    {linkedin.replace(/^https?:\/\/(www\.)?linkedin\.com\//, "")}
+                                    <span aria-hidden="true" className="ending-mark">
+                                        ↗
+                                    </span>
+                                </a>
+                            </li>
+                        </ul>
+                        <a href={SITE_CONFIG.resumePath} download className="btn-paper ending-resume">
+                            {COPY.links.resume} <span aria-hidden="true">↓</span>
+                            <span className="sr-only"> ({COPY.links.resumeAction})</span>
+                        </a>
                     </div>
 
-                    <div className="lg:col-span-5 lg:col-start-8 lg:self-end">
-                        <div className="print-card print-card-lift p-6 sm:p-8">
-                            <div className="flex items-center justify-between">
-                                <p className="t-label t-label-ink">Contact slip</p>
-                                <RegistrationMark size={16} className="text-ink/60" />
-                            </div>
-                            <dl className="mt-5">
-                                {SLIP.map((row) => (
-                                    <div
-                                        key={row.term}
-                                        className="grid items-baseline gap-x-4 gap-y-1 border-t border-ink/25 py-3.5 sm:grid-cols-[6.5rem_minmax(0,1fr)]"
-                                    >
-                                        <dt className="t-label">{row.term}</dt>
-                                        <dd className="min-w-0 [overflow-wrap:anywhere]">
-                                            <a
-                                                href={row.href}
-                                                {...(row.mark === "↗" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                                                {...(row.term === "Resume" ? { download: true } : {})}
-                                                className="link-rule text-[16px] font-semibold"
-                                            >
-                                                {row.value}
-                                            </a>
-                                            <span aria-hidden="true" className="ml-2 font-mono text-[14px] text-orange">
-                                                {row.mark}
-                                            </span>
-                                        </dd>
-                                    </div>
-                                ))}
-                                <div className="grid grid-cols-[minmax(0,1fr)] gap-x-4 border-t border-ink/25 pt-3.5 sm:grid-cols-[6.5rem_minmax(0,1fr)]">
-                                    <dt className="t-label">Based in</dt>
-                                    <dd className="text-[16px] text-ink-soft">{SITE_CONFIG.location}</dd>
-                                </div>
-                            </dl>
-                        </div>
-                    </div>
+                    <DmForm className="ending-form" />
                 </div>
             </div>
         </section>
