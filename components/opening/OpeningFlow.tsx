@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState, type ComponentType } from "react";
-import { endLazyLayout } from "@/components/chapters/lazyLayout";
+import { endLazyLayoutWhenIdle } from "@/components/chapters/lazyLayout";
 import CheckInPrefetch from "@/components/checkin/CheckInPrefetch";
 import { lockPageScroll } from "@/components/checkin/scrollLock";
 import { useRole } from "@/components/role/RoleProvider";
@@ -60,10 +60,8 @@ export default function OpeningFlow() {
 
     // Let in (or past a check-in that couldn't load), their role may re-order the path
     // at any moment: from here on, every chapter is laid out at its real height
-    // (components/chapters/lazyLayout).
-    useEffect(() => {
-        if (admitted || closed) endLazyLayout();
-    }, [admitted, closed]);
+    // (components/chapters/lazyLayout), as soon as the browser is free to do it.
+    useEffect(() => (admitted || closed ? endLazyLayoutWhenIdle() : undefined), [admitted, closed]);
 
     useEffect(() => {
         if (admitted) return;

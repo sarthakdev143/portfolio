@@ -18,3 +18,20 @@ export function isLazyLayout(root: Element = document.documentElement): boolean 
 export function endLazyLayout(root: Element = document.documentElement): void {
     root.removeAttribute(LAZY_LAYOUT_ATTR);
 }
+
+/**
+ * Ends lazy layout once the browser is next idle (at most `timeout` ms from now), not in
+ * the middle of whatever is running: laying every chapter out at once is a long task
+ * (about 75 ms on a laptop, 170 to 280 ms on a phone-speed CPU), and a returning
+ * visitor is let in during hydration. Safe to wait for: a switch or a jump in the
+ * meantime ends it on the spot. Returns a cancel.
+ */
+export function endLazyLayoutWhenIdle(timeout = 2000): () => void {
+    if (!isLazyLayout()) return () => {};
+    if (typeof window.requestIdleCallback === "function") {
+        const id = window.requestIdleCallback(() => endLazyLayout(), { timeout });
+        return () => window.cancelIdleCallback(id);
+    }
+    const t = window.setTimeout(() => endLazyLayout(), 300);
+    return () => window.clearTimeout(t);
+}
