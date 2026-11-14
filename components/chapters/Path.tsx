@@ -62,12 +62,23 @@ export default function Path() {
     );
 }
 
-/** Each flagship's printed-3D plate. */
+/** Each flagship's printed-3D plate. A new flagship id fails to compile here until it
+ *  has one, rather than quietly borrowing another chapter's scene. */
 function sceneFor(id: FlagshipId): ReactNode {
-    if (id === "8x") return <InboxPlate />;
-    if (id === "downbeat") return <DownbeatPlate />;
-    if (id === "oss-scout") return <OssScoutPlate />;
-    return <DoomscrollerPlate />;
+    switch (id) {
+        case "8x":
+            return <InboxPlate />;
+        case "downbeat":
+            return <DownbeatPlate />;
+        case "oss-scout":
+            return <OssScoutPlate />;
+        case "doomscroller":
+            return <DoomscrollerPlate />;
+        default: {
+            const unhandled: never = id;
+            throw new Error(`No plate for flagship "${String(unhandled)}"`);
+        }
+    }
 }
 
 function chapter(id: ChapterId, no: string, role: Role, flip: boolean): ReactNode {
@@ -85,5 +96,7 @@ function chapter(id: ChapterId, no: string, role: Role, flip: boolean): ReactNod
     }
     if (id === "career") return <Career no={no} role={role} />;
     if (id === "origins") return <Origins no={no} role={role} />;
-    return <WorkIndex no={no} role={role} />;
+    if (id === "index") return <WorkIndex no={no} role={role} />;
+    const unhandled: never = id;
+    throw new Error(`No chapter for "${String(unhandled)}"`);
 }

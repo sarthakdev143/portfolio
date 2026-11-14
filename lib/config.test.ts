@@ -7,3 +7,29 @@ test("index holds the seven others", () =>
     ["pdf-encryption-research","seekcode","sentinel-c2","shadow","toofan-express","wingman","yt-automation-factory"]));
 test("ten projects in total", () => expect(PROJECTS).toHaveLength(10));
 test("birth stores year and month only", () => expect(Object.keys(BIRTH).sort()).toEqual(["month","year"]));
+
+// The index rows' copy (facts.md, "Index projects").
+const index = PROJECTS.filter(p => p.tier === "index");
+const bySlug = (slug: string) => PROJECTS.find(p => p.slug === slug)!;
+test("every index row has a stack and a link to the code", () => {
+  for (const p of index) {
+    expect(p.tech.length).toBeGreaterThan(0);
+    expect(p.link).toMatch(/^https:\/\/github\.com\//);
+  }
+});
+test("WingMan leads with 'real-time AI assistant', never the screen-share pitch", () => {
+  expect(bySlug("wingman").hook).toMatch(/^A real-time AI assistant\b/);
+  for (const p of index)
+    for (const text of [p.tagline, p.hook, p.desc]) expect(text).not.toMatch(/screen.?share|invisible|undetectable/i);
+});
+test("PDF research: three bugs, a medium-severity self-assessed ReportLab bug, never a confidentiality one", () => {
+  const pdf = bySlug("pdf-encryption-research");
+  expect(pdf.tagline).not.toMatch(/\bONE BUG\b/);
+  expect(pdf.hook).toContain("About 7,000 probes across six PDF engines, three bugs found.");
+  expect(pdf.hook).toContain("medium-severity (self-assessed) ReportLab AES-256 bug");
+  expect(pdf.hook).toContain("MuPDF, pypdf and pdfminer");
+  for (const p of index)
+    for (const text of [p.tagline, p.hook, p.desc, p.diagram.caption]) expect(text).not.toMatch(/confidential/i);
+});
+test("SentinelC2 is framed as authorised testing", () =>
+  expect(bySlug("sentinel-c2").hook).toMatch(/authorised testing/));

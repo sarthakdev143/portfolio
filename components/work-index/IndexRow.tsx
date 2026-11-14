@@ -1,45 +1,102 @@
-import { PROJECTS } from "@/lib/config";
+"use client";
+
+import { memo, useState, type TransitionEvent } from "react";
+import type { Project } from "@/lib/config";
+import { describe } from "@/lib/schematic";
 import DotList from "@/components/print/DotList";
+import { prefersReducedMotion } from "@/components/print/useReducedMotion";
+import { remeasureSoon } from "@/components/chapters/HowItWorks";
+import SchematicCard from "./SchematicCard";
 
-export type IndexProject = (typeof PROJECTS)[number];
+// One line of the index: number, title, tagline, hook, stack, and a link to the code.
+//
+// Where there's a real hover (the `preview` variant), the link stretches over the
+// whole row: one focusable, clickable thing, and IndexList floats the schematic beside
+// it. Everywhere else (`tap`), a button stretches over the row instead and unfolds the
+// schematic in place; the link sits on top of it, still one tap away.
 
-// One line of the index: number, title, one-liner, stack. The title link stretches
-// over the whole row, so the row is one focusable, clickable thing. Task 13 adds the
-// hover preview and the tap-to-expand schematic.
+/** Where the code lives, said in words for a screen reader. */
+function whereIs(link: string) {
+    return link.includes("github.com") ? "on GitHub" : "live";
+}
 
-export default function IndexRow({ project, n }: { project: IndexProject; n: number }) {
+function IndexRow({ project, no }: { project: Project; no: string }) {
+    const [open, setOpen] = useState(false);
+    const [drawKey, setDrawKey] = useState(0);
+    const panelId = `idx-${project.slug}-schematic`;
+
+    const toggle = () => {
+        if (!open) setDrawKey((k) => k + 1); // draw it in afresh every time it opens
+        setOpen(!open);
+        // Opening moves everything below: re-measure the scroll triggers once it settles.
+        if (prefersReducedMotion()) remeasureSoon();
+    };
+    const settled = (e: TransitionEvent<HTMLDivElement>) => {
+        if (e.target === e.currentTarget && e.propertyName === "grid-template-rows") remeasureSoon();
+    };
+
     return (
-        <li className="group relative grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 gap-y-3 border-b-2 border-ink py-7 transition-colors duration-300 hover:bg-sheet has-[a:focus-visible]:bg-sheet has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-[-2px] has-[a:focus-visible]:outline-blue sm:grid-cols-[3.5rem_minmax(0,1fr)] lg:grid-cols-12 lg:gap-x-8 lg:py-9">
-            <span className="t-label pt-[0.35em] tabular-nums lg:col-span-1 lg:pl-2">{String(n).padStart(2, "0")}</span>
+        <li data-index-row={project.slug} data-open={open ? "" : undefined} className="idx-row border-b-2 border-ink">
+            <div className="idx-head relative grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3 gap-y-4 py-7 sm:grid-cols-[3.5rem_minmax(0,1fr)] lg:grid-cols-12 lg:gap-x-8 lg:py-10">
+                <span className="idx-no t-label pt-[0.45em] tabular-nums lg:col-span-1 lg:pl-1">{no}</span>
 
-            <div className="pr-12 lg:col-span-4 lg:pr-0">
-                <h3 className="t-title transition-colors duration-300 group-hover:text-blue">
-                    <a
-                        href={project.link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="outline-none after:absolute after:inset-0 after:content-['']"
-                    >
-                        {project.title}
+                <div className="min-w-0 lg:col-span-5">
+                    <h3 className="idx-title">{project.title}</h3>
+                    <p className="t-label mt-3.5">{project.tagline}</p>
+                </div>
+
+                <div className="col-start-2 min-w-0 lg:col-span-4 lg:col-start-7">
+                    <p className="max-w-[52ch] text-[16px] leading-[1.55] text-ink-soft [text-wrap:pretty]">{project.hook}</p>
+                    <p className="mt-4 font-mono text-[12px] leading-[1.7] tracking-[0.02em] text-muted">
+                        <span className="sr-only">Stack: </span>
+                        <DotList items={project.tech} dotClassName="text-orange" />
+                    </p>
+                    {/* The floating card is visual only; this is its words. (Where rows
+                        unfold instead, the panel's drawing carries them.) */}
+                    <p className="sr-only tap:hidden">How it&rsquo;s built: {describe(project.diagram)}</p>
+                </div>
+
+                <div className="col-start-2 flex flex-wrap items-center gap-2.5 lg:col-span-2 lg:col-start-11 lg:items-start lg:justify-end">
+                    {/* The pill is a span inside the link: it lifts on hover, and a
+                        transform on the link itself would shrink its stretched cover
+                        down to the pill. */}
+                    <a href={project.link} target="_blank" rel="noopener noreferrer" className="idx-link">
+                        <span className="idx-pill">
+                            Source
+                            <span className="sr-only">
+                                {" "}
+                                of {project.title} {whereIs(project.link)} (opens in a new tab)
+                            </span>
+                            <span aria-hidden="true" className="idx-pill-mark">
+                                ↗
+                            </span>
+                        </span>
                     </a>
-                </h3>
-                <p className="t-label mt-3">{project.tagline}</p>
+                    <button
+                        type="button"
+                        className="idx-pill idx-toggle preview:hidden"
+                        aria-expanded={open}
+                        aria-controls={panelId}
+                        onClick={toggle}
+                    >
+                        Schematic
+                        <span className="sr-only"> of {project.title}</span>
+                        <span aria-hidden="true" className="idx-pill-mark">
+                            +
+                        </span>
+                    </button>
+                </div>
             </div>
 
-            <p className="col-start-2 text-[16px] leading-[1.55] text-ink-soft lg:col-span-4 lg:col-start-auto">
-                {project.hook}
-            </p>
-
-            <p className="col-start-2 font-mono text-[12px] leading-[1.7] tracking-[0.02em] text-muted lg:col-span-2 lg:col-start-auto">
-                <DotList items={project.tech} dotClassName="text-ink/40" />
-            </p>
-
-            <span
-                aria-hidden="true"
-                className="absolute right-0 top-7 grid h-9 w-9 place-items-center rounded-full border-2 border-ink bg-paper text-[16px] transition-[transform,background-color,box-shadow] duration-300 group-hover:-translate-x-0.5 group-hover:-translate-y-0.5 group-hover:bg-orange group-hover:shadow-[3px_3px_0_var(--color-ink)] lg:static lg:col-span-1 lg:mr-2 lg:justify-self-end"
-            >
-                ↗
-            </span>
+            <div id={panelId} className="idx-panel" inert={!open} onTransitionEnd={settled}>
+                <div className="idx-panel-inner">
+                    <div className="idx-panel-body sm:ml-[calc(3.5rem+0.75rem)] sm:max-w-[440px]">
+                        <SchematicCard project={project} no={no} draw={open} drawKey={drawKey} titled={false} />
+                    </div>
+                </div>
+            </div>
         </li>
     );
 }
+
+export default memo(IndexRow);

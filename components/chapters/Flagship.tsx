@@ -9,7 +9,7 @@ import ChapterLabel, { CHAPTER_NAMES } from "./ChapterLabel";
 import ChapterFooter from "./ChapterFooter";
 import { Headline, Kicker, ProofList } from "./Framing";
 import HowItWorks, { Steps } from "./HowItWorks";
-import type { Diagram } from "@/components/ProjectSchematic";
+import type { Diagram } from "@/lib/schematic";
 
 export type FlagshipId = Extract<ChapterId, "8x" | "downbeat" | "oss-scout" | "doomscroller">;
 
@@ -37,8 +37,7 @@ type FlagshipView = ChapterCopy & {
     how: { paragraphs: string[]; list?: string[]; steps?: StepNode[][]; caption?: string };
 };
 
-/** A project's diagram as numbered steps. lib/config infers diagrams as a loose object
- *  union, so callers cast to ProjectSchematic's `Diagram`, which owns the real shape. */
+/** A project's diagram as numbered steps. */
 function stepsOf(d: Diagram): StepNode[][] {
     switch (d.kind) {
         case "fanout":
@@ -84,7 +83,7 @@ function view(id: FlagshipId, role: Role): FlagshipView {
         body: [],
         stack: p.tech,
         link: { href: p.link, label: isSource ? "Read the source" : "Open the live app" },
-        how: { paragraphs: [p.desc], steps: stepsOf(p.diagram as Diagram), caption: p.diagram.caption },
+        how: { paragraphs: [p.desc], steps: stepsOf(p.diagram), caption: p.diagram.caption },
     };
 }
 

@@ -15,9 +15,13 @@
   --color-sheet: #fffaf3; /* the lighter stock cards are printed on */
   --color-ink-soft: #3a332d; /* long-form body copy */
   --color-rule: color-mix(in srgb, var(--color-ink) 22%, transparent);
-  /* Legacy alias: ProjectSchematic still reads `brand` until Task 13 restyles it. */
-  --color-brand: var(--color-blue);
 }
+
+/* Where the work index previews a row on hover (a real hover, and room for the card),
+   and where a tap expands it instead. Mirrors PREVIEW_QUERY in
+   components/work-index/preview.ts. */
+@custom-variant preview (@media (hover: hover) and (pointer: fine) and (min-width: 768px));
+@custom-variant tap (@media not all and (hover: hover) and (pointer: fine) and (min-width: 768px));
 
 /* next/font declares --font-display / --font-serif / --font-mono on <html> (unlayered,
    so it outranks Tailwind's layered :root theme). `inline` resolves them at the use
@@ -123,24 +127,6 @@
     }
   }
 
-  /* Project schematics: connectors pulse in the direction of data. */
-  @media (prefers-reduced-motion: no-preference) {
-    .sch-pulse {
-      animation: sch-pulse 1.6s ease-in-out infinite;
-    }
-  }
-
-  @keyframes sch-pulse {
-    0%,
-    100% {
-      opacity: 0.35;
-      transform: translateY(-1px);
-    }
-    50% {
-      opacity: 1;
-      transform: translateY(1px);
-    }
-  }
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -1395,6 +1381,432 @@
   @keyframes checkin-fade {
     to {
       opacity: 1;
+    }
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Schematics (components/ProjectSchematic). Key lines in ink; blue and orange
+   plates printed a few px off register. With [data-draw], each stroke draws
+   itself in the order the data flows: --at is when it starts and --dur how long,
+   in 100 ms steps. Only where motion is allowed; otherwise it's printed whole.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+@layer components {
+  .sch {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .sch-stroke {
+    fill: none;
+    stroke: var(--color-ink);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+    stroke-linecap: butt;
+  }
+
+  .sch-box {
+    fill: var(--color-sheet);
+  }
+
+  .sch-wire {
+    stroke-width: 1.3;
+  }
+
+  .sch-frame {
+    stroke: color-mix(in srgb, var(--color-ink) 45%, transparent);
+    stroke-width: 1;
+  }
+
+  .sch-head {
+    fill: var(--color-ink);
+  }
+
+  .sch [data-ink="blue"] > .sch-wire {
+    stroke: var(--color-blue);
+  }
+
+  .sch [data-ink="orange"] > .sch-wire {
+    stroke: var(--color-orange);
+  }
+
+  .sch [data-ink="blue"] > .sch-head {
+    fill: var(--color-blue);
+  }
+
+  .sch [data-ink="orange"] > .sch-head {
+    fill: var(--color-orange);
+  }
+
+  .sch-plate,
+  .sch-dot {
+    mix-blend-mode: multiply;
+  }
+
+  .sch-plate[data-ink="blue"],
+  .sch-dot[data-ink="blue"] {
+    fill: var(--color-blue);
+  }
+
+  .sch-plate[data-ink="orange"],
+  .sch-dot[data-ink="orange"] {
+    fill: var(--color-orange);
+  }
+
+  .sch-dot[data-ink="sheet"] {
+    fill: var(--color-sheet);
+    mix-blend-mode: normal;
+  }
+
+  .sch-text {
+    font-family: var(--font-mono), monospace;
+  }
+
+  /* Sizes and tracking match TYPE in lib/schematic.ts, which measures with them. */
+  .sch-label,
+  .sch-note {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    fill: var(--color-ink);
+  }
+
+  .sch-note {
+    fill: var(--color-blue);
+  }
+
+  .sch-sub {
+    font-size: 9.5px;
+    font-weight: 500;
+    letter-spacing: 0.1px;
+    fill: var(--color-muted);
+  }
+
+  .sch-frame-label {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    fill: var(--color-muted);
+  }
+
+  .sch-serif {
+    font-family: var(--font-serif), serif;
+    font-style: italic;
+    font-size: 24px;
+    fill: var(--color-blue);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .sch[data-draw] .sch-stroke {
+      stroke-dasharray: 1 1;
+      stroke-dashoffset: 1;
+      animation: sch-draw calc(var(--dur, 2) * 100ms + 120ms) cubic-bezier(0.6, 0, 0.25, 1) calc(var(--at, 0) * 100ms + 80ms) forwards;
+    }
+
+    .sch[data-draw] .sch-fade {
+      opacity: 0;
+      animation: sch-ink 260ms ease-out calc(var(--at, 0) * 100ms + 80ms) forwards;
+    }
+  }
+
+  @keyframes sch-draw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes sch-ink {
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Work index (components/work-index). Full-width rows. Where there's a real hover
+   (the `preview` variant), the row's link covers it, the other rows fall back and
+   a printed card follows the pointer. Everywhere else (`tap`), the row is a button
+   that unfolds its schematic in place, and the link sits on top of it.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+@layer components {
+  .idx-title {
+    font-family: var(--font-display), sans-serif;
+    font-weight: 900;
+    font-stretch: 66%;
+    font-size: clamp(40px, 4.7vw, 76px);
+    line-height: 0.86;
+    letter-spacing: -0.012em;
+    text-transform: uppercase;
+    overflow-wrap: break-word;
+    text-wrap: balance;
+    transition:
+      transform 0.5s cubic-bezier(0.2, 0.9, 0.25, 1),
+      text-shadow 0.3s;
+  }
+
+  .idx-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6em;
+    font-family: var(--font-mono), monospace;
+    font-weight: 700;
+    font-size: 12px;
+    line-height: 1;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    text-decoration: none;
+    color: var(--color-ink);
+    background: var(--color-sheet);
+    border: 2px solid var(--color-ink);
+    border-radius: 99px;
+    padding: 10px 14px;
+    transition:
+      transform 0.25s cubic-bezier(0.2, 0.9, 0.25, 1.2),
+      box-shadow 0.25s,
+      background-color 0.25s,
+      color 0.25s;
+  }
+
+  .idx-link {
+    display: inline-flex;
+    border-radius: 99px;
+    text-decoration: none;
+  }
+
+  .idx-pill-mark {
+    display: inline-block;
+    font-size: 14px;
+    line-height: 1;
+    transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.2);
+  }
+
+  .idx-toggle[aria-expanded="true"] {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+
+  .idx-toggle[aria-expanded="true"] .idx-pill-mark {
+    transform: rotate(45deg);
+  }
+
+  /* A blue rule prints over the row's ink rule as it's previewed. */
+  .idx-head::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -2px;
+    height: 2px;
+    background: var(--color-blue);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.55s cubic-bezier(0.65, 0, 0.25, 1);
+    pointer-events: none;
+  }
+
+  .idx-head > * {
+    transition:
+      opacity 0.35s,
+      color 0.3s;
+  }
+
+  /* The printed card: the preview on desktop, the unfolded panel on phones. */
+  .idx-card {
+    background: var(--color-sheet);
+    border: 2px solid var(--color-ink);
+    border-radius: 14px;
+    box-shadow: 7px 7px 0 var(--color-orange);
+  }
+
+  .idx-card-head,
+  .idx-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 14px 10px;
+  }
+
+  .idx-card-head {
+    border-bottom: 1.5px solid var(--color-ink);
+  }
+
+  .idx-card-foot {
+    border-top: 1.5px solid var(--color-rule);
+  }
+
+  .idx-card-label {
+    font-family: var(--font-mono), monospace;
+    font-weight: 600;
+    font-size: 11px;
+    line-height: 1.2;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* The drawing sits on dotted drafting stock. */
+  .idx-card-body {
+    padding: 14px;
+    background-image: radial-gradient(circle, color-mix(in srgb, var(--color-ink) 16%, transparent) 0.9px, transparent 1.2px);
+    background-size: 12px 12px;
+    background-position: 8px 8px;
+  }
+
+  /* The floating preview: positioned (and leant) by IndexList, faded in here. */
+  .idx-preview {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 30;
+    width: 392px;
+    pointer-events: none;
+    transform-origin: 0 0;
+    visibility: hidden;
+    transition: visibility 0s linear 0.25s;
+  }
+
+  .idx-preview[data-shown] {
+    visibility: visible;
+    transition: none;
+  }
+
+  .idx-preview-tilt {
+    transform-origin: 50% 50%;
+  }
+
+  .idx-preview-face {
+    opacity: 0;
+    transform: scale(0.94);
+    transform-origin: 50% 0;
+    transition:
+      opacity 0.2s ease-out,
+      transform 0.4s cubic-bezier(0.2, 0.9, 0.25, 1.15);
+  }
+
+  .idx-preview[data-side="above"] .idx-preview-face {
+    transform-origin: 50% 100%;
+  }
+
+  .idx-preview[data-shown] .idx-preview-face {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* The unfolding panel. */
+  .idx-panel {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .idx-panel-inner {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .idx-panel-body {
+    padding: 4px 9px 34px 0;
+    opacity: 0;
+    transform: translateY(-10px);
+    transition:
+      opacity 0.25s,
+      transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .idx-row[data-open] .idx-panel {
+    grid-template-rows: 1fr;
+  }
+
+  .idx-row[data-open] .idx-panel-body {
+    opacity: 1;
+    transform: none;
+    transition-delay: 0.06s;
+  }
+
+  @media (hover: hover) and (pointer: fine) and (min-width: 768px) {
+    /* The link covers the row; the row shows its focus. */
+    .idx-link {
+      outline: none;
+    }
+
+    .idx-link::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+
+    .idx-head:has(.idx-link:focus-visible) {
+      outline: 2px solid var(--color-blue);
+      outline-offset: -2px;
+    }
+
+    .idx-row:hover .idx-head::before,
+    .idx-head:has(.idx-link:focus-visible)::before {
+      transform: scaleX(1);
+    }
+
+    .idx-row:hover .idx-title,
+    .idx-head:has(.idx-link:focus-visible) .idx-title {
+      transform: translateX(0.14em);
+      text-shadow: 0.05em 0.035em 0 var(--color-orange);
+    }
+
+    .idx-row:hover .idx-no,
+    .idx-head:has(.idx-link:focus-visible) .idx-no {
+      color: var(--color-orange);
+    }
+
+    .idx-row:hover .idx-link .idx-pill,
+    .idx-head:has(.idx-link:focus-visible) .idx-link .idx-pill {
+      background: var(--color-orange);
+      transform: translate(-2px, -2px);
+      box-shadow: 3px 3px 0 var(--color-ink);
+    }
+
+    .idx-row:hover .idx-link .idx-pill-mark,
+    .idx-head:has(.idx-link:focus-visible) .idx-pill-mark {
+      transform: translate(2px, -2px);
+    }
+
+    /* The rest of the list falls back while one row is read. */
+    .idx-list:has(.idx-row:hover) .idx-row:not(:hover) .idx-head > *,
+    .idx-list:has(.idx-link:focus-visible) .idx-row:not(:has(.idx-link:focus-visible)) .idx-head > * {
+      opacity: 0.32;
+    }
+
+    .idx-panel {
+      display: none;
+    }
+  }
+
+  @media not all and (hover: hover) and (pointer: fine) and (min-width: 768px) {
+    /* The toggle covers the row; the link sits on top of it. */
+    .idx-toggle::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+
+    .idx-link {
+      position: relative;
+      z-index: 1;
+    }
+
+    .idx-head:has(.idx-toggle:active) {
+      background: var(--color-sheet);
+    }
+
+    .idx-preview {
+      display: none;
     }
   }
 }

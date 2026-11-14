@@ -4,12 +4,16 @@ import type { Role } from "@/lib/roles";
 import ChapterLabel from "@/components/chapters/ChapterLabel";
 import ChapterFooter from "@/components/chapters/ChapterFooter";
 import { Headline, Kicker, ProofList } from "@/components/chapters/Framing";
-import IndexRow from "./IndexRow";
+import RegistrationMark from "@/components/print/RegistrationMark";
+import IndexList from "./IndexList";
 
-// Everything that isn't a flagship, one full-width row each.
+// Everything that isn't a flagship, one full-width row each, set like a printer's
+// index: column heads, ruled rows, and each project's schematic a hover (or a tap)
+// away.
+
+const projects = PROJECTS.filter((p) => p.tier === "index");
 
 export default function WorkIndex({ no, role }: { no: string; role: Role }) {
-    const projects = PROJECTS.filter((p) => p.tier === "index");
     const copy = CHAPTER_COPY.index[role];
     return (
         <div className="wrap py-[clamp(72px,10vw,150px)]">
@@ -28,11 +32,23 @@ export default function WorkIndex({ no, role }: { no: string; role: Role }) {
                 </div>
             </div>
 
-            <ol className="mt-14 border-t-2 border-ink lg:mt-20">
-                {projects.map((p, i) => (
-                    <IndexRow key={p.slug} project={p} n={i + 1} />
-                ))}
-            </ol>
+            {/* Column heads, as a printed index sets them. The rows say it all again. */}
+            <div aria-hidden="true" className="mt-20 hidden grid-cols-12 gap-x-8 pb-3.5 lg:grid">
+                <span className="t-label pl-1">No.</span>
+                <span className="t-label col-span-5">Project</span>
+                <span className="t-label col-span-4 col-start-7">What it is · stack</span>
+                <span className="t-label col-span-2 col-start-11 text-right">Code</span>
+            </div>
+
+            <div className="mt-14 lg:mt-0">
+                <IndexList projects={projects} />
+            </div>
+
+            <p className="mt-6 flex items-center gap-2.5 t-label">
+                <RegistrationMark size={14} className="shrink-0 text-ink/55" />
+                <span className="tap:hidden">Hover or tab to a row to see how it&rsquo;s built</span>
+                <span className="preview:hidden">Tap a row to see how it&rsquo;s built</span>
+            </p>
 
             <ChapterFooter id="index" role={role} />
         </div>

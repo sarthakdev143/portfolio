@@ -1,5 +1,7 @@
 // lib/config.ts
 
+import type { Diagram } from "./schematic";
+
 export const SITE_CONFIG = {
     name: "Sarthak Parulekar",
     title: "Sarthak Parulekar • Full-Stack & AI Engineer",
@@ -15,7 +17,7 @@ export const SITE_CONFIG = {
     },
     // Served from /public — the terminal's `resume` command links here.
     resumePath: "/Sarthak_Parulekar_Resume.pdf",
-    accent: "var(--color-brand)",
+    accent: "var(--color-blue)",
 } as const;
 
 export const EXPERIENCE_DATA = [
@@ -103,21 +105,36 @@ export const EXPERIENCE_DATA = [
 
 export const BIRTH = { year: 2008, month: 5 } as const;
 
+/** Flagships get a chapter of their own; the rest share the work index. */
+export type Tier = "flagship" | "index";
+
+export type Project = {
+    id: string;
+    slug: string;
+    tier: Tier;
+    title: string;
+    tagline: string;
+    hook: string;
+    desc: string;
+    tech: string[];
+    link: string;
+    diagram: Diagram;
+};
+
 // `diagram` drives a code-drawn schematic (components/ProjectSchematic.tsx) so each
 // project SHOWS its architecture instead of only describing it. Copy is deliberately
 // written fresh here — it is not the résumé text verbatim.
-export const PROJECTS = [
+export const PROJECTS: Project[] = [
     {
         id: "01",
         slug: "downbeat",
-        tier: "flagship" as "flagship" | "index",
+        tier: "flagship",
         title: "DOWNBEAT",
         tagline: "SONG IN, MUSIC VIDEO OUT",
         hook: "Drop in a song and raw phone footage, and it cuts a music video on the beat — without a byte leaving your browser.",
         desc: "It finds the song's beats, bars and sections, scores every shot for blur, shake and exposure, and a deterministic director cuts to the song's structure. Whisper times the lyrics, BlazeFace follows faces and CLIP tags each shot, all on-device in Web Workers; WebGL2 grades the result and WebCodecs exports a frame-exact MP4. Built solo in 8x's Playmakers trial — it got me hired.",
         tech: ["Next.js", "TypeScript", "WebGL2", "WebCodecs", "Web Workers", "ONNX/WASM", "Whisper", "CLIP"],
         link: "https://sarthakdev-downbeat.vercel.app",
-        accent: "var(--color-brand)",
         diagram: {
             kind: "fanout",
             caption: "3 on-device models · nothing uploaded",
@@ -135,14 +152,13 @@ export const PROJECTS = [
     {
         id: "02",
         slug: "doomscroller",
-        tier: "flagship" as "flagship" | "index",
+        tier: "flagship",
         title: "DOOMSCROLLER",
         tagline: "A SHORTS STUDIO THAT RUNS ITSELF",
         hook: "Turns long videos into captioned Shorts and runs several YouTube channels on its own, learning what to post from its own analytics.",
         desc: "AI picks the best moments in a long video, tightens the pauses and burns in word-by-word captions, Hindi included. A growth loop then posts across several channels and keeps testing posting window, title style, length and format, with a Bayesian model fed by YouTube Analytics. Quota guards, takedown-aware pauses, 1,100+ tests, and a phone-installable control panel.",
         tech: ["Python", "FastAPI", "APScheduler", "FFmpeg", "Deepgram", "YouTube APIs", "SQLite", "PWA"],
         link: "https://github.com/sarthakdev143-lite/doomscroller",
-        accent: "var(--color-brand)",
         diagram: {
             kind: "loop",
             caption: "multi-channel · learns from analytics",
@@ -158,14 +174,13 @@ export const PROJECTS = [
     {
         id: "03",
         slug: "oss-scout",
-        tier: "flagship" as "flagship" | "index",
+        tier: "flagship",
         title: "OSS-SCOUT",
         tagline: "OPEN SOURCE, ON AUTOPILOT",
         hook: "Finds open-source issues worth fixing, writes a failing test and the fix in a sandbox, opens the PR, and keeps re-proving the fix.",
         desc: "It screens repos for maintainer activity, merge rate and AI policy, picks unclaimed issues, then writes a failing test and a minimal fix inside a Docker sandbox. A verification gate and a separate critic model must both pass it. By default every PR waits for my approval; on autopilot it runs daily on GitHub Actions, and a nightly audit re-runs each claim — the fix must pass and reverting it must fail — closing any PR that doesn't reproduce. Its PRs have gone to OWASP, Wagtail, Rocket.Chat and djangoproject.com, and the first is merged at OWASP.",
         tech: ["TypeScript", "Bun", "opencode", "Docker", "GitHub API", "GitHub Actions"],
         link: "https://github.com/sarthakdev143-lite/oss-scout",
-        accent: "var(--color-brand)",
         diagram: {
             kind: "pipeline",
             caption: "failing test first · claims re-verified",
@@ -182,17 +197,16 @@ export const PROJECTS = [
     {
         id: "04",
         slug: "wingman",
-        tier: "index" as "flagship" | "index",
+        tier: "index",
         title: "WINGMAN",
-        tagline: "IT ANSWERS BEFORE YOU DO",
-        hook: "It hears the interview through your own system audio and has the answer forming before the question ends.",
-        desc: "It listens to the interview through your own system audio and has a reply forming before the question finishes. A voice-activity gate wakes Whisper, Whisper feeds the model, and the answer streams into a floating overlay your screen-share can't see.",
+        tagline: "HEARS THE QUESTION, STREAMS AN ANSWER",
+        hook: "A real-time AI assistant for interviews: it transcribes the question from your system audio and streams an answer, about 800 ms to first token.",
+        desc: "A real-time AI assistant for interviews. It listens through your own system audio (WASAPI loopback); a voice-activity gate wakes Whisper, Whisper feeds the model, and the answer streams into a floating overlay, about 800 ms to first token.",
         tech: ["Electron", "React 18", "TypeScript", "Python", "Flask", "SQLite", "Groq Whisper", "WASAPI"],
         link: "https://github.com/sarthakdev143-lite/interview-hacker",
-        accent: "var(--color-brand)",
         diagram: {
             kind: "pipeline",
-            caption: "~800ms to first token",
+            caption: "~800 ms to first token",
             nodes: [
                 { label: "SYSTEM AUDIO", sub: "WASAPI" },
                 { label: "VAD", sub: "gate" },
@@ -205,14 +219,13 @@ export const PROJECTS = [
     {
         id: "05",
         slug: "shadow",
-        tier: "index" as "flagship" | "index",
+        tier: "index",
         title: "SHADOW",
         tagline: "A LANGUAGE MODEL, NOTHING BORROWED",
         hook: "A 2.2M-parameter language model, architected and trained from scratch — no HuggingFace anywhere.",
         desc: "2.2 million parameters, all hand-written. Multi-head self-attention, causal masking, pre-norm blocks and tied embeddings — built in raw PyTorch with no HuggingFace anywhere, then trained on a 3.7M-character corpus on nothing but a CPU.",
         tech: ["Python", "PyTorch", "Transformer", "CPU-trained"],
         link: "https://github.com/sarthakdev143-lite/shadow-poem-generator",
-        accent: "var(--color-brand)",
         diagram: {
             kind: "stack",
             caption: "2.2M params · from scratch",
@@ -227,14 +240,13 @@ export const PROJECTS = [
     {
         id: "06",
         slug: "toofan-express",
-        tier: "index" as "flagship" | "index",
+        tier: "index",
         title: "TOOFAN EXPRESS",
         tagline: "A NEWSROOM THAT NEVER SLEEPS",
         hook: "A crew of AI agents runs an entire newspaper end to end, and reflows the page live as stories change.",
         desc: "A crew of AI agents runs an entire newspaper on its own — one gathers the news, one writes it, one edits, and a constraint solver lays out the page. A finished edition falls out the other end and reflows live as stories change.",
         tech: ["Python", "FastAPI", "CrewAI", "Next.js", "PostgreSQL", "OR-Tools"],
         link: "https://github.com/sarthakdev143-lite/toofan-express",
-        accent: "var(--color-brand)",
         diagram: {
             kind: "fanout",
             caption: "multi-agent · live reflow",
@@ -251,14 +263,13 @@ export const PROJECTS = [
     {
         id: "07",
         slug: "seekcode",
-        tier: "index" as "flagship" | "index",
+        tier: "index",
         title: "SEEKCODE",
         tagline: "A CHAT LLM, GIVEN HANDS",
         hook: "Turns an ordinary chat model into a coding agent that parses the repo, plans, refactors, tests and commits.",
         desc: "It turns an ordinary chat model into a coding agent that actually touches the repo. It parses the tree, walks the dependency graph, plans a change, renames safely, runs the tests, and commits — driving a web UI as its zero-cost backend.",
         tech: ["Node.js", "TypeScript", "Playwright", "tree-sitter", "Redis"],
         link: "https://github.com/sarthakdev143-lite/seekcode",
-        accent: "var(--color-brand)",
         diagram: {
             kind: "graph",
             caption: "AST → plan → commit",
@@ -275,14 +286,13 @@ export const PROJECTS = [
     {
         id: "08",
         slug: "sentinel-c2",
-        tier: "index" as "flagship" | "index",
+        tier: "index",
         title: "SENTINEL C2",
         tagline: "WINDOWS, STUDIED FROM THE INSIDE",
-        hook: "A red-team implant that treats Windows as its subject, phoning home over an encrypted channel.",
+        hook: "A research-grade Windows red-team implant, built for authorised testing, that phones home over an encrypted channel.",
         desc: "A red-team implant for authorised testing that treats the OS as its subject. It resolves WinHTTP at runtime, XORs its own strings at compile time, wraps every session in AES-256-GCM with HMAC, and phones home over a channel that needs no server of its own.",
         tech: ["Nim", "WinHTTP", "AES-256-GCM", "HMAC-SHA256", "Win32"],
         link: "https://github.com/sarthakdev143-lite/sentinel",
-        accent: "var(--color-brand)",
         diagram: {
             kind: "secure",
             caption: "AES-256-GCM · HMAC-SHA256",
@@ -294,14 +304,13 @@ export const PROJECTS = [
     {
         id: "09",
         slug: "yt-automation-factory",
-        tier: "index" as "flagship" | "index",
+        tier: "index",
         title: "YT AUTOMATION FACTORY",
         tagline: "SEVEN PLATFORMS IN, CHANNELS OUT",
         hook: "Pulls short-form video from seven platforms, edits it, and schedules uploads to several channels from a web UI or Telegram.",
         desc: "Multi-platform pipeline ingesting short-form video from 7 platforms via yt-dlp; FFmpeg editing with TikTok watermark removal, Groq-optimized metadata, faster-whisper subtitles, and batch upload/scheduling to multiple channels from a Next.js web UI and Telegram bot.",
         tech: ["Next.js 16", "FastAPI", "yt-dlp", "FFmpeg", "faster-whisper", "Groq", "SQLite"],
         link: "https://github.com/sarthakdev143-lite/ultimate-youtube-automation",
-        accent: "var(--color-brand)",
         diagram: {
             kind: "pipeline",
             caption: "7 platforms · batch upload",
@@ -317,22 +326,25 @@ export const PROJECTS = [
     {
         id: "10",
         slug: "pdf-encryption-research",
-        tier: "index" as "flagship" | "index",
+        tier: "index",
         title: "PDF ENCRYPTION RESEARCH",
-        tagline: "SIX PDF ENGINES, ONE BUG",
-        hook: "A fuzzing harness that found a ReportLab AES-256 bug where the correct password stops working in other readers.",
+        tagline: "SIX PDF ENGINES, THREE BUGS",
+        hook: "About 7,000 probes across six PDF engines, three bugs found. The headline is a medium-severity (self-assessed) ReportLab AES-256 bug: the correct password fails in MuPDF, pypdf and pdfminer. Fix PR open upstream.",
         desc: "A harness running about 7,000 no-password, authentication and fuzzing probes across 6 PDF engines (pdf.js, PDFium, MuPDF, qpdf, pypdf, pdfminer). It found 3 bugs. The headline is a medium-severity (self-assessed) ReportLab AES-256 bug: it writes non-conforming /UE, /OE and /Perms entries, so the correct password fails in MuPDF, pypdf and pdfminer. A fix PR is open upstream.",
         tech: ["Python", "pdf.js", "PDFium", "MuPDF", "qpdf", "fuzzing"],
         link: "https://github.com/sarthakdev143-lite/pdf-encryption-research",
-        accent: "var(--color-brand)",
         diagram: {
             kind: "fanout",
             caption: "~7,000 probes · 6 engines · 3 bugs",
+            groupLabel: "engines",
             source: { label: "PROBE HARNESS", sub: "fuzz + auth" },
             agents: [
                 { label: "PDF.JS" },
                 { label: "PDFIUM" },
                 { label: "MUPDF" },
+                { label: "QPDF" },
+                { label: "PYPDF" },
+                { label: "PDFMINER" },
             ],
             sink: { label: "DIFFERENTIAL" },
             out: { label: "REPORTLAB BUG", sub: "fix PR open" },

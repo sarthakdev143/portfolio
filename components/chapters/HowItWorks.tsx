@@ -15,7 +15,9 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 let pending = 0;
 
-function remeasureSoon() {
+/** Re-measure every scroll trigger the frame after a layout change, once however many
+ *  changes ask for it together. Anything that opens or closes in place calls this. */
+export function remeasureSoon() {
     cancelAnimationFrame(pending);
     pending = requestAnimationFrame(() => {
         pending = 0;
