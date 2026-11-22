@@ -137,7 +137,8 @@ Expected: FAIL — `sampleWire` is not exported.
 In `lib/schematic.ts`:
 
 1. Export the point type: `export type Pt = readonly [number, number];`
-2. Add the geometry union and `sampleWire`. For `poly`, walk the points measuring segment lengths, subtracting `2r` from each interior segment where the corner arc replaces it, then interpolate along straight runs and along quadratic corner arcs. For `bezier`, evaluate the cubic at `t` — a Bézier's parameter is not arc-length, so resample: sample the curve at 64 points, build a cumulative length table, and look up `t` in it.
+2. Add the geometry union and `sampleWire`. For `poly`, **flatten the drawn path**: walk the points, and where two segments meet, replace the corner with the same quadratic the SVG `Q` command draws, so the sampled curve and the drawn path are the same curve rather than two descriptions of it. Sample the flattened path densely, build a cumulative arc-length table, and look `t` up in it. For `bezier`, do the same with the cubic: sample it, build the length table, look up.
+   *The plan originally sketched this as "subtracting `2r` from each interior segment". That was wrong, and Task 1 corrected it: a 90° quadratic corner of radius `r` is ≈ `1.623·r` long, not `2r`, so the sketched method would have misplaced particles by ~2.7 px at `r = 7`. Flattening the drawn curve is exact by construction.*
 3. `route(pts, r)` returns `{ d, geom }` — the same string it builds today, plus `geom: { kind: "poly", pts, r }`.
 4. `curve(x1, y1, x2, y2)` returns `{ d, geom }` — `geom: { kind: "bezier", p: [[x1, y1], [mx, y1], [mx, y2], [x2, y2]] }`, where `mx` is the control offset the curve already uses.
 5. Every `WireMark` gets `geom` from the same call that produced its `d`.
