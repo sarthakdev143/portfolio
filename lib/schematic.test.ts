@@ -12,11 +12,13 @@ import {
     nodesOf,
     roundedRect,
     route,
+    sampleWire,
     subWidth,
     wrap,
     type BoxMark,
     type Diagram,
     type TextMark,
+    type WireGeom,
 } from "./schematic";
 
 /** Plates print this far off register, right and down. */
@@ -49,10 +51,52 @@ describe("path builders", () => {
         expect(circlePath(10, 10, 5)).toMatch(/^M5 10 a5 5/);
     });
     test("routes round their corners and end on the last point", () => {
-        const d = route([[0, 0], [0, 20], [40, 20]]);
+        const d = route([[0, 0], [0, 20], [40, 20]]).d;
         expect(d).toContain("Q0 20");
         expect(d.endsWith("L40 20")).toBe(true);
-        expect(route([[0, 0]])).toBe("");
+        expect(route([[0, 0]]).d).toBe("");
+    });
+});
+
+describe("sampleWire", () => {
+    test("a poly geometry starts and ends at its ends", () => {
+        const g: WireGeom = { kind: "poly", pts: [[0, 0], [100, 0]], r: 7 };
+        expect(sampleWire(g, 0)).toEqual([0, 0]);
+        expect(sampleWire(g, 1)).toEqual([100, 0]);
+    });
+
+    test("a poly geometry rounds its corner rather than cutting it", () => {
+        const g: WireGeom = { kind: "poly", pts: [[0, 0], [50, 0], [50, 50]], r: 7 };
+        const corner = sampleWire(g, 50 / 100); // halfway along a 100-long path
+        expect(corner[0]).toBeLessThan(50); // it has already turned
+        expect(corner[1]).toBeGreaterThan(0);
+    });
+
+    test("a bezier geometry hits its control points' curve, not the chord", () => {
+        const g: WireGeom = { kind: "bezier", p: [[0, 0], [0, 50], [100, 50], [100, 0]] };
+        expect(sampleWire(g, 0)).toEqual([0, 0]);
+        expect(sampleWire(g, 1)).toEqual([100, 0]);
+        const mid = sampleWire(g, 0.5);
+        expect(mid[1]).toBeGreaterThan(25); // the curve bows away from the chord
+    });
+
+    test("distance from the start never decreases", () => {
+        const g: WireGeom = { kind: "poly", pts: [[0, 0], [50, 0], [50, 50]], r: 7 };
+        let last = 0;
+        for (let i = 0; i <= 20; i++) {
+            const [x, y] = sampleWire(g, i / 20);
+            const d = Math.hypot(x, y);
+            expect(d).toBeGreaterThanOrEqual(last - 1e-6);
+            last = d;
+        }
+    });
+
+    test("every laid-out wire carries its geometry", () => {
+        for (const [, d] of all) {
+            for (const m of layoutDiagram(d).marks) {
+                if (m.kind === "wire") expect(m.geom).toBeDefined();
+            }
+        }
     });
 });
 

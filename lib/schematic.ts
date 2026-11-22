@@ -78,9 +78,22 @@ export type BoxMark = {
     at: number;
     dur: number;
 };
+
+/** A point on the sheet. */
+export type Pt = readonly [number, number];
+
+/** The shape of a wire, as something a particle can walk: a route's straight runs
+ *  and rounded corners, or a fan's cubic Bézier. */
+export type WireGeom =
+    | { kind: "poly"; pts: readonly Pt[]; r: number }
+    | { kind: "bezier"; p: readonly [Pt, Pt, Pt, Pt] };
+
 export type WireMark = {
     kind: "wire";
+    /** The path the SVG draws. */
     d: string;
+    /** The same path as geometry, so both renderers describe one curve. */
+    geom: WireGeom;
     tone: "ink" | "blue" | "orange";
     head?: { x: number; y: number; angle: number };
     at: number;
@@ -159,34 +172,136 @@ export function circlePath(cx: number, cy: number, r: number): string {
     return `M${r1(cx - r)} ${r1(cy)} a${r} ${r} 0 1 0 ${r * 2} 0 a${r} ${r} 0 1 0 ${-r * 2} 0`;
 }
 
-type Pt = readonly [number, number];
+/** A route's corner: where the turn starts, the corner itself, and where the turn ends. */
+function corner(pts: readonly Pt[], i: number, r: number): { a: Pt; c: Pt; b: Pt } {
+    const [px, py] = pts[i - 1];
+    const [cx, cy] = pts[i];
+    const [nx, ny] = pts[i + 1];
+    const inLen = Math.hypot(cx - px, cy - py);
+    const outLen = Math.hypot(nx - cx, ny - cy);
+    const k = Math.min(r, inLen / 2, outLen / 2);
+    return {
+        a: [cx - ((cx - px) / (inLen || 1)) * k, cy - ((cy - py) / (inLen || 1)) * k],
+        c: [cx, cy],
+        b: [cx + ((nx - cx) / (outLen || 1)) * k, cy + ((ny - cy) / (outLen || 1)) * k],
+    };
+}
 
-/** An orthogonal route through `pts`, its corners rounded by `r`. */
-export function route(pts: readonly Pt[], r = 7): string {
-    if (pts.length < 2) return "";
+/** An orthogonal route through `pts`, its corners rounded by `r`, and the geometry it draws. */
+export function route(pts: readonly Pt[], r = 7): { d: string; geom: WireGeom } {
+    if (pts.length < 2) return { d: "", geom: { kind: "poly", pts, r } };
     const out = [`M${r1(pts[0][0])} ${r1(pts[0][1])}`];
     for (let i = 1; i < pts.length - 1; i++) {
-        const [px, py] = pts[i - 1];
-        const [cx, cy] = pts[i];
-        const [nx, ny] = pts[i + 1];
-        const inLen = Math.hypot(cx - px, cy - py);
-        const outLen = Math.hypot(nx - cx, ny - cy);
-        const k = Math.min(r, inLen / 2, outLen / 2);
-        const ax = cx - ((cx - px) / (inLen || 1)) * k;
-        const ay = cy - ((cy - py) / (inLen || 1)) * k;
-        const bx = cx + ((nx - cx) / (outLen || 1)) * k;
-        const by = cy + ((ny - cy) / (outLen || 1)) * k;
-        out.push(`L${r1(ax)} ${r1(ay)}`, `Q${r1(cx)} ${r1(cy)} ${r1(bx)} ${r1(by)}`);
+        const { a, c, b } = corner(pts, i, r);
+        out.push(`L${r1(a[0])} ${r1(a[1])}`, `Q${r1(c[0])} ${r1(c[1])} ${r1(b[0])} ${r1(b[1])}`);
     }
     const [lx, ly] = pts[pts.length - 1];
     out.push(`L${r1(lx)} ${r1(ly)}`);
-    return out.join(" ");
+    return { d: out.join(" "), geom: { kind: "poly", pts, r } };
 }
 
-/** A horizontal S-curve from one port to another (a fan's wire). */
-function curve(x1: number, y1: number, x2: number, y2: number): string {
+/** A horizontal S-curve from one port to another (a fan's wire), and the geometry it draws. */
+export function curve(x1: number, y1: number, x2: number, y2: number): { d: string; geom: WireGeom } {
     const mx = (x1 + x2) / 2;
-    return `M${r1(x1)} ${r1(y1)} C${r1(mx)} ${r1(y1)} ${r1(mx)} ${r1(y2)} ${r1(x2)} ${r1(y2)}`;
+    return {
+        d: `M${r1(x1)} ${r1(y1)} C${r1(mx)} ${r1(y1)} ${r1(mx)} ${r1(y2)} ${r1(x2)} ${r1(y2)}`,
+        geom: { kind: "bezier", p: [[x1, y1], [mx, y1], [mx, y2], [x2, y2]] },
+    };
+}
+
+// ── Walking a wire ───────────────────────────────────────────────────────────
+
+/** A wire flattened into points, with the length walked to reach each. */
+type Track = { pts: Pt[]; cum: number[] };
+
+/** How finely a corner's arc is sampled. */
+const ARC_STEPS = 16;
+/** How finely a Bézier is sampled. */
+const BEZIER_STEPS = 64;
+
+/** The length walked to reach each point of a flattened path. */
+function lengths(pts: Pt[]): number[] {
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) {
+        const [ax, ay] = pts[i - 1];
+        const [bx, by] = pts[i];
+        cum.push(cum[i - 1] + Math.hypot(bx - ax, by - ay));
+    }
+    return cum;
+}
+
+/** A route flattened: straight runs between corners, each corner sampled as the arc it is. */
+function polyTrack(pts: readonly Pt[], r: number): Track {
+    const out: Pt[] = [];
+    if (pts.length > 0) out.push(pts[0]);
+    for (let i = 1; i < pts.length - 1; i++) {
+        const { a, c, b } = corner(pts, i, r);
+        out.push(a);
+        for (let s = 1; s < ARC_STEPS; s++) {
+            const t = s / ARC_STEPS;
+            const u = 1 - t;
+            out.push([
+                u * u * a[0] + 2 * u * t * c[0] + t * t * b[0],
+                u * u * a[1] + 2 * u * t * c[1] + t * t * b[1],
+            ]);
+        }
+        out.push(b);
+    }
+    if (pts.length > 1) out.push(pts[pts.length - 1]);
+    return { pts: out, cum: lengths(out) };
+}
+
+/** A Bézier flattened into points along its curve. */
+function bezierTrack(p: readonly [Pt, Pt, Pt, Pt]): Track {
+    const out: Pt[] = [];
+    for (let i = 0; i <= BEZIER_STEPS; i++) {
+        const t = i / BEZIER_STEPS;
+        const u = 1 - t;
+        const a = u * u * u;
+        const b = 3 * u * u * t;
+        const c = 3 * u * t * t;
+        const d = t * t * t;
+        out.push([
+            a * p[0][0] + b * p[1][0] + c * p[2][0] + d * p[3][0],
+            a * p[0][1] + b * p[1][1] + c * p[2][1] + d * p[3][1],
+        ]);
+    }
+    return { pts: out, cum: lengths(out) };
+}
+
+/** Flattened wires, kept so the same wire is only walked once. */
+const tracks = new WeakMap<WireGeom, Track>();
+
+function track(g: WireGeom): Track {
+    const hit = tracks.get(g);
+    if (hit) return hit;
+    const built = g.kind === "poly" ? polyTrack(g.pts, g.r) : bezierTrack(g.p);
+    tracks.set(g, built);
+    return built;
+}
+
+/** The point at fraction `t` along a wire: `t` is the share of the wire's *length* walked,
+ *  so a particle keeps its pace whatever the wire's shape. */
+export function sampleWire(g: WireGeom, t: number): Pt {
+    const { pts, cum } = track(g);
+    const n = pts.length;
+    if (n === 0) return [0, 0];
+    if (n === 1) return pts[0];
+    const total = cum[n - 1];
+    if (total <= 0) return pts[0];
+    const want = Math.min(Math.max(t, 0), 1) * total;
+    let lo = 0;
+    let hi = n - 1;
+    while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (cum[mid] <= want) lo = mid;
+        else hi = mid;
+    }
+    const span = cum[lo + 1] - cum[lo];
+    const f = span > 0 ? (want - cum[lo]) / span : 0;
+    const a = pts[lo];
+    const b = pts[lo + 1];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
 }
 
 const RIGHT = 0;
@@ -235,9 +350,11 @@ function snake(nodes: SchematicNode[], loop: boolean): Mark[] {
         const b = pos[i + 1];
         if (a.row === b.row) {
             const y = a.y + h / 2;
+            const seg = route([[a.x + w, y], [b.x, y]]);
             marks.push({
                 kind: "wire",
-                d: route([[a.x + w, y], [b.x, y]]),
+                d: seg.d,
+                geom: seg.geom,
                 tone: "ink",
                 head: { x: b.x, y, angle: RIGHT },
                 at: i * 2.5 + 1.8,
@@ -248,9 +365,11 @@ function snake(nodes: SchematicNode[], loop: boolean): Mark[] {
             const mid = a.y + h + rowGap / 2;
             const ax = a.x + w / 2;
             const bx = b.x + w / 2;
+            const seg = route([[ax, a.y + h], [ax, mid], [bx, mid], [bx, b.y]]);
             marks.push({
                 kind: "wire",
-                d: route([[ax, a.y + h], [ax, mid], [bx, mid], [bx, b.y]]),
+                d: seg.d,
+                geom: seg.geom,
                 tone: "ink",
                 head: { x: bx, y: b.y, angle: DOWN },
                 at: i * 2.5 + 1.8,
@@ -264,9 +383,17 @@ function snake(nodes: SchematicNode[], loop: boolean): Mark[] {
         const first = pos[0];
         const x = EDGE + lane / 2;
         const below = last.y + h + 10;
+        const seg = route([
+            [last.x + w / 2, last.y + h],
+            [last.x + w / 2, below],
+            [x, below],
+            [x, first.y + h / 2],
+            [first.x, first.y + h / 2],
+        ]);
         marks.push({
             kind: "wire",
-            d: route([[last.x + w / 2, last.y + h], [last.x + w / 2, below], [x, below], [x, first.y + h / 2], [first.x, first.y + h / 2]]),
+            d: seg.d,
+            geom: seg.geom,
             tone: "orange",
             head: { x: first.x, y: first.y + h / 2, angle: RIGHT },
             at: (nodes.length - 1) * 2.5 + 2,
@@ -300,9 +427,11 @@ function zigzag(nodes: SchematicNode[]): Mark[] {
         const y1 = down ? a.y + h : a.y;
         const x2 = b.x + w / 2 - 10;
         const y2 = down ? b.y : b.y + h;
+        const seg = route([[x1, y1], [x2, y2]]);
         marks.push({
             kind: "wire",
-            d: route([[x1, y1], [x2, y2]]),
+            d: seg.d,
+            geom: seg.geom,
             tone: "ink",
             head: { x: x2, y: y2, angle: (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI },
             at: i * 2.2 + 1.6,
@@ -324,16 +453,19 @@ function layers(nodes: SchematicNode[]): Mark[] {
     const top = (VIEW.h - total) / 2 + stub;
     const yOf = (i: number) => top + (n - 1 - i) * (h + gap);
     const cx = x + w / 2;
+    const stem = route([[cx, yOf(0) + h + stub], [cx, yOf(0) + h]]);
     const marks: Mark[] = [
-        { kind: "wire", d: route([[cx, yOf(0) + h + stub], [cx, yOf(0) + h]]), tone: "ink", head: { x: cx, y: yOf(0) + h, angle: UP }, at: 0, dur: 1 },
+        { kind: "wire", d: stem.d, geom: stem.geom, tone: "ink", head: { x: cx, y: yOf(0) + h, angle: UP }, at: 0, dur: 1 },
     ];
     nodes.forEach((node, i) => {
         const plate: Plate | undefined = i === n - 1 ? "orange" : i > 0 ? "blue" : undefined;
         marks.push({ kind: "box", x, y: yOf(i), w, h, lines: [node.label], sub: node.sub, plate, align: "split", at: 1 + i * 2.5, dur: BOX_DUR });
         if (i < n - 1) {
+            const seg = route([[cx, yOf(i)], [cx, yOf(i + 1) + h]]);
             marks.push({
                 kind: "wire",
-                d: route([[cx, yOf(i)], [cx, yOf(i + 1) + h]]),
+                d: seg.d,
+                geom: seg.geom,
                 tone: "ink",
                 head: { x: cx, y: yOf(i + 1) + h, angle: UP },
                 at: 1 + i * 2.5 + 2,
@@ -342,13 +474,15 @@ function layers(nodes: SchematicNode[]): Mark[] {
         }
     });
     const end = 1 + (n - 1) * 2.5 + BOX_DUR;
-    marks.push({ kind: "wire", d: route([[cx, yOf(n - 1)], [cx, yOf(n - 1) - stub]]), tone: "ink", head: { x: cx, y: yOf(n - 1) - stub, angle: UP }, at: end, dur: 1 });
+    const tip = route([[cx, yOf(n - 1)], [cx, yOf(n - 1) - stub]]);
+    marks.push({ kind: "wire", d: tip.d, geom: tip.geom, tone: "ink", head: { x: cx, y: yOf(n - 1) - stub, angle: UP }, at: end, dur: 1 });
     if (n >= 3) {
         // The block between the embedding and the head repeats.
         const bx = x + w + 10;
         const y1 = yOf(n - 2);
         const y2 = yOf(1) + h;
-        marks.push({ kind: "wire", d: route([[bx, y1], [bx + 7, y1], [bx + 7, y2], [bx, y2]], 3), tone: "blue", at: end, dur: 2 });
+        const repeat = route([[bx, y1], [bx + 7, y1], [bx + 7, y2], [bx, y2]], 3);
+        marks.push({ kind: "wire", d: repeat.d, geom: repeat.geom, tone: "blue", at: end, dur: 2 });
         marks.push({ kind: "text", x: bx + 15, y: (y1 + y2) / 2 + 6, text: "×N", anchor: "start", variant: "serif", at: end + 1.5 });
     }
     return marks;
@@ -389,16 +523,20 @@ function fan(d: Extract<Diagram, { kind: "fanout" }>): Mark[] {
     d.agents.forEach((a, i) => {
         const ay = agentsTop + i * (ah + ag);
         const acy = ay + ah / 2;
-        marks.push({ kind: "wire", d: curve(src.x + src.w, cy, mid.x, acy), tone: "ink", at: 2 + i * 0.3, dur: WIRE_DUR });
+        const toAgent = curve(src.x + src.w, cy, mid.x, acy);
+        marks.push({ kind: "wire", d: toAgent.d, geom: toAgent.geom, tone: "ink", at: 2 + i * 0.3, dur: WIRE_DUR });
         marks.push(box(mid.x, ay, mid.w, ah, a, wrap(a.label, capacity(mid.w)), 3 + i * 0.3, "blue"));
-        marks.push({ kind: "wire", d: curve(mid.x + mid.w, acy, right.x, sinkCy), tone: "ink", at: 5.5 + i * 0.3, dur: WIRE_DUR });
+        const toSink = curve(mid.x + mid.w, acy, right.x, sinkCy);
+        marks.push({ kind: "wire", d: toSink.d, geom: toSink.geom, tone: "ink", at: 5.5 + i * 0.3, dur: WIRE_DUR });
     });
     const after = 5.5 + (n - 1) * 0.3 + WIRE_DUR;
     marks.push(box(right.x, sinkY, right.w, sinkH, d.sink, sinkLines, after));
     const dx = right.x + right.w / 2;
+    const down = route([[dx, sinkY + sinkH], [dx, outY]]);
     marks.push({
         kind: "wire",
-        d: route([[dx, sinkY + sinkH], [dx, outY]]),
+        d: down.d,
+        geom: down.geom,
         tone: "ink",
         head: { x: dx, y: outY, angle: DOWN },
         at: after + 2.5,
@@ -422,14 +560,18 @@ function channel(d: Extract<Diagram, { kind: "secure" }>): Mark[] {
     const p2 = rx;
     const mx = (p1 + p2) / 2;
     const half = 11;
+    const topPipe = route([[p1, cy - half], [p2, cy - half]]);
+    const bottomPipe = route([[p1, cy + half], [p2, cy + half]]);
+    const leftArrow = route([[mx - 22, cy], [p1 + 10, cy]]);
+    const rightArrow = route([[mx + 22, cy], [p2 - 10, cy]]);
     return [
         { ...box(lx, top, w, h, d.left, leftLines, 0, "blue"), chrome: true },
-        { kind: "wire", d: route([[p1, cy - half], [p2, cy - half]]), tone: "ink", at: 2, dur: 3 },
-        { kind: "wire", d: route([[p1, cy + half], [p2, cy + half]]), tone: "ink", at: 2.2, dur: 3 },
+        { kind: "wire", d: topPipe.d, geom: topPipe.geom, tone: "ink", at: 2, dur: 3 },
+        { kind: "wire", d: bottomPipe.d, geom: bottomPipe.geom, tone: "ink", at: 2.2, dur: 3 },
         { kind: "text", x: mx, y: cy - half - 24, text: d.tunnel, anchor: "middle", variant: "note", at: 3 },
         { kind: "lock", cx: mx, cy, at: 4, dur: 2 },
-        { kind: "wire", d: route([[mx - 22, cy], [p1 + 10, cy]]), tone: "blue", head: { x: p1 + 10, y: cy, angle: LEFT }, at: 5.5, dur: 1.5 },
-        { kind: "wire", d: route([[mx + 22, cy], [p2 - 10, cy]]), tone: "blue", head: { x: p2 - 10, y: cy, angle: RIGHT }, at: 5.5, dur: 1.5 },
+        { kind: "wire", d: leftArrow.d, geom: leftArrow.geom, tone: "blue", head: { x: p1 + 10, y: cy, angle: LEFT }, at: 5.5, dur: 1.5 },
+        { kind: "wire", d: rightArrow.d, geom: rightArrow.geom, tone: "blue", head: { x: p2 - 10, y: cy, angle: RIGHT }, at: 5.5, dur: 1.5 },
         { ...box(rx, top, w, h, d.right, rightLines, 6.5), chrome: true },
     ];
 }
