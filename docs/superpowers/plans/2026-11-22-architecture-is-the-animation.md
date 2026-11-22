@@ -202,14 +202,34 @@ describe("zigzag", () => {
     }
   });
 
-  test("a wire starts at the edge of the box it leaves", () => {
+  test("every wire starts on the box it leaves and ends on the box it enters", () => {
     const marks = layoutDiagram(six).marks;
     const bs = boxes(six);
-    for (const m of marks) {
-      if (m.kind !== "wire" || !m.head) continue;
-      const from = bs.find((b) => Math.abs(b.x + b.w - m.head!.x) < 0.01);
-      expect(from).toBeDefined();
-    }
+    const wires = marks.filter((m) => m.kind === "wire");
+    expect(wires.length).toBe(bs.length - 1);
+
+    wires.forEach((m, i) => {
+      if (m.kind !== "wire") return;
+      const a = bs[i];
+      const b = bs[i + 1];
+      const tail = m.geom.pts[0];
+      const head = m.head;
+      expect(head).toBeDefined();
+      if (!head) return;
+
+      // the tail leaves the source box, on its flat edge
+      expect(tail[0]).toBeGreaterThanOrEqual(a.x + a.h / 2);
+      expect(tail[0]).toBeLessThanOrEqual(a.x + a.w - a.h / 2);
+      expect([a.y, a.y + a.h]).toContain(tail[1]);
+
+      // the head lands on the destination box, on its flat edge
+      expect(head.x).toBeGreaterThanOrEqual(b.x + b.h / 2);
+      expect(head.x).toBeLessThanOrEqual(b.x + b.w - b.h / 2);
+      expect([b.y, b.y + b.h]).toContain(head.y);
+
+      // the arrow points along the chain, not back up it
+      expect(head.x).toBeGreaterThan(tail[0]);
+    });
   });
 
   test("every node label fits its pill without wrapping", () => {
@@ -225,7 +245,11 @@ Expected: FAIL — the boxes overlap or a label wraps.
 
 - [ ] **Step 3: Fix the layout**
 
-In `zigzag`, derive the pill width and the gap from the node count instead of hard-coding 92 and 52: with six nodes the sheet is 360 wide, so the pill must shrink and the gap tighten to fit both rows plus the diagonal edges. Keep the two-row zigzag and keep every edge's start and end on the *edge* of the box it leaves and the box it enters. A node whose label exceeds the pill's capacity still wraps — `wrap()` already handles that — but the six labels in this graph must not wrap.
+In `zigzag`, derive the pill width and the step from the node count instead of hard-coding 92 and 52. Keep the two-row zigzag, and keep every edge's start and end on the *drawn edge* of the box it leaves and the box it enters — on the flat part, never on a rounded cap.
+
+**The ends must be clamped into the flat part of the edge they belong to**, not derived from an assumption that neighbouring pills overlap. `x1 = b.x` and `x2 = a.x + w` are only right when the step is smaller than the pill's width; for a short chain the step is much larger, the ends float in empty space and the arrow points backwards. Clamp each end into its own box's flat range instead: `x1 = clamp(b.x, a.x + h/2, a.x + w - h/2)` and `x2 = clamp(a.x + w, b.x + h/2, b.x + w - h/2)`. For six nodes this returns today's values, so the drawing does not move.
+
+A node whose label exceeds the pill's capacity still wraps — `wrap()` already handles that — but the six labels in this graph must not wrap.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
