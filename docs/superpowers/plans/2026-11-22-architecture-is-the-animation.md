@@ -273,6 +273,8 @@ git commit -m "fix(schematic): zigzag fits six nodes without overlap"
 **Files:**
 - Modify: `lib/config.ts`
 - Modify: `lib/config.test.ts`
+- Create: `lib/schematic.house.ts`
+- Modify: `lib/schematic.test.ts`
 
 **Interfaces:**
 - Consumes: Task 1 and 2's `lib/schematic.ts`.
@@ -283,7 +285,9 @@ git commit -m "fix(schematic): zigzag fits six nodes without overlap"
   ```
   A `"graph"` diagram with six nodes, in order: `PLAN`, `WORKTREE`, `CI`, `AI REVIEW`, `SEC AUDIT`, `MERGE`. Each node's `sub` is the one-word role: `planner`, `isolated`, `green`, `reviewed`, `scanned`, `shipped`.
 
-  *Correction after Task 3:* the plan originally fixed these labels in lowercase. Every one of the site's ten existing diagrams uses **uppercase** node labels with a lowercase `sub`, and `.sch-label` carries no `text-transform` — so the case is baked into the data and the site uppercases nothing at render time. 8x would have been the only lowercase diagram on the site. The labels are uppercase, the subs stay lowercase. The character counts — and therefore the 88.8-unit width floor — are unchanged.
+  *Correction after Task 3:* the plan originally fixed these labels in lowercase. Every one of the site's ten existing diagrams uses **uppercase** node labels, and `.sch-label` carries no `text-transform` — so the case is baked into the data and the site uppercases nothing at render time. 8x would have been the only lowercase diagram on the site. The labels are uppercase. The subs stay lowercase — that is 8x's choice, not a site rule: a few subs elsewhere are uppercase (`STT`, `WASAPI`, `A/B`). The character counts — and therefore the 88.8-unit width floor — are unchanged.
+
+  *Correction after Task 3:* the four house-rule helpers (boxes on the sheet, labels fit inside their box, no two boxes overlap, loose text clear) lived only in `lib/schematic.test.ts`, which holds them over `PROJECTS` — and 8x is not in `PROJECTS`, so nothing held 8x's drawing to the site's rules. They now live in `lib/schematic.house.ts`, imported by both test files, and `lib/config.test.ts` asserts all four over `EIGHTX_DIAGRAM`. **8x must not be added to `all`**: the inline path snapshot is keyed by that array. `lib/schematic.house.ts` is test-support only — nothing under `app/` imports it, and `npm run build` is the proof.
 
   The caption should describe the **whole chain**, the way seekcode's does ("AST → plan → commit"): `planner → worktree → three gates → merge`. The first caption, "three gates before every merge", was accurate but covered only three of the six nodes, dropping the planner-and-worktree half that 8x's own highlight leads with.
 
