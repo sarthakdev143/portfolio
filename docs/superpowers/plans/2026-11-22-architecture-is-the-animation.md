@@ -37,9 +37,9 @@ These apply to every task. If a task seems to need an exception, it needs a deci
 Five failure modes the spec implies that no task's tests exercise on their own. Each line's test is written in the owning task, in that task's own step style.
 
 1. **A role change while the reader is mid-morph.** The swarm and the chapter order must not disagree: the shape under the viewport is always the chapter under the viewport. → Task 7, `sceneForBounds`.
-2. **The scene is never the only copy of a claim.** A screen-reader user, a no-WebGL user and a reduced-motion user get the same claim and the same link as everyone else. → Task 8, "the claims are in the markup, not painted on after mount".
+2. **The scene is never the only copy of a claim.** A screen-reader user, a no-WebGL user and a reduced-motion user get the same claim and the same link as everyone else. → Task 10, "the claims are in the server's markup, not painted on after mount".
 3. **A phone in portrait.** The architecture field must not be cropped: the diagram's 360 × 210 sheet has to fit the narrow viewport. → Task 4, "the field stays inside its box".
-4. **`prefers-reduced-motion: reduce`.** Every claim and every link still reaches the visitor; the scene becomes a still rather than disappearing. → Task 8, "the claims are in the markup, not painted on after mount".
+4. **`prefers-reduced-motion: reduce`.** Every claim and every link still reaches the visitor; the scene becomes a still rather than disappearing. → Task 10, "the claims are in the server's markup, not painted on after mount".
 5. **The check-in card must never sit on top of the page's own controls** — the header's role switcher, or the closing contact block. → Task 12, `CheckInShell`.
 
 ---
@@ -773,25 +773,20 @@ git commit -m "feat(morph): the swarm follows the reader's role"
 **Files:**
 - Modify: `components/morph/MorphExperience.tsx`
 - Modify: `components/morph/morph.css`
+- Modify: `app/page.tsx:23-29` (mount the stage once, around the page's content)
 
 **Interfaces:**
 - Consumes: Task 6's `sceneShapes`, Task 7's `Stage`.
 - Produces:
   ```ts
   // components/morph/MorphExperience.tsx
-  export default function MorphExperience({
-    role,
-    root,
-  }: {
-    role: Role;
-    root: React.RefObject<HTMLElement | null>;
-  }): JSX.Element;
+  export default function MorphExperience({ children }: { children: React.ReactNode }): JSX.Element;
   ```
-  The component renders the canvas and observes the `[data-scene]` sections inside `root`. It does **not** render those sections — `Path` does (Task 10).
+  The component renders the canvas and the page's content inside one root, and observes every `[data-scene]` section inside that root. It reads the role itself from `useRole()` — it takes **no** `role` prop, because `RoleProvider` already wraps the page (`app/page.tsx:17`) and `chaptersFor` already treats a null role as `"explorer"` (`lib/roles.ts:19-21`). The swarm must use the same value `PathOrder` uses, so the two can never disagree.
 
 - [ ] **Step 1: Write the failing test**
 
-The component's decisions that can be tested without a browser are the ones in the DOM. Create `components/morph/MorphExperience.test.tsx`:
+Create `components/morph/MorphExperience.test.tsx`:
 
 ```tsx
 import { describe, expect, test } from "vitest";
@@ -799,32 +794,28 @@ import { renderToStaticMarkup } from "react-dom/server";
 import MorphExperience from "./MorphExperience";
 
 describe("MorphExperience", () => {
-  const html = renderToStaticMarkup(<MorphExperience role="explorer" />);
+  const html = renderToStaticMarkup(
+    <MorphExperience>
+      <section data-scene="hero">the name</section>
+    </MorphExperience>,
+  );
 
-  test("every flagship's claim is in the HTML, not only in the canvas", () => {
-    expect(html).toContain("273");
-    expect(html).toContain("merged PRs in 23 days");
-    expect(html).toContain("OWASP");
+  test("the canvas is decorative", () => {
+    expect(html).toContain("aria-hidden");
+    expect(html).toContain("<canvas");
   });
 
-  test("the canvas is decorative and never holds a claim alone", () => {
-    expect(html).toContain("aria-hidden");
+  test("it renders the page's content", () => {
+    expect(html).toContain('data-scene="hero"');
   });
 
   test("there is no custom cursor element", () => {
     expect(html).not.toContain("mx-cursor");
   });
-
-  test("the claims are in the markup, not painted on after mount", () => {
-    // the claim text is present in the server's HTML, so no-WebGL and
-    // reduced-motion visitors get it too
-    expect(html).toMatch(/merged PRs in 23 days/);
-    expect(html).toMatch(/<a[^>]*href="\/work\/8x"/);
-  });
 });
 ```
 
-The last test is the one that matters: the claims and the case-study link must be in the **server's** markup, so a visitor without WebGL, or with reduced motion, or on a screen reader, gets exactly what everyone else gets.
+The claims and the case-study links are **not** tested here: they live in the chapters, and Task 10 owns them.
 
 - [ ] **Step 2: Run the test to verify it fails**
 
@@ -833,17 +824,26 @@ Expected: FAIL — the component takes no props and renders a custom cursor.
 
 - [ ] **Step 3: Implement**
 
-1. Give the component a `role` prop and read the scene copy for that role.
+1. The component takes `children` and renders them inside a root `<div>` that also holds the canvas. The canvas sits behind the content (`position: fixed`, low z-index) and fades in.
 2. **Delete the custom cursor** — the block at `:169-184`, the `cursorRef`, and the `mx-cursor` styles in `morph.css`. The cursor is now the swarm's response to the pointer.
 3. **Delete the letter-by-letter reveal** — the per-character spans at `:50-60` and the stagger at `:135`. The reveal is the Awwwards cliché the spec rejects.
-4. **The component stops rendering the sections.** Today `MorphExperience` renders the canvas *and* the six `<section data-scene>` blocks (`:222`, `:248`, `:281`). In the new page the sections belong to `Path`/`PathOrder`, because a role re-orders them in the DOM and the swarm has to follow. So the component becomes the **canvas holder**: it renders the canvas, and it observes the `[data-scene]` sections inside its root — exactly as it does today at `:89` (`gsap.utils.toArray("[data-scene]", root)`).
-   The root is passed in:
-   ```ts
-   export default function MorphExperience({ role, root }: { role: Role; root: React.RefObject<HTMLElement | null> }): JSX.Element;
+4. **The component stops rendering the sections.** Today `MorphExperience` renders the canvas *and* the six `<section data-scene>` blocks (`:222`, `:248`, `:281`). In the new page the sections belong to `Path`/`PathOrder` (Task 10), the opening (Task 9) and the ending, because a role re-orders them in the DOM and the swarm has to follow. The component keeps the observer — `gsap.utils.toArray("[data-scene]", root)` at `:89` — and now reads the role with `useRole()`.
+5. `app/page.tsx` mounts it once, around the page's content:
+   ```tsx
+   <main tabIndex={-1}>
+     <MorphExperience>
+       <OpeningFlow />
+       <Seam />
+       <Path />
+       <Seam />
+       <Ending />
+     </MorphExperience>
+   </main>
    ```
-   `Path` owns the root element and mounts `MorphExperience` inside it, before `PathOrder` (Task 10).
-5. The scene copy becomes real text wherever the section lives: the chapter title, the one line, the number, the label and a link to the case study. The canvas sits behind it, `aria-hidden`.
-6. The component keeps its own scene copy — but it must match the site's voice and come from `lib/copy.ts` / `lib/config.ts`, not from a local constant. Move the prototype's local `SCENES` array out of the component and into `lib/copy.ts` (or `lib/config.ts`) so there is one copy of the site's words.
+   `MorphExperience` is a client component; the children stay server-rendered.
+6. The scene copy becomes real text wherever the section lives: the chapter title, the one line, the number, the label and a link to the case study. The canvas sits behind it, `aria-hidden`.
+7. The prototype's local `SCENES` array (`:18-48`) must not stay a private copy of the site's words. Move it into `lib/copy.ts` or `lib/config.ts` so there is one copy of the site's copy.
+8. The three parts of the page mark their scene sections, and between them they make the six the stage expects: the opening marks `data-scene="hero"` (Task 9), the path's four flagship sections mark their own ids (Task 10), and the ending marks `data-scene="close"`. Add the ending's marker in `components/ending/Ending.tsx` in this task, since the close scene is defined here.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -895,8 +895,9 @@ Expected: FAIL — the rule does not exist.
 - [ ] **Step 3: Implement**
 
 1. Add `locksScrollUntilCheckIn: false` to `rules()` in `rules.ts`, and remove the `lockPageScroll` call in `OpeningFlow.tsx:59`.
-2. The opening renders the name held by the swarm: `MorphExperience` in its first scene, with the site's headline beneath it.
-3. The character host does not appear in the opening. Remove it from `Opening.tsx` — it stays in the check-in and the ending.
+2. The opening's section carries `data-scene="hero"`, so the page's single swarm stage (Task 8) treats it as the name scene. **The opening does not mount a canvas** — the one stage lives in `app/page.tsx`.
+3. The opening renders the name held by the swarm, with the site's headline beneath it.
+4. The character host does not appear in the opening. Remove it from `Opening.tsx` — it stays in the check-in and the ending.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -943,7 +944,15 @@ describe("Flagship", () => {
 
   test("a flagship scene carries its claim in the markup", () => {
     const html = renderToStaticMarkup(<Flagship id="8x" role="engineer" />);
+    expect(html).toContain("273");
     expect(html).toMatch(/href="\/work\/8x"/);
+  });
+
+  test("the claims are in the server's markup, not painted on after mount", () => {
+    // a visitor without WebGL, with reduced motion, or on a screen reader
+    // gets exactly what everyone else gets
+    const html = renderToStaticMarkup(<Flagship id="8x" role="engineer" />);
+    expect(html).toMatch(/merged PRs in 23 days/);
   });
 });
 ```
@@ -955,14 +964,7 @@ Expected: FAIL — `Flagship` takes different props, and 8x has no diagram.
 
 - [ ] **Step 3: Implement**
 
-1. `Path.tsx` becomes the root the swarm observes:
-   ```tsx
-   <section ref={rootRef} className="relative">
-     <MorphExperience role={role} root={rootRef} />
-     <PathOrder chapters={chapters} />
-   </section>
-   ```
-   The four flagship sections carry `data-scene="8x"` / `"downbeat"` / `"oss-scout"` / `"doomscroller"`; the opening and the close carry `"hero"` and `"close"`. `PathOrder` moves the sections when the role changes, and the swarm's `sceneForBounds` mapping is recomputed from the new bounds.
+1. The four flagship sections carry `data-scene="8x"` / `"downbeat"` / `"oss-scout"` / `"doomscroller"`, so the page's single swarm stage (Task 8) sees them in document order — and `PathOrder` re-orders them when the role changes, which is exactly what the swarm must follow. **`Path` does not mount a canvas.**
 2. In `Path.tsx`, replace the `SCENES` map's plate components with the swarm.
 3. In `Flagship.tsx`, the 8x branch (`:60-75`, which reads `EXPERIENCE_DATA[0]`) gains its `diagram` from `EIGHTX_DIAGRAM`, so `stepsOf()` produces its "How it works" list the other three already have.
 4. **The scene's text is in the DOM, not only in the canvas.** Every claim, every number and the case-study link are real HTML.
