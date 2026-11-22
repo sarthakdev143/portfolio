@@ -97,10 +97,10 @@ function expectTextClear(diagram: Diagram) {
         }
 }
 
-/** Every wire of a graph starts on the box it leaves and ends on the box it
+/** Every wire of a chain starts on the box it leaves and ends on the box it
  *  enters, both on the flat part of that box's edge, and the arrow points
  *  along the chain rather than back up it. */
-function expectWiresJoinTheirBoxes(diagram: Diagram) {
+function expectChainWiresJoinTheirBoxes(diagram: Diagram) {
     const bs = boxes(diagram);
     const wires = layoutDiagram(diagram).marks.filter((m): m is WireMark => m.kind === "wire");
     expect(wires.length).toBe(bs.length - 1);
@@ -530,15 +530,21 @@ describe("zigzag", () => {
         caption: `${n} nodes`,
         nodes: Array.from({ length: n }, (_, i) => ({ label: `node ${i + 1}` })),
     });
+    /** A chain the sheet cannot hold: ten pills this wide cannot share a row. */
+    const tooLong: Diagram = {
+        kind: "graph",
+        caption: "long chain",
+        nodes: Array.from({ length: 10 }, (_, i) => ({ label: "DEP GRAPH", sub: `step ${i}` })),
+    };
 
     test("every wire starts on the box it leaves and ends on the box it enters", () => {
-        expectWiresJoinTheirBoxes(six);
+        expectChainWiresJoinTheirBoxes(six);
     });
 
     test("a short chain's wires still land on the pills they join", () => {
         // Two, three and four nodes put the pills far apart, so the ends have
         // nothing to sit on unless they are clamped into the flat of an edge.
-        for (const n of [2, 3, 4]) expectWiresJoinTheirBoxes(chain(n));
+        for (const n of [2, 3, 4]) expectChainWiresJoinTheirBoxes(chain(n));
     });
 
     test("every node label fits its pill without wrapping", () => {
@@ -566,15 +572,20 @@ describe("zigzag", () => {
     test("a chain too long for the sheet keeps its labels whole", () => {
         // Ten pills this wide cannot share a row, but a label that wrapped would
         // be taller, and a taller pill's rounded ends would eat the text.
-        const long: Diagram = {
-            kind: "graph",
-            caption: "long chain",
-            nodes: Array.from({ length: 10 }, (_, i) => ({ label: "DEP GRAPH", sub: `step ${i}` })),
-        };
-        for (const b of boxes(long)) {
+        for (const b of boxes(tooLong)) {
             expect(b.lines.length).toBe(1);
             expect(labelWidth(b.lines[0]) + b.h * 0.6).toBeLessThanOrEqual(b.w);
         }
+    });
+
+    test("a chain the sheet cannot hold runs the pills of a row into one another", () => {
+        // The other half of that trade-off, pinned rather than merely said: the
+        // words stay whole on one line, and the row's pills collide instead.
+        const bs = boxes(tooLong);
+        for (const b of bs) expect(b.lines.length).toBe(1);
+        // Two pills of the same row are two apart in the chain.
+        const overlaps = (a: BoxMark, b: BoxMark) => a.x + a.w > b.x && b.x + b.w > a.x;
+        expect(overlaps(bs[0], bs[2])).toBe(true);
     });
 
     test("a chain longer than the sheet still gives every pill a width", () => {

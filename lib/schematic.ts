@@ -461,8 +461,8 @@ function zigzag(nodes: SchematicNode[]): Mark[] {
     // share of the chain, never narrower than its own label needs (nor than it
     // is tall, which keeps a flat edge for a wire to land on), and never a
     // negative width at all. A chain too long for the sheet to hold both its
-    // labels and its row's gap gets the wider pill: the words stay whole and
-    // legible, and the pills of a row run into one another instead, which is a
+    // labels and its row's gap gets the wider pill: the words stay whole and on
+    // one line, and the pills of a row run into one another instead, which is a
     // chain the sheet cannot draw either way.
     const w = Math.min(maxW, Math.max(sheet, need, oneLine));
     const step = n > 1 ? (VIEW.w - EDGE * 2 - w) / (n - 1) : 0;
