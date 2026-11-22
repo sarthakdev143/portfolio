@@ -187,6 +187,13 @@ function corner(pts: readonly Pt[], i: number, r: number): { a: Pt; c: Pt; b: Pt
     };
 }
 
+/** A geometry's own point: copied, so the array a caller passed in is left alone,
+ *  and frozen, so the curve cannot be changed once a path has been drawn from it. */
+function ownPt(p: Pt): Pt {
+    const q: [number, number] = [p[0], p[1]];
+    return Object.freeze(q);
+}
+
 /** An orthogonal route through `pts`, its corners rounded by `r`, and the geometry it draws. */
 export function route(pts: readonly Pt[], r = 7): { d: string; geom: WireGeom } {
     // A route of fewer than two points draws nothing, so it carries no geometry either.
@@ -200,15 +207,16 @@ export function route(pts: readonly Pt[], r = 7): { d: string; geom: WireGeom } 
     out.push(`L${r1(lx)} ${r1(ly)}`);
     // The geometry keeps its own copy of the points, so a caller changing the array
     // it passed in cannot leave the walked curve out of step with the drawn one.
-    return { d: out.join(" "), geom: { kind: "poly", pts: pts.map((p): Pt => [p[0], p[1]]), r } };
+    return { d: out.join(" "), geom: { kind: "poly", pts: Object.freeze(pts.map(ownPt)), r } };
 }
 
 /** A horizontal S-curve from one port to another (a fan's wire), and the geometry it draws. */
 export function curve(x1: number, y1: number, x2: number, y2: number): { d: string; geom: WireGeom } {
     const mx = (x1 + x2) / 2;
-    const p: readonly [Pt, Pt, Pt, Pt] = [[x1, y1], [mx, y1], [mx, y2], [x2, y2]];
+    const q: [Pt, Pt, Pt, Pt] = [ownPt([x1, y1]), ownPt([mx, y1]), ownPt([mx, y2]), ownPt([x2, y2])];
     // The path is written from the control points the geometry holds, so the drawn
     // curve and the walked curve cannot be two different expressions of one idea.
+    const p: readonly [Pt, Pt, Pt, Pt] = Object.freeze(q);
     return {
         d: `M${r1(p[0][0])} ${r1(p[0][1])} C${r1(p[1][0])} ${r1(p[1][1])} ${r1(p[2][0])} ${r1(p[2][1])} ${r1(p[3][0])} ${r1(p[3][1])}`,
         geom: { kind: "bezier", p },

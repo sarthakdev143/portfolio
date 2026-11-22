@@ -6,6 +6,7 @@ import {
     VIEW,
     capacity,
     circlePath,
+    curve,
     describe as describeDiagram,
     labelWidth,
     layoutDiagram,
@@ -20,6 +21,7 @@ import {
     type Pt,
     type TextMark,
     type WireGeom,
+    type WireMark,
 } from "./schematic";
 
 /** Plates print this far off register, right and down. */
@@ -182,6 +184,7 @@ function drawn(d: string, steps = 200) {
 /** The point at `len` along a drawn path, by its length. */
 function atLength(path: ReturnType<typeof drawn>, len: number): Pt {
     const { pts, cum } = path;
+    if (path.total === 0) return [0, 0]; // a path that draws nothing
     let lo = 0;
     let hi = cum.length - 1;
     while (hi - lo > 1) {
@@ -194,6 +197,29 @@ function atLength(path: ReturnType<typeof drawn>, len: number): Pt {
     const a = pts[lo];
     const b = pts[lo + 1];
     return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+}
+
+/** How far a wire's geometry may sit from the path it was drawn from.
+ *  The drawn path's coordinates are rounded to 0.1, moving a control point by up to
+ *  0.071 and the curve it draws by as much (a curve is a mix of its control points),
+ *  and the flattened corner arc adds ~0.005 more. Over a four-corner wire those
+ *  accumulate to ~0.11; the worst actually measured over today's 60 wires is 0.042.
+ *  0.25 clears that budget and stays well under the 1.3-unit stroke a real desync
+ *  would have to move to show. */
+const TOLERANCE = 0.25;
+
+/** A geometry narrowed to the kind a test is about, so it can be looked at. */
+function asPoly(g: WireGeom) {
+    expect(g.kind).toBe("poly");
+    if (g.kind !== "poly") throw new Error("not a poly geometry");
+    return g;
+}
+
+/** A geometry narrowed to the kind a test is about, so it can be looked at. */
+function asBezier(g: WireGeom) {
+    expect(g.kind).toBe("bezier");
+    if (g.kind !== "bezier") throw new Error("not a bezier geometry");
+    return g;
 }
 
 describe("a wire's geometry", () => {
@@ -215,12 +241,23 @@ describe("a wire's geometry", () => {
         expect(sampleWire(geom, 0)).toEqual([0, 0]);
     });
 
+    test("a wire's geometry is frozen, so its curve cannot change once it is drawn", () => {
+        const poly = asPoly(route([[0, 0], [50, 0], [50, 50]]).geom);
+        expect(Object.isFrozen(poly.pts)).toBe(true);
+        expect(Object.isFrozen(poly.pts[0])).toBe(true);
+        const bez = asBezier(curve(0, 0, 100, 50).geom);
+        expect(Object.isFrozen(bez.p)).toBe(true);
+        expect(Object.isFrozen(bez.p[0])).toBe(true);
+    });
+
     test("every wire's geometry walks the path its `d` draws", () => {
+        let wires = 0;
         let worst = 0;
         let worstWhere = "";
         for (const [slug, diagram] of all) {
             for (const m of layoutDiagram(diagram).marks) {
                 if (m.kind !== "wire") continue;
+                wires++;
                 const path = drawn(m.d);
                 for (let i = 0; i <= 40; i++) {
                     const t = i / 40;
@@ -234,7 +271,104 @@ describe("a wire's geometry", () => {
                 }
             }
         }
-        expect(worst, `a wire's geometry left its drawn path by ${worst} units (${worstWhere})`).toBeLessThan(0.1);
+        expect(wires).toBeGreaterThan(0); // so the comparison above is not vacuous
+        expect(worst, `a wire's geometry left its drawn path by ${worst} units (${worstWhere})`).toBeLessThan(TOLERANCE);
+    });
+
+    test("the paths every wire draws have not moved", () => {
+        // The 2D renderer draws these paths as SVG, so a change to one moves the
+        // drawing. This is a standing snapshot for the length of the plan: to change
+        // a path, run `npx vitest -u` and say in the commit that the drawing changed.
+        const paths: Record<string, string[]> = {};
+        for (const [slug, diagram] of all) {
+            paths[slug] = layoutDiagram(diagram)
+                .marks.filter((m): m is WireMark => m.kind === "wire")
+                .map((m) => m.d);
+        }
+        expect(paths).toMatchInlineSnapshot(`
+          {
+            "doomscroller": [
+              "M114.7 66.5 L138.7 66.5",
+              "M235.3 66.5 L259.3 66.5",
+              "M307.7 88 L307.7 98 Q307.7 105 300.7 105 L133.7 105 Q126.7 105 126.7 112 L126.7 122",
+              "M175 143.5 L199 143.5",
+              "M247.3 165 L247.3 170 Q247.3 175 242.3 175 L18 175 Q11 175 11 168 L11 70 Q11 66.5 14.5 66.5 L18 66.5",
+            ],
+            "downbeat": [
+              "M88 105 C105 105 105 55.5 122 55.5",
+              "M218 55.5 C235 55.5 235 71.5 252 71.5",
+              "M88 105 C105 105 105 110.5 122 110.5",
+              "M218 110.5 C235 110.5 235 71.5 252 71.5",
+              "M88 105 C105 105 105 165.5 122 165.5",
+              "M218 165.5 C235 165.5 235 71.5 252 71.5",
+              "M304 93 L304 117",
+            ],
+            "oss-scout": [
+              "M105.3 66.5 L129.3 66.5",
+              "M230.7 66.5 L254.7 66.5",
+              "M305.3 88 L305.3 98 Q305.3 105 298.3 105 L61.7 105 Q54.7 105 54.7 112 L54.7 122",
+              "M105.3 143.5 L129.3 143.5",
+              "M230.7 143.5 L254.7 143.5",
+            ],
+            "pdf-encryption-research": [
+              "M88 105 C105 105 105 40.5 122 40.5",
+              "M218 40.5 C235 40.5 235 65 252 65",
+              "M88 105 C105 105 105 68.5 122 68.5",
+              "M218 68.5 C235 68.5 235 65 252 65",
+              "M88 105 C105 105 105 96.5 122 96.5",
+              "M218 96.5 C235 96.5 235 65 252 65",
+              "M88 105 C105 105 105 124.5 122 124.5",
+              "M218 124.5 C235 124.5 235 65 252 65",
+              "M88 105 C105 105 105 152.5 122 152.5",
+              "M218 152.5 C235 152.5 235 65 252 65",
+              "M88 105 C105 105 105 180.5 122 180.5",
+              "M218 180.5 C235 180.5 235 65 252 65",
+              "M304 80.5 L304 104.5",
+            ],
+            "seekcode": [
+              "M60 82 L92 128",
+              "M112 128 L144 82",
+              "M164 82 L196 128",
+              "M216 128 L248 82",
+              "M268 82 L300 128",
+            ],
+            "sentinel-c2": [
+              "M108 114 L252 114",
+              "M108 136 L252 136",
+              "M158 125 L118 125",
+              "M202 125 L242 125",
+            ],
+            "shadow": [
+              "M158 206 L158 192",
+              "M158 162 L158 144",
+              "M158 114 L158 96",
+              "M158 66 L158 48",
+              "M158 18 L158 4",
+              "M275 66 L279 66 Q282 66 282 69 L282 141 Q282 144 279 144 L275 144",
+            ],
+            "toofan-express": [
+              "M88 105 C105 105 105 68.5 122 68.5",
+              "M218 68.5 C235 68.5 235 77.5 252 77.5",
+              "M88 105 C105 105 105 110.5 122 110.5",
+              "M218 110.5 C235 110.5 235 77.5 252 77.5",
+              "M88 105 C105 105 105 152.5 122 152.5",
+              "M218 152.5 C235 152.5 235 77.5 252 77.5",
+              "M304 99.5 L304 123.5",
+            ],
+            "wingman": [
+              "M105.3 66.5 L129.3 66.5",
+              "M230.7 66.5 L254.7 66.5",
+              "M305.3 88 L305.3 98 Q305.3 105 298.3 105 L124.3 105 Q117.3 105 117.3 112 L117.3 122",
+              "M168 143.5 L192 143.5",
+            ],
+            "yt-automation-factory": [
+              "M105.3 66.5 L129.3 66.5",
+              "M230.7 66.5 L254.7 66.5",
+              "M305.3 88 L305.3 98 Q305.3 105 298.3 105 L124.3 105 Q117.3 105 117.3 112 L117.3 122",
+              "M168 143.5 L192 143.5",
+            ],
+          }
+        `);
     });
 });
 
