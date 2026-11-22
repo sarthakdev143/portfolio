@@ -2,9 +2,10 @@
 
 Date: 2026-11-22 · Owner: Sarthak Parulekar · Status: awaiting approval
 Branch: `feat/architecture-animation` (off `feat/portfolio-redesign`)
-Revision: 2 — after a builder check that returned FAIL on revision 1. Every
+Revision: 3 — after a builder check that returned FAIL on revision 1. Every
 structural question it raised is answered below; the six factual errors it
-found are corrected in place and marked.
+found are corrected in place. Revision 3 records Sarthak's two decisions.
+Status: **all design questions closed.** Awaiting approval to plan.
 
 ## Intent
 
@@ -42,8 +43,11 @@ and this site is one."
   the flow re-routes. No custom cursor, no follower.
 - **Proof over prose.** Each scene says one claim, one number, one artifact.
   The long version lives on `/work/<slug>`, which already exists and works.
-- **Keep the behaviour.** The check-in, role paths, case studies, SEO, DM form
-  and terminal easter egg survive intact.
+- **Keep the behaviour.** The check-in's form, conversation, validation and
+  Sheet integration, the role paths, the case studies, the SEO, the DM form
+  and the terminal easter egg survive. What changes is the check-in's *shell*
+  (it stops being a door) and the *length* of the role framing (it is
+  compressed, not deleted).
 - **Craft over effect.** Type, links and motion are designed, not decorated.
 
 ## Non-goals
@@ -166,14 +170,34 @@ No character. No preloader bar. The name forms out of the swarm itself.
 
 ### 1 · The check-in
 
-**Where it sits is one structural decision Sarthak must confirm** — see
-*Open questions*.
+**Decided: the check-in no longer blocks the page.** It arrives **while the
+swarm holds the name**, as a dismissible card, and the page scrolls on
+underneath whether or not it is answered. If a role is given, the path
+re-orders and re-frames. If not, the explorer path plays, and the header's
+role switcher (`components/role/RoleSwitch.tsx`) becomes the way to change
+role afterwards.
 
-The recommended position: the check-in arrives **while the swarm holds the
-name**, and the page scrolls on underneath whether or not it is answered. If
-a role is given, the path re-orders and re-frames. If not, the explorer path
-plays. The character host stays, because a face earns its place by turning a
-form into a conversation — but only here and in the ending.
+**What this costs, precisely.** The redesign's `CheckIn.tsx:52` said it
+literally — *"No skip: it is the door."* Reversing that touches the shell,
+not the machine:
+
+| Kept | Changed |
+|---|---|
+| `lib/checkin/` — schema, sheet, flow, visitor (608) | `aria-modal` and `inertOutside` come off the check-in |
+| `conversation.ts` and its tests (319) | the full sheet becomes a corner card |
+| `scrollLock.ts` and its tests (284) — **the terminal still needs both** | `OpeningFlow.tsx` stops calling `lockPageScroll` |
+| `CheckInPrefetch.tsx` (29) | |
+| `app/api/checkin` (203) | |
+
+`CheckIn.tsx` itself (576) is edited: the form, the validation, the host
+bubble and the conversation stay; the portal, the focus trap and the
+scroll-lock call go. `scrollLock.ts` is **not** deleted — `components/Terminal.tsx:20`
+imports `inertOutside` and `lockPageScroll`, and the terminal is a
+deliberate full-screen modal where locking the scroll is correct.
+
+The character host stays, because a face earns its place by turning a form
+into a conversation — but only here and in the ending. Not in the opening,
+where the swarm does the work.
 
 ### 2 · The four architectures
 
@@ -439,16 +463,30 @@ lives on `/work/<slug>`.
 
 **And the role decides which claim and which number.** The role framing
 (`lib/chapterCopy.ts` — 1,931 words across 7 chapters × 4 roles) is the
-redesign's best writing and the thing Sarthak asked for first. It does not
-get deleted. It gets **compressed**: the framing's kicker, headline and three
-proof lines survive; the long hook paragraph is cut to one line.
+redesign's best writing and the thing Sarthak asked for first. **Decided: it
+stays, compressed.**
 
-> **Pending Sarthak's answer.** If he wants the page leaner still, the role
-> framing is deleted wholesale and the role only re-orders the chapters —
-> which removes `lib/chapterCopy.ts`, `lib/chapterFeet.ts`, `lib/roleCopy.ts`,
-> `components/chapters/RoleCopy.tsx`, `RoleFoot.tsx` and `roleCopyStore.ts`,
-> and their tests. That is the single biggest swing in the rewrite, so it is
-> his call and not the builder's. See *Open questions*.
+`ChapterCopy` is `{ kicker, headline, hook, proof }`. The compression is one
+change to one field:
+
+| Field | Now | After |
+|---|---|---|
+| `kicker` | short mono line | unchanged |
+| `headline` | the display phrase; the `*stars*` phrase is the accent | unchanged in words; the accent is now the misregistered outline, not the serif |
+| `hook` | **"a sentence or two in Sarthak's voice"** | **one sentence** |
+| `proof` | three short mono capital lines | unchanged |
+
+One role prints at a time, so the page carries one role's framing across
+seven chapters — roughly 300 words of framing, and about 450–500 words on the
+page in total, against roughly 2,600 today. The role changes *which* claim,
+*which* number and *which* proof lines each scene shows; it does not change
+the shape of the scene.
+
+Nothing is deleted: `lib/chapterCopy.ts`, `lib/chapterFeet.ts`,
+`lib/roleCopy.ts`, `components/chapters/RoleCopy.tsx`, `RoleFoot.tsx` and
+`roleCopyStore.ts` all stay, along with their tests and the on-demand
+per-role fetch. `lib/copy.test.ts` and `lib/roleCopy.test.ts` keep their
+`CHAPTER_COPY` blocks; only the hooks are re-written shorter.
 
 ## Performance and accessibility
 
@@ -481,7 +519,7 @@ in the repo.
 
 | | Lines |
 |---|---|
-| Check-in: form, conversation, validation, Sheet integration, API | 2,019 |
+| Check-in: conversation, scroll lock, prefetch, validation, Sheet, API | 1,443 |
 | Terminal (`components/Terminal.tsx` + `components/terminal/`) | 946 |
 | Ending and DM form | 355 |
 | Role switch, provider, paths | 292 |
@@ -491,12 +529,13 @@ in the repo.
 | Character host | 429 |
 | Print components (MagneticButton, MaskReveal, Misregister, Seam) | 555 |
 | `ProjectSchematic` — the 2D renderer | 183 |
-| Routes: layout, home, `/work/[slug]`, robots, sitemap, OG | 353 |
+| Routes: layout, home, the case-study pages, robots, sitemap, OG | 353 |
 
-**Edited (~2,900 lines):** `app/globals.css` (2,421 — the type system
+**Edited (~3,500 lines):** `app/globals.css` (2,421 — the type system
 changes, the plate styles go), `lib/schematic.ts` (449 — the wire sampler,
-the `zigzag` fix, `TextMark.variant`), `lib/chapterCopy.ts` (291 — compressed,
-pending the open question).
+the `zigzag` fix, `TextMark.variant`), `lib/chapterCopy.ts` (291 — the hooks
+re-written shorter), `components/checkin/CheckIn.tsx` (576 — the shell
+becomes a dismissible card; the form stays).
 
 **Rewritten (~6,400 lines):** `components/three/scenes` (2,586 — the four
 printed plates), `components/three` core (1,126 — `SceneCanvas` 380,
@@ -510,33 +549,28 @@ So: the behaviour layer survives and it is the part that was tested. The
 printed-3D plates are deleted. The work index's 2D `ProjectSchematic` cards
 stay: they are the hover previews, and they are already right.
 
-## Open questions
+## Decisions taken
 
-These are for Sarthak, not for the builder. They are the two decisions this
-design cannot make on his behalf.
+The builder check raised nine questions. Seven were answerable from the
+design and the repo, and are answered in place above. Two were Sarthak's,
+and both are now decided.
 
-1. **Does the role framing survive?** It is 1,931 words across 5 modules and
-   2 test files, and it is the difference between a page of about 90 words
-   and a page of about 500. *Recommendation: keep it, compressed* — kicker,
-   headline and three proof lines per scene, hook paragraph cut to one line.
-   The role then decides which claim and which number each scene shows,
-   rather than whether the scene has paragraphs. This keeps the feature that
-   was asked for first and still cuts the page by roughly 80 %.
-   *If he wants it leaner still, the alternative is deleting the framing and
-   letting the role only re-order the chapters.*
-2. **Does the check-in still gate the page?** The redesign chose a hard gate
-   after the opening — `CheckIn.tsx:52` says so literally: *"No skip: it is
-   the door."* This design recommends making it **soft**: the page scrolls
-   regardless, and the role is applied if given. Reason: a reviewer who
-   lands on a modal form will not reach the work, and the work is the whole
-   argument. *Mechanism, so the cost is clear:* the form, conversation,
-   validation and Sheet integration are untouched; the **modal shell**
-   changes — `aria-modal` and the scroll lock (`CheckIn.tsx:119`,
-   `components/checkin/scrollLock.ts:18-36`, `:48-71`) come off, the sheet
-   becomes a dismissible card in the corner, and the role switcher in the
-   header (`components/role/RoleSwitch.tsx`) becomes the way to change role
-   afterwards. This is a deliberate reversal of an earlier decision, so it is
-   his call.
+1. **The role framing survives, compressed.** `hook` goes from a sentence or
+   two to one sentence; `kicker`, `headline` and `proof` are unchanged. The
+   page lands around 450–500 words, and the role still decides what each
+   scene says.
+2. **The check-in stops blocking the page.** It becomes a dismissible card
+   that arrives over the name while the swarm holds it. The page scrolls
+   underneath; the role is applied if given, and the header's role switcher
+   becomes the way to change role afterwards.
+
+Both decisions push the same way: **the work is the argument, so nothing
+should stand between the visitor and it.** The check-in is offered, not
+imposed; the copy is short enough to read without scrolling for it; and the
+role still does its job, because it changes what is said rather than whether
+something is said.
+
+No design question is open. The plan can be written.
 
 ## Calls made while writing this (check these)
 
@@ -559,6 +593,11 @@ design cannot make on his behalf.
 - **The cursor is a force.** No follower, no ring, no blend mode.
 - **The still is the 2D schematic**, and the old plate art and its alt text
   go with the plates.
+- **The check-in is offered, not imposed** (Sarthak's decision). The shell
+  changes; the form, the conversation, the validation, the Sheet integration
+  and the host bubble stay.
+- **The role framing is compressed, not deleted** (Sarthak's decision). One
+  field changes: `hook`, from a sentence or two to one sentence.
 
 ## Left to the builder
 
