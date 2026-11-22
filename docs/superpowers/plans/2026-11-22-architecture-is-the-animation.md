@@ -281,7 +281,11 @@ git commit -m "fix(schematic): zigzag fits six nodes without overlap"
   // lib/config.ts
   export const EIGHTX_DIAGRAM: Diagram;
   ```
-  A `"graph"` diagram with six nodes, in order: `plan`, `worktree`, `ci`, `ai review`, `sec audit`, `merge`. Each node's `sub` is the one-word role: `planner`, `isolated`, `green`, `reviewed`, `scanned`, `shipped`.
+  A `"graph"` diagram with six nodes, in order: `PLAN`, `WORKTREE`, `CI`, `AI REVIEW`, `SEC AUDIT`, `MERGE`. Each node's `sub` is the one-word role: `planner`, `isolated`, `green`, `reviewed`, `scanned`, `shipped`.
+
+  *Correction after Task 3:* the plan originally fixed these labels in lowercase. Every one of the site's ten existing diagrams uses **uppercase** node labels with a lowercase `sub`, and `.sch-label` carries no `text-transform` — so the case is baked into the data and the site uppercases nothing at render time. 8x would have been the only lowercase diagram on the site. The labels are uppercase, the subs stay lowercase. The character counts — and therefore the 88.8-unit width floor — are unchanged.
+
+  The caption should describe the **whole chain**, the way seekcode's does ("AST → plan → commit"): `planner → worktree → three gates → merge`. The first caption, "three gates before every merge", was accurate but covered only three of the six nodes, dropping the planner-and-worktree half that 8x's own highlight leads with.
 
 - [ ] **Step 1: Write the failing test**
 
