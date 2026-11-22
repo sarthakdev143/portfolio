@@ -356,14 +356,14 @@ export const PROJECTS: Project[] = [
 // in isolated worktrees, and every merge passes three gates.
 export const EIGHTX_DIAGRAM: Diagram = {
     kind: "graph",
-    caption: "three gates before every merge",
+    caption: "planner → worktree → three gates → merge",
     nodes: [
-        { label: "plan", sub: "planner" },
-        { label: "worktree", sub: "isolated" },
-        { label: "ci", sub: "green" },
-        { label: "ai review", sub: "reviewed" },
-        { label: "sec audit", sub: "scanned" },
-        { label: "merge", sub: "shipped" },
+        { label: "PLAN", sub: "planner" },
+        { label: "WORKTREE", sub: "isolated" },
+        { label: "CI", sub: "green" },
+        { label: "AI REVIEW", sub: "reviewed" },
+        { label: "SEC AUDIT", sub: "scanned" },
+        { label: "MERGE", sub: "shipped" },
     ],
 };
 
