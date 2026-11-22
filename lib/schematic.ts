@@ -197,7 +197,7 @@ function ownPt(p: Pt): Pt {
 /** An orthogonal route through `pts`, its corners rounded by `r`, and the geometry it draws. */
 export function route(pts: readonly Pt[], r = 7): { d: string; geom: WireGeom } {
     // A route of fewer than two points draws nothing, so it carries no geometry either.
-    if (pts.length < 2) return { d: "", geom: { kind: "poly", pts: [], r } };
+    if (pts.length < 2) return { d: "", geom: { kind: "poly", pts: Object.freeze([]), r } };
     const out = [`M${r1(pts[0][0])} ${r1(pts[0][1])}`];
     for (let i = 1; i < pts.length - 1; i++) {
         const { a, c, b } = corner(pts, i, r);

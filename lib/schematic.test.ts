@@ -227,6 +227,7 @@ describe("a wire's geometry", () => {
         const { d, geom } = route([[0, 0]]);
         expect(d).toBe("");
         expect(geom).toEqual({ kind: "poly", pts: [], r: 7 });
+        expect(Object.isFrozen(asPoly(geom).pts)).toBe(true);
     });
 
     test("a route's geometry keeps its own copy of the points", () => {
@@ -243,9 +244,11 @@ describe("a wire's geometry", () => {
 
     test("a wire's geometry is frozen, so its curve cannot change once it is drawn", () => {
         const poly = asPoly(route([[0, 0], [50, 0], [50, 50]]).geom);
+        expect(poly.pts.length).toBe(3); // so the next line cannot pass by absence
         expect(Object.isFrozen(poly.pts)).toBe(true);
         expect(Object.isFrozen(poly.pts[0])).toBe(true);
         const bez = asBezier(curve(0, 0, 100, 50).geom);
+        expect(bez.p.length).toBe(4); // so the next line cannot pass by absence
         expect(Object.isFrozen(bez.p)).toBe(true);
         expect(Object.isFrozen(bez.p[0])).toBe(true);
     });
