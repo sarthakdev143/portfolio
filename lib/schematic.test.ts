@@ -37,6 +37,101 @@ function textBox(t: TextMark) {
     return { left, right: left + w };
 }
 
+// ── The rules every drawing has to obey ─────────────────────────────────────
+// The site's house rules, held once, so a drawing written for a test is held
+// to the same standard as the ones on the site.
+
+/** Every box, and its offset plate, is on the sheet. */
+function expectBoxesOnSheet(diagram: Diagram) {
+    for (const b of boxes(diagram)) {
+        expect(b.x).toBeGreaterThanOrEqual(0);
+        expect(b.y).toBeGreaterThanOrEqual(0);
+        expect(b.x + b.w + (b.plate ? PLATE : 0)).toBeLessThanOrEqual(VIEW.w);
+        expect(b.y + b.h + (b.plate ? PLATE : 0)).toBeLessThanOrEqual(VIEW.h);
+    }
+}
+
+/** Every label and sub fits inside its box. */
+function expectLabelsFit(diagram: Diagram) {
+    for (const b of boxes(diagram)) {
+        if (b.align === "split") {
+            expect(labelWidth(b.lines[0]) + (b.sub ? subWidth(b.sub) + 12 : 0) + 20).toBeLessThanOrEqual(b.w);
+            continue;
+        }
+        for (const line of b.lines) expect(labelWidth(line) + 16).toBeLessThanOrEqual(b.w);
+        if (b.sub) expect(subWidth(b.sub) + 16).toBeLessThanOrEqual(b.w);
+        expect(b.lines.length * TYPE.labelLine + (b.sub ? TYPE.subLine : 0) + 8 + (b.chrome ? CHROME : 0)).toBeLessThanOrEqual(b.h);
+        // A pill's rounded ends eat into its width: keep the words off them.
+        if (b.round) for (const line of b.lines) expect(labelWidth(line) + b.h * 0.6).toBeLessThanOrEqual(b.w);
+    }
+}
+
+/** No two boxes overlap. */
+function expectNoOverlap(bs: BoxMark[]) {
+    for (let i = 0; i < bs.length; i++)
+        for (let j = i + 1; j < bs.length; j++) {
+            const a = bs[i];
+            const b = bs[j];
+            const apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+            expect(apart).toBe(true);
+        }
+}
+
+/** Loose text stays on the sheet and clear of its neighbours. */
+function expectTextClear(diagram: Diagram) {
+    const ts = texts(diagram).filter((t) => t.variant !== "serif");
+    for (const t of ts) {
+        const { left, right } = textBox(t);
+        expect(left).toBeGreaterThanOrEqual(0);
+        expect(right).toBeLessThanOrEqual(VIEW.w);
+        expect(t.y).toBeGreaterThan(TYPE.label.size);
+        expect(t.y).toBeLessThanOrEqual(VIEW.h);
+    }
+    // Texts on the same baseline never run into each other.
+    for (let i = 0; i < ts.length; i++)
+        for (let j = i + 1; j < ts.length; j++) {
+            if (Math.abs(ts[i].y - ts[j].y) > 1) continue;
+            const a = textBox(ts[i]);
+            const b = textBox(ts[j]);
+            expect(a.right <= b.left || b.right <= a.left).toBe(true);
+        }
+}
+
+/** Every wire of a graph starts on the box it leaves and ends on the box it
+ *  enters, both on the flat part of that box's edge, and the arrow points
+ *  along the chain rather than back up it. */
+function expectWiresJoinTheirBoxes(diagram: Diagram) {
+    const bs = boxes(diagram);
+    const wires = layoutDiagram(diagram).marks.filter((m): m is WireMark => m.kind === "wire");
+    expect(wires.length).toBe(bs.length - 1);
+    if (wires.length !== bs.length - 1) return;
+
+    wires.forEach((m, i) => {
+        const a = bs[i];
+        const b = bs[i + 1];
+        const head = m.head;
+        expect(head).toBeDefined();
+        if (!head) return;
+        const geom = m.geom;
+        expect(geom.kind).toBe("poly");
+        if (geom.kind !== "poly") return;
+        const tail = geom.pts[0];
+
+        // the tail leaves the source box, on its flat edge
+        expect(tail[0]).toBeGreaterThanOrEqual(a.x + a.h / 2);
+        expect(tail[0]).toBeLessThanOrEqual(a.x + a.w - a.h / 2);
+        expect([a.y, a.y + a.h]).toContain(tail[1]);
+
+        // the head lands on the destination box, on its flat edge
+        expect(head.x).toBeGreaterThanOrEqual(b.x + b.h / 2);
+        expect(head.x).toBeLessThanOrEqual(b.x + b.w - b.h / 2);
+        expect([b.y, b.y + b.h]).toContain(head.y);
+
+        // the arrow points along the chain, not back up it
+        expect(head.x).toBeGreaterThan(tail[0]);
+    });
+}
+
 describe("wrap", () => {
     test("fills lines greedily at word breaks", () => {
         expect(wrap("OR-TOOLS LAYOUT", 11)).toEqual(["OR-TOOLS", "LAYOUT"]);
@@ -377,56 +472,19 @@ describe("a wire's geometry", () => {
 
 describe.each(all)("%s schematic", (_slug, diagram) => {
     test("every box, and its offset plate, is on the sheet", () => {
-        for (const b of boxes(diagram)) {
-            expect(b.x).toBeGreaterThanOrEqual(0);
-            expect(b.y).toBeGreaterThanOrEqual(0);
-            expect(b.x + b.w + (b.plate ? PLATE : 0)).toBeLessThanOrEqual(VIEW.w);
-            expect(b.y + b.h + (b.plate ? PLATE : 0)).toBeLessThanOrEqual(VIEW.h);
-        }
+        expectBoxesOnSheet(diagram);
     });
 
     test("every label and sub fits inside its box", () => {
-        for (const b of boxes(diagram)) {
-            if (b.align === "split") {
-                expect(labelWidth(b.lines[0]) + (b.sub ? subWidth(b.sub) + 12 : 0) + 20).toBeLessThanOrEqual(b.w);
-                continue;
-            }
-            for (const line of b.lines) expect(labelWidth(line) + 16).toBeLessThanOrEqual(b.w);
-            if (b.sub) expect(subWidth(b.sub) + 16).toBeLessThanOrEqual(b.w);
-            expect(b.lines.length * TYPE.labelLine + (b.sub ? TYPE.subLine : 0) + 8 + (b.chrome ? CHROME : 0)).toBeLessThanOrEqual(b.h);
-            // A pill's rounded ends eat into its width: keep the words off them.
-            if (b.round) for (const line of b.lines) expect(labelWidth(line) + b.h * 0.6).toBeLessThanOrEqual(b.w);
-        }
+        expectLabelsFit(diagram);
     });
 
     test("no two boxes overlap", () => {
-        const bs = boxes(diagram);
-        for (let i = 0; i < bs.length; i++)
-            for (let j = i + 1; j < bs.length; j++) {
-                const a = bs[i];
-                const b = bs[j];
-                const apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
-                expect(apart).toBe(true);
-            }
+        expectNoOverlap(boxes(diagram));
     });
 
     test("loose text stays on the sheet and clear of its neighbours", () => {
-        const ts = texts(diagram).filter((t) => t.variant !== "serif");
-        for (const t of ts) {
-            const { left, right } = textBox(t);
-            expect(left).toBeGreaterThanOrEqual(0);
-            expect(right).toBeLessThanOrEqual(VIEW.w);
-            expect(t.y).toBeGreaterThan(TYPE.label.size);
-            expect(t.y).toBeLessThanOrEqual(VIEW.h);
-        }
-        // Texts on the same baseline never run into each other.
-        for (let i = 0; i < ts.length; i++)
-            for (let j = i + 1; j < ts.length; j++) {
-                if (Math.abs(ts[i].y - ts[j].y) > 1) continue;
-                const a = textBox(ts[i]);
-                const b = textBox(ts[j]);
-                expect(a.right <= b.left || b.right <= a.left).toBe(true);
-            }
+        expectTextClear(diagram);
     });
 
     test("prints every node it was given", () => {
@@ -461,29 +519,26 @@ describe("zigzag", () => {
             { label: "merge" },
         ],
     };
-
-    test("six nodes do not overlap", () => {
-        const bs = boxes(six);
-        for (let i = 0; i < bs.length; i++) {
-            for (let j = i + 1; j < bs.length; j++) {
-                const a = bs[i],
-                    b = bs[j];
-                const apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
-                expect(apart).toBe(true);
-            }
-        }
+    const seven: Diagram = {
+        kind: "graph",
+        caption: "seven",
+        nodes: ["one", "two", "three", "four", "five", "six", "seven"].map((label) => ({ label })),
+    };
+    /** A chain of `n` nodes: the short ones leave a wide gap between pills. */
+    const chain = (n: number): Diagram => ({
+        kind: "graph",
+        caption: `${n} nodes`,
+        nodes: Array.from({ length: n }, (_, i) => ({ label: `node ${i + 1}` })),
     });
 
-    test("a wire starts at the edge of the box it leaves", () => {
-        const marks = layoutDiagram(six).marks;
-        const bs = boxes(six);
-        for (const m of marks) {
-            if (m.kind !== "wire") continue;
-            const head = m.head;
-            if (!head) continue;
-            const from = bs.find((b) => Math.abs(b.x + b.w - head.x) < 0.01);
-            expect(from).toBeDefined();
-        }
+    test("every wire starts on the box it leaves and ends on the box it enters", () => {
+        expectWiresJoinTheirBoxes(six);
+    });
+
+    test("a short chain's wires still land on the pills they join", () => {
+        // Two, three and four nodes put the pills far apart, so the ends have
+        // nothing to sit on unless they are clamped into the flat of an edge.
+        for (const n of [2, 3, 4]) expectWiresJoinTheirBoxes(chain(n));
     });
 
     test("every node label fits its pill without wrapping", () => {
@@ -493,22 +548,42 @@ describe("zigzag", () => {
     test("a longer chain of pills still fits the sheet", () => {
         // The pill's width follows the number of nodes, so a chain of seven keeps
         // the pills of a row apart instead of running them into one another.
-        const seven: Diagram = {
-            kind: "graph",
-            caption: "seven",
-            nodes: ["one", "two", "three", "four", "five", "six", "seven"].map((label) => ({ label })),
-        };
         const bs = boxes(seven);
         expect(bs.length).toBe(7);
         for (const b of bs) expect(b.x + b.w).toBeLessThanOrEqual(VIEW.w);
-        for (let i = 0; i < bs.length; i++) {
-            for (let j = i + 1; j < bs.length; j++) {
-                const a = bs[i],
-                    b = bs[j];
-                const apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
-                expect(apart).toBe(true);
-            }
+        expectNoOverlap(bs);
+    });
+
+    test("the site's drawing rules hold for the graphs", () => {
+        for (const d of [six, seven, chain(2), chain(3), chain(4)]) {
+            expectBoxesOnSheet(d);
+            expectLabelsFit(d);
+            expectNoOverlap(boxes(d));
+            expectTextClear(d);
         }
+    });
+
+    test("a chain too long for the sheet keeps its labels whole", () => {
+        // Ten pills this wide cannot share a row, but a label that wrapped would
+        // be taller, and a taller pill's rounded ends would eat the text.
+        const long: Diagram = {
+            kind: "graph",
+            caption: "long chain",
+            nodes: Array.from({ length: 10 }, (_, i) => ({ label: "DEP GRAPH", sub: `step ${i}` })),
+        };
+        for (const b of boxes(long)) {
+            expect(b.lines.length).toBe(1);
+            expect(labelWidth(b.lines[0]) + b.h * 0.6).toBeLessThanOrEqual(b.w);
+        }
+    });
+
+    test("a chain longer than the sheet still gives every pill a width", () => {
+        const long: Diagram = {
+            kind: "graph",
+            caption: "very long chain",
+            nodes: Array.from({ length: 60 }, (_, i) => ({ label: `n${i}` })),
+        };
+        for (const b of boxes(long)) expect(b.w).toBeGreaterThan(0);
     });
 });
 

@@ -420,23 +420,55 @@ function snake(nodes: SchematicNode[], loop: boolean): Mark[] {
     return marks;
 }
 
+/** A point held on the flat part of a round box's edge. The rounded ends of a
+ *  pill eat h/2 off each side, so the flat runs from x + h/2 to x + w - h/2; a
+ *  pill narrower than it is tall has no flat at all, and its middle is all
+ *  there is to land on. */
+function flatEdge(v: number, x: number, w: number, h: number): number {
+    const lo = x + h / 2;
+    const hi = x + w - h / 2;
+    if (lo > hi) return x + w / 2;
+    return Math.min(Math.max(v, lo), hi);
+}
+
 /** A graph: pill nodes zigzagging between two rows, each joined to the next by a
  *  diagonal edge, so the drawing reads as a path through a graph, not a conveyor. */
 function zigzag(nodes: SchematicNode[]): Mark[] {
     const n = nodes.length;
     // A pill wider than this reads as a slab rather than a node.
     const maxW = 92;
+    // The gap between two pills of the same row.
+    const gap = 12;
+    const hasSub = nodes.some((node) => node.sub);
+    // The height of a pill whose label sits on one line.
+    const oneLine = boxHeight(1, hasSub);
     // The chain of pills has to fit the sheet, and two pills of a row sit two steps
     // apart, so a step is half a pill plus the gap between them. The pill's width
     // follows from the number of nodes: the chain uses the whole sheet and the
     // row's gap is kept, so a chain too long for the sheet gets a narrower pill
     // rather than pills that run into one another.
-    const gap = 12;
-    const w = Math.min(maxW, (2 * (VIEW.w - EDGE * 2) - gap * (n - 1)) / (n + 1));
+    const sheet = (2 * (VIEW.w - EDGE * 2) - gap * (n - 1)) / (n + 1);
+    // A pill has to hold its own label too: a label that wraps makes the pill
+    // taller, and a taller pill's rounded ends eat into the flat part its words
+    // sit on. The label's need is therefore a floor under the width, and the
+    // height it assumes is the one-line height.
+    const need = Math.max(
+        0,
+        ...nodes.map((node) => labelWidth(node.label) + oneLine * 0.6),
+        ...nodes.map((node) => (node.sub ? subWidth(node.sub) + PAD_X * 2 : 0)),
+    );
+    // So the pill is never wider than a slab, never narrower than the sheet's
+    // share of the chain, never narrower than its own label needs (nor than it
+    // is tall, which keeps a flat edge for a wire to land on), and never a
+    // negative width at all. A chain too long for the sheet to hold both its
+    // labels and its row's gap gets the wider pill: the words stay whole and
+    // legible, and the pills of a row run into one another instead, which is a
+    // chain the sheet cannot draw either way.
+    const w = Math.min(maxW, Math.max(sheet, need, oneLine));
     const step = n > 1 ? (VIEW.w - EDGE * 2 - w) / (n - 1) : 0;
     const max = capacity(w);
     const wrapped = nodes.map((node) => wrap(node.label, max));
-    const h = boxHeight(Math.max(...wrapped.map((l) => l.length)), nodes.some((node) => node.sub));
+    const h = boxHeight(Math.max(...wrapped.map((l) => l.length)), hasSub);
     const rowGap = 46;
     const top = (VIEW.h - (h * 2 + rowGap)) / 2;
     const pos = nodes.map((_, i) => ({ x: EDGE + i * step, y: i % 2 === 0 ? top : top + h + rowGap }));
@@ -448,14 +480,17 @@ function zigzag(nodes: SchematicNode[]): Mark[] {
         const a = pos[i];
         const b = pos[i + 1];
         const down = b.y > a.y;
-        // The edge spans the overlap of the two pills: it leaves the pill it comes
-        // from at the next pill's left end, and lands on the next pill directly
-        // under the right-hand end of the pill it came from. So the arrowhead sits
-        // exactly where that pill ended, and the two edges of a pill meet either
-        // side of its middle.
-        const x1 = b.x;
+        // The edge's ends sit on the flat part of the edge they belong to: the
+        // tail on the pill it leaves, the head on the pill it enters. A pill's
+        // rounded ends eat h/2 off each side, so its flat part runs from
+        // x + h/2 to x + w - h/2. The ends are clamped into that flat rather
+        // than assumed to fall on it, because two pills only overlap when the
+        // step is shorter than the pill: on a short chain the step is much
+        // longer, and the ends would float in the gap and the arrow would point
+        // back up the chain.
+        const x1 = flatEdge(b.x, a.x, w, h);
         const y1 = down ? a.y + h : a.y;
-        const x2 = a.x + w;
+        const x2 = flatEdge(a.x + w, b.x, w, h);
         const y2 = down ? b.y : b.y + h;
         const seg = route([[x1, y1], [x2, y2]]);
         marks.push({
