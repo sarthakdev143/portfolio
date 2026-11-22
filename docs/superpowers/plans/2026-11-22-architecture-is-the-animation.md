@@ -164,7 +164,9 @@ git commit -m "feat(schematic): one wire geometry for both renderers"
 
 ## Task 2: `zigzag` lays out six nodes
 
-8x's graph has six nodes. `zigzag` has only ever laid out three (seekcode): it hard-codes a 92-unit pill and a 52-unit gap, which for six nodes puts each edge's ends *inside* the neighbouring pill.
+8x's graph has six nodes, and `zigzag` has to lay them out without the edges' ends buried inside the neighbouring pills. *Correction after Task 2:* the plan originally said "`zigzag` has only ever laid out three (seekcode)" — that is stale. Seekcode's diagram has had six nodes since commit `7c4b05c`, and its five wires already fit the sheet. What was actually broken was that `zigzag` hard-coded a 92-unit pill (so a seven-node chain put its pills 86.7 units apart while each was 92 wide — they overlapped) and that each edge left and landed 10 units either side of a pill's centre, which put both ends *inside* the pills. Task 2 fixes both.
+
+*The plan also said "the pill must shrink and the gap tighten" for six nodes. That is not possible: an existing rule in `lib/schematic.test.ts` requires `labelWidth(line) + h · 0.6 ≤ w`, and seekcode's longest label ("DEP GRAPH") with a sub-bearing needs `w ≥ 88.8`, so a six-node chain gets the full 92-unit pill. The width only shrinks when the chain is longer than the sheet can hold.*
 
 **Files:**
 - Modify: `lib/schematic.ts:279-302` (`zigzag`)
@@ -338,6 +340,11 @@ The heart of the idea: a project's `Diagram` becomes a 3D particle field.
   - **Wires** become streams along the wire's curve, sampled with `sampleWire`. A particle's position on the wire advances over time; the shader carries the phase.
   - **Ink.** `0` for structure (a particle in a box), `1` for flow (a particle on a wire). Nothing spins: `spin` is all zeros.
   - **Determinism.** The same `(n, d, layout, seed)` always gives the same arrays.
+  - **Geometries are immutable.** Task 1 froze every geometry's points, so a
+    consumer that wants to scale or offset one must copy the points first
+    (`pts.map((p) => [x * s, y * s])`) — mutating a geometry throws in strict
+    mode rather than silently moving the curve. `archShape` scales points into
+    world space, so **it copies rather than mutates**.
 
 - [ ] **Step 1: Write the failing tests**
 
