@@ -329,11 +329,11 @@ describe("a wire's geometry", () => {
               "M304 80.5 L304 104.5",
             ],
             "seekcode": [
-              "M60 82 L92 128",
-              "M112 128 L144 82",
-              "M164 82 L196 128",
-              "M216 128 L248 82",
-              "M268 82 L300 128",
+              "M56 82 L96 128",
+              "M108 128 L148 82",
+              "M160 82 L200 128",
+              "M212 128 L252 82",
+              "M264 82 L304 128",
             ],
             "sentinel-c2": [
               "M108 114 L252 114",
@@ -445,6 +445,70 @@ describe.each(all)("%s schematic", (_slug, diagram) => {
         const text = describeDiagram(diagram);
         for (const n of nodesOf(diagram)) expect(text).toContain(n.label);
         expect(text).toContain(diagram.caption);
+    });
+});
+
+describe("zigzag", () => {
+    const six: Diagram = {
+        kind: "graph",
+        caption: "agent graph",
+        nodes: [
+            { label: "plan" },
+            { label: "worktree" },
+            { label: "ci" },
+            { label: "ai review" },
+            { label: "sec audit" },
+            { label: "merge" },
+        ],
+    };
+
+    test("six nodes do not overlap", () => {
+        const bs = boxes(six);
+        for (let i = 0; i < bs.length; i++) {
+            for (let j = i + 1; j < bs.length; j++) {
+                const a = bs[i],
+                    b = bs[j];
+                const apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+                expect(apart).toBe(true);
+            }
+        }
+    });
+
+    test("a wire starts at the edge of the box it leaves", () => {
+        const marks = layoutDiagram(six).marks;
+        const bs = boxes(six);
+        for (const m of marks) {
+            if (m.kind !== "wire") continue;
+            const head = m.head;
+            if (!head) continue;
+            const from = bs.find((b) => Math.abs(b.x + b.w - head.x) < 0.01);
+            expect(from).toBeDefined();
+        }
+    });
+
+    test("every node label fits its pill without wrapping", () => {
+        for (const b of boxes(six)) expect(b.lines.length).toBe(1);
+    });
+
+    test("a longer chain of pills still fits the sheet", () => {
+        // The pill's width follows the number of nodes, so a chain of seven keeps
+        // the pills of a row apart instead of running them into one another.
+        const seven: Diagram = {
+            kind: "graph",
+            caption: "seven",
+            nodes: ["one", "two", "three", "four", "five", "six", "seven"].map((label) => ({ label })),
+        };
+        const bs = boxes(seven);
+        expect(bs.length).toBe(7);
+        for (const b of bs) expect(b.x + b.w).toBeLessThanOrEqual(VIEW.w);
+        for (let i = 0; i < bs.length; i++) {
+            for (let j = i + 1; j < bs.length; j++) {
+                const a = bs[i],
+                    b = bs[j];
+                const apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+                expect(apart).toBe(true);
+            }
+        }
     });
 });
 

@@ -424,14 +424,22 @@ function snake(nodes: SchematicNode[], loop: boolean): Mark[] {
  *  diagonal edge, so the drawing reads as a path through a graph, not a conveyor. */
 function zigzag(nodes: SchematicNode[]): Mark[] {
     const n = nodes.length;
-    const w = 92;
-    const spacing = n > 1 ? (VIEW.w - EDGE * 2 - w) / (n - 1) : 0;
+    // A pill wider than this reads as a slab rather than a node.
+    const maxW = 92;
+    // The chain of pills has to fit the sheet, and two pills of a row sit two steps
+    // apart, so a step is half a pill plus the gap between them. The pill's width
+    // follows from the number of nodes: the chain uses the whole sheet and the
+    // row's gap is kept, so a chain too long for the sheet gets a narrower pill
+    // rather than pills that run into one another.
+    const gap = 12;
+    const w = Math.min(maxW, (2 * (VIEW.w - EDGE * 2) - gap * (n - 1)) / (n + 1));
+    const step = n > 1 ? (VIEW.w - EDGE * 2 - w) / (n - 1) : 0;
     const max = capacity(w);
     const wrapped = nodes.map((node) => wrap(node.label, max));
     const h = boxHeight(Math.max(...wrapped.map((l) => l.length)), nodes.some((node) => node.sub));
     const rowGap = 46;
     const top = (VIEW.h - (h * 2 + rowGap)) / 2;
-    const pos = nodes.map((_, i) => ({ x: EDGE + i * spacing, y: i % 2 === 0 ? top : top + h + rowGap }));
+    const pos = nodes.map((_, i) => ({ x: EDGE + i * step, y: i % 2 === 0 ? top : top + h + rowGap }));
     const marks: Mark[] = [];
     nodes.forEach((node, i) => {
         const plate: Plate | undefined = i === 0 ? "blue" : i === n - 1 ? "orange" : undefined;
@@ -440,9 +448,14 @@ function zigzag(nodes: SchematicNode[]): Mark[] {
         const a = pos[i];
         const b = pos[i + 1];
         const down = b.y > a.y;
-        const x1 = a.x + w / 2 + 10;
+        // The edge spans the overlap of the two pills: it leaves the pill it comes
+        // from at the next pill's left end, and lands on the next pill directly
+        // under the right-hand end of the pill it came from. So the arrowhead sits
+        // exactly where that pill ended, and the two edges of a pill meet either
+        // side of its middle.
+        const x1 = b.x;
         const y1 = down ? a.y + h : a.y;
-        const x2 = b.x + w / 2 - 10;
+        const x2 = a.x + w;
         const y2 = down ? b.y : b.y + h;
         const seg = route([[x1, y1], [x2, y2]]);
         marks.push({
