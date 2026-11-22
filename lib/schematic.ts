@@ -189,7 +189,8 @@ function corner(pts: readonly Pt[], i: number, r: number): { a: Pt; c: Pt; b: Pt
 
 /** An orthogonal route through `pts`, its corners rounded by `r`, and the geometry it draws. */
 export function route(pts: readonly Pt[], r = 7): { d: string; geom: WireGeom } {
-    if (pts.length < 2) return { d: "", geom: { kind: "poly", pts, r } };
+    // A route of fewer than two points draws nothing, so it carries no geometry either.
+    if (pts.length < 2) return { d: "", geom: { kind: "poly", pts: [], r } };
     const out = [`M${r1(pts[0][0])} ${r1(pts[0][1])}`];
     for (let i = 1; i < pts.length - 1; i++) {
         const { a, c, b } = corner(pts, i, r);
@@ -197,15 +198,20 @@ export function route(pts: readonly Pt[], r = 7): { d: string; geom: WireGeom } 
     }
     const [lx, ly] = pts[pts.length - 1];
     out.push(`L${r1(lx)} ${r1(ly)}`);
-    return { d: out.join(" "), geom: { kind: "poly", pts, r } };
+    // The geometry keeps its own copy of the points, so a caller changing the array
+    // it passed in cannot leave the walked curve out of step with the drawn one.
+    return { d: out.join(" "), geom: { kind: "poly", pts: pts.map((p): Pt => [p[0], p[1]]), r } };
 }
 
 /** A horizontal S-curve from one port to another (a fan's wire), and the geometry it draws. */
 export function curve(x1: number, y1: number, x2: number, y2: number): { d: string; geom: WireGeom } {
     const mx = (x1 + x2) / 2;
+    const p: readonly [Pt, Pt, Pt, Pt] = [[x1, y1], [mx, y1], [mx, y2], [x2, y2]];
+    // The path is written from the control points the geometry holds, so the drawn
+    // curve and the walked curve cannot be two different expressions of one idea.
     return {
-        d: `M${r1(x1)} ${r1(y1)} C${r1(mx)} ${r1(y1)} ${r1(mx)} ${r1(y2)} ${r1(x2)} ${r1(y2)}`,
-        geom: { kind: "bezier", p: [[x1, y1], [mx, y1], [mx, y2], [x2, y2]] },
+        d: `M${r1(p[0][0])} ${r1(p[0][1])} C${r1(p[1][0])} ${r1(p[1][1])} ${r1(p[2][0])} ${r1(p[2][1])} ${r1(p[3][0])} ${r1(p[3][1])}`,
+        geom: { kind: "bezier", p },
     };
 }
 
@@ -214,7 +220,9 @@ export function curve(x1: number, y1: number, x2: number, y2: number): { d: stri
 /** A wire flattened into points, with the length walked to reach each. */
 type Track = { pts: Pt[]; cum: number[] };
 
-/** How finely a corner's arc is sampled. */
+/** How finely a corner's arc is sampled. The flattening error grows with the arc's
+ *  size, so this is tuned to today's sheet (360 units, r = 7) where it stays under
+ *  0.05 units: a bigger canvas, or a larger `r`, means revisiting this. */
 const ARC_STEPS = 16;
 /** How finely a Bézier is sampled. */
 const BEZIER_STEPS = 64;
@@ -289,7 +297,8 @@ export function sampleWire(g: WireGeom, t: number): Pt {
     if (n === 1) return pts[0];
     const total = cum[n - 1];
     if (total <= 0) return pts[0];
-    const want = Math.min(Math.max(t, 0), 1) * total;
+    // A `t` that is not a number is the start of the wire, not a hole in it.
+    const want = (Number.isFinite(t) ? Math.min(Math.max(t, 0), 1) : 0) * total;
     let lo = 0;
     let hi = n - 1;
     while (hi - lo > 1) {
