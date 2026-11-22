@@ -1,5 +1,6 @@
-import { expect, test } from "vitest";
-import { PROJECTS, BIRTH } from "./config";
+import { describe, expect, test } from "vitest";
+import { PROJECTS, BIRTH, EIGHTX_DIAGRAM } from "./config";
+import { layoutDiagram, type BoxMark } from "./schematic";
 // 8x is an experience entry (EXPERIENCE_DATA[0]), not a project, so PROJECTS holds three flagships.
 test("flagship projects", () =>
   expect(PROJECTS.filter(p => p.tier === "flagship").map(p => p.slug)).toEqual(["downbeat","doomscroller","oss-scout"]));
@@ -34,3 +35,24 @@ test("PDF research: three bugs, a medium-severity self-assessed ReportLab bug, n
 });
 test("SentinelC2 is framed as authorised testing", () =>
   expect(bySlug("sentinel-c2").hook).toMatch(/authorised testing/));
+
+describe("EIGHTX_DIAGRAM", () => {
+  test("is a six-node graph", () => {
+    expect(EIGHTX_DIAGRAM.kind).toBe("graph");
+    expect("nodes" in EIGHTX_DIAGRAM && EIGHTX_DIAGRAM.nodes.length).toBe(6);
+  });
+
+  test("lays out without overlapping boxes", () => {
+    const bs = layoutDiagram(EIGHTX_DIAGRAM).marks.filter((m) => m.kind === "box");
+    expect(bs.length).toBe(6);
+    for (let i = 0; i < bs.length; i++)
+      for (let j = i + 1; j < bs.length; j++) {
+        const a = bs[i] as BoxMark, b = bs[j] as BoxMark;
+        expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true);
+      }
+  });
+
+  test("is not a PROJECTS entry, so the work index is unchanged", () => {
+    expect(PROJECTS.some((p) => p.slug === "8x")).toBe(false);
+  });
+});

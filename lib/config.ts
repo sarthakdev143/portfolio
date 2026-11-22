@@ -350,6 +350,23 @@ export const PROJECTS: Project[] = [
     },
 ];
 
+// 8x is an experience entry (EXPERIENCE_DATA[0]), not a project, so its diagram
+// lives here rather than in PROJECTS: the work index must not gain a card.
+// The chain is the delivery pipeline I ran there — a planner briefs coding agents
+// in isolated worktrees, and every merge passes three gates.
+export const EIGHTX_DIAGRAM: Diagram = {
+    kind: "graph",
+    caption: "three gates before every merge",
+    nodes: [
+        { label: "plan", sub: "planner" },
+        { label: "worktree", sub: "isolated" },
+        { label: "ci", sub: "green" },
+        { label: "ai review", sub: "reviewed" },
+        { label: "sec audit", sub: "scanned" },
+        { label: "merge", sub: "shipped" },
+    ],
+};
+
 export const SKILLS = [
     { category: "Languages", items: ["Java", "Go", "Python", "TypeScript", "JavaScript", "Node.js", "Nim"] },
     {
