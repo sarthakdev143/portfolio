@@ -361,7 +361,7 @@ The heart of the idea: a project's `Diagram` becomes a 3D particle field.
   export const ARCH_SCALE = 0.01;   // world units per layout unit
   export const ARCH_WIDTH = 3.6;    // world units, the 360-unit sheet
   export const ARCH_HEIGHT = 2.1;   // world units, the 210-unit sheet
-  export const ARCH_STROKE = 4;     // layout units, the width a wire is drawn at
+  export const ARCH_STROKE = 2 * WIRE_THICKNESS;   // layout units, the width a wire is drawn at
   export function seedFor(slug: string): number;
   export function archShape(n: number, d: Diagram, layout: Layout, seed: number): Shape;
   ```
@@ -403,8 +403,11 @@ The heart of the idea: a project's `Diagram` becomes a 3D particle field.
   one-node `stack` lays out with **two** wires — `layers()` draws a stem and
   a tip — so "give every wire at least one particle" and that test are
   mutually unsatisfiable. **Flow is a wire that meets the architecture** (one
-  of its ends lies on a box's edge), **and a diagram with fewer than two
-  components has no flow at all.** The rule excludes exactly the
+  of its ends lies on a box's edge), **and a drawing with fewer than two
+  boxes has no flow at all.** The rule asks the *drawing*, not the diagram's
+  shape: a hand-written count of the diagram's components was replaced by
+  `boxes.length < 2`, because "is there anywhere for flow to go?" is answered
+  by what was drawn. The rule excludes exactly the
   annotations — the stack's "×N" repeat bracket and the channel's two
   direction arrows. Across all eleven diagrams it excludes **three** wires,
   and **no wire that connects two components is ever excluded**.
@@ -491,9 +494,10 @@ In `components/morph/arch.ts`:
 1. `seedFor(slug)` — a small string hash (FNV-1a) returning a 32-bit integer. The same project must draw the same field in every slot and every role, so the seed comes from the slug, never from the slot.
 2. `archShape(n, d, layout, seed)`:
    - Collect the layout's boxes and wires.
+   - **Flow is what is attached to the architecture.** A wire is flow when one of its ends lies on a box's edge; a wire that meets no box is an annotation (the stack's "×N" bracket, the channel's direction arrows) and carries nothing. A drawing with fewer than two boxes has nothing to flow between, so its field is all structure.
    - Split `n` between them: a box's share is proportional to its **area**; a wire's share is proportional to its sampled **length times the width it is drawn at** (`STROKE`, in layout units). Give every wire at least one particle when `n` allows.
    - For a box, scatter particles uniformly inside its footprint with a seeded jitter, and push them onto the z-jitter.
-   - For a wire, scatter particles along the curve by `sampleWire(g, t)` with `t` uniform in `[0, 1]`, jittered off the curve by a small seeded amount so the stream has thickness.
+   - For a wire, scatter particles along the curve by `sampleWire(g, t)` with `t` uniform in `[0, 1]`, jittered **perpendicular to the curve** by a small seeded amount so the stream has thickness. The jitter must be perpendicular, not axis-aligned: an axis-aligned square of side `STROKE` covers a band of perpendicular width `STROKE × (|sin θ| + |cos θ|)`, which is up to `STROKE × √2` on a 45° wire, and the stream would then be up to 29% sparser than the model on the diagonal diagrams.
    - Write `ink` as 0 for boxes and 1 for wires; `spin` as zeros.
 3. Keep the module pure — no DOM, no WebGL, no `Math.random`. Use `seeded(seed)` from `./shapes`.
 
