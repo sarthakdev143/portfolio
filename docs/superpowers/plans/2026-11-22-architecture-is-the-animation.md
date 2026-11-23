@@ -556,7 +556,7 @@ In `components/morph/force.ts`:
    - `d = (px - mx, py - my)`, `dist = |d|`.
    - If `dist > p.radius`, return `{ dx: 0, dy: 0 }`.
    - **Radial:** `falloff = 1 - dist / p.radius`, shaped smooth, scaled by `p.strength`.
-   - **Depth:** divide the radial amount by the particle's distance from the camera plane, so a particle nearer the camera is pushed further in world units and its *screen* footprint matches. `pz` is the particle's z; the camera sits at `z = 11` looking at the origin, so the depth factor is `(11 - pz) / 11`.
+   - **Depth:** scale the radial amount by the particle's **distance from the camera**, so the disturbance covers the same *screen* distance at every depth. `pz` is the particle's z; the camera sits at `z = 11` looking at the origin, so the distance is `(11 - pz)` and the depth factor is `(11 - pz) / 11`. A particle further from the camera needs a **larger** world push to move the same number of pixels, because a world push `d` at distance `D` covers `f·d/D` on screen — so `d ∝ D`. *The brief's prose said "divide by the particle's distance from the camera plane" and "a particle nearer the camera is pushed further in world units"; both contradict the formula the brief itself gives and the test it pins. The formula and the test are the spec.*
    - **Tangential:** add the perpendicular of `d`, `(−dy, dx) / dist`, scaled by `p.swirl` and the same falloff.
    - **Momentum:** the displacement is the *target* offset; the spring and damping terms describe how the particle arrives there. Expose them as `p.spring` and `p.damping` and use them to compute a velocity-carrying term: the returned offset is `target * spring`, and the caller integrates `velocity = (velocity + (offset - current) * spring) * damping`.
 
@@ -569,7 +569,7 @@ In `components/morph/stage.ts`:
 1. Replace the block at `:91-93` with the GLSL equivalent of `repulsion`, using `FORCE`'s values as the constants (either as GLSL `const` literals or as uniforms fed from `FORCE` — uniforms are better, so there is one source of truth).
 2. Add the momentum: a per-particle velocity needs somewhere to live. **Use a second ping-pong render target** carrying `(velocity, offset)` per particle; each frame the offset is integrated toward the repulsion target with the spring and damping above.
 3. Fix the mouse: compute it in **camera space**. The camera leans (`camera.position.x = cam.x`, `:280-282`), so subtract the camera's x and y from the mouse's world position before it reaches the shader, and divide by the camera's distance so a leaning camera does not shift the disturbance off the cursor.
-4. Make the radius proportional to the scene's scale: pass `radius = sceneScale * FORCE.radius` rather than a fixed 1.3.
+4. Make the radius proportional to the scene's scale: pass `radius = sceneScale * FORCE.radius` rather than a fixed 1.3. `sceneScale` is the stage's existing per-scene scale uniform, `uScale[sceneIndex]` (`components/morph/stage.ts:190,223`), which already carries the name's fit-to-width scale at `:225`.
 
 - [ ] **Step 5: Run the tests to verify they pass**
 
