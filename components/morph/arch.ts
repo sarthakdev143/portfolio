@@ -25,11 +25,11 @@ const CENTRE_Y = 105;
 const BOX_DEPTH = 0.12;
 /** How deep a wire's stream is, in world units. */
 const WIRE_DEPTH = 0.05;
-/** How thick a wire's stream is, in layout units (2 units = 0.02 world units). */
+/** How far either side of its curve a wire's stream spreads, in layout units. */
 const WIRE_THICKNESS = 2;
 /**
  * The width a wire's stream is drawn at, in layout units: the curve is jittered
- * by ±WIRE_THICKNESS, so the band the stream covers is this wide.
+ * by ±WIRE_THICKNESS across it, so the band the stream covers is this wide.
  *
  * A wire's share of the field is proportional to the area it is drawn over —
  * its length times this width — which is the same measure a box's share is
@@ -38,6 +38,8 @@ const WIRE_THICKNESS = 2;
  * out sparser than the structure by exactly this factor, for every diagram.
  */
 export const ARCH_STROKE = 2 * WIRE_THICKNESS;
+/** How far either side of a particle the curve's tangent is looked for, in curve fractions. */
+const TANGENT_STEP = 0.002;
 /** How finely a wire is measured to find its length. */
 const LENGTH_STEPS = 64;
 /** How close a point must be to a box's edge to count as meeting it, in layout units. */
@@ -121,6 +123,24 @@ function wireLength(g: WireGeom): number {
         prev = p;
     }
     return len;
+}
+
+/**
+ * The direction of the curve at `t`, from the points either side of it.
+ *
+ * `sampleWire` clamps a `t` outside [0, 1] to the wire's ends, so the two
+ * samples either side of an end still straddle it: at the start, the "before"
+ * point is the start itself and the "after" point is ahead of it, and at the
+ * end the other way round. A wire with no length has no direction, and its
+ * particles sit on it.
+ */
+function tangentAt(g: WireGeom, t: number): Pt {
+    const before = sampleWire(g, t - TANGENT_STEP);
+    const after = sampleWire(g, t + TANGENT_STEP);
+    const dx = after[0] - before[0];
+    const dy = after[1] - before[1];
+    const len = Math.hypot(dx, dy);
+    return len > 0 ? [dx / len, dy / len] : [0, 0];
 }
 
 // ── The allocation ──────────────────────────────────────────────────────────
@@ -221,9 +241,16 @@ export function archShape(n: number, d: Diagram, layout: Layout, seed: number): 
         } else {
             const w = part.wire;
             for (let c = 0; c < count && i < n; c++, i++) {
-                const p = sampleWire(w.geom, r());
-                pos[i * 3] = worldX(p[0] + (r() - 0.5) * 2 * WIRE_THICKNESS);
-                pos[i * 3 + 1] = worldY(p[1] + (r() - 0.5) * 2 * WIRE_THICKNESS);
+                const t = r();
+                const p = sampleWire(w.geom, t);
+                // The jitter runs across the wire, not along the axes: a pen of
+                // constant width draws a constant-width line whatever angle it
+                // is drawn at. An axis-aligned jitter would spread the stream
+                // over a band up to √2 wider than the stroke on a diagonal.
+                const [tx, ty] = tangentAt(w.geom, t);
+                const off = (r() - 0.5) * 2 * WIRE_THICKNESS;
+                pos[i * 3] = worldX(p[0] - ty * off);
+                pos[i * 3 + 1] = worldY(p[1] + tx * off);
                 pos[i * 3 + 2] = (r() - 0.5) * 2 * WIRE_DEPTH;
                 ink[i] = 1;
             }

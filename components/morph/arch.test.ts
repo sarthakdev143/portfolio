@@ -64,6 +64,17 @@ const worldY = (y: number) => (105 - y) * ARCH_SCALE;
 /** How close a particle has to be to a curve to count as riding it (world units). */
 const ON_WIRE = 3 * ARCH_SCALE;
 
+/** The budget the site runs the swarm at (components/morph/stage.ts). */
+const SHIPPING = 14000;
+
+/** The stream's half-width, in world units: the jitter runs across the wire. */
+const HALF_STROKE = (ARCH_STROKE / 2) * ARCH_SCALE;
+/**
+ * A quarter over the half-stroke, for the sampling error — and well under the
+ * 2√2 an axis-aligned jitter of the same size reaches on a diagonal wire.
+ */
+const SPREAD_LIMIT = 1.25 * HALF_STROKE;
+
 /** How close a point must be to a box's edge to count as meeting it (layout units). */
 const EDGE_EPS = 0.5;
 
@@ -130,6 +141,32 @@ const flowOn = (s: Shape, w: WireMark): number => {
   return hits;
 };
 
+/** A wire's curve, densely sampled, in world units. */
+const polylineOf = (w: WireMark, steps = 256): [number, number][] => {
+  const out: [number, number][] = [];
+  for (let i = 0; i <= steps; i++) {
+    const p = sampleWire(w.geom, i / steps);
+    out.push([worldX(p[0]), worldY(p[1])]);
+  }
+  return out;
+};
+
+/** The distance from a point to a polyline — the point to the nearest segment. */
+const distanceTo = (x: number, y: number, line: [number, number][]): number => {
+  let best = Infinity;
+  for (let i = 0; i < line.length - 1; i++) {
+    const [ax, ay] = line[i];
+    const [bx, by] = line[i + 1];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.min(Math.max(((x - ax) * dx + (y - ay) * dy) / len2, 0), 1) : 0;
+    const d = Math.hypot(x - (ax + dx * t), y - (ay + dy * t));
+    if (d < best) best = d;
+  }
+  return best;
+};
+
 describe("the field is the architecture", () => {
   test("a different seed draws a different field", () => {
     const other = archShape(n, EIGHTX_DIAGRAM, layout, seedFor("downbeat"));
@@ -191,6 +228,25 @@ describe("the field is the architecture", () => {
         expect(flowOn(s, w)).toBeGreaterThanOrEqual(1);
       }
     }
+  });
+
+  test("the stream spreads across the wire, not across the axes", () => {
+    // A pen of constant width draws a constant-width line whatever angle it is
+    // drawn at, so a particle on a wire lies within the stroke of that wire's
+    // curve. An axis-aligned jitter would spread the stream across the axes
+    // instead, and reach 2√2 across a 45° wire.
+    const s = archShape(SHIPPING, EIGHTX_DIAGRAM, layout, seedFor("8x"));
+    const curves = flowOf(layout).map((w) => polylineOf(w));
+    let checked = 0;
+    for (let i = 0; i < SHIPPING; i++) {
+      if (s.ink[i] !== 1) continue;
+      checked++;
+      const x = s.pos[i * 3];
+      const y = s.pos[i * 3 + 1];
+      const nearest = Math.min(...curves.map((c) => distanceTo(x, y, c)));
+      expect(nearest).toBeLessThanOrEqual(SPREAD_LIMIT);
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 
   test("a stream is as dense as the cloud it runs through", () => {
