@@ -378,6 +378,40 @@ The heart of the idea: a project's `Diagram` becomes a 3D particle field.
     mode rather than silently moving the curve. `archShape` scales points into
     world space, so **it copies rather than mutates**.
 
+  *Correction after Task 4 — the allocation.* The contract said boxes take a
+  share proportional to their **area** and wires a share proportional to their
+  **sampled length**. That compares a 2D quantity to a 1D one, and the
+  consequence is not diagram-specific: the projected density of a wire's
+  stream against its boxes' clouds works out to exactly `1 / STROKE` — where
+  `STROKE` is the width a wire is drawn at, in layout units — for **every**
+  diagram. Measured, the ratio was 0.250 across all eleven diagrams, because
+  a box spreads `area` particles over `area` while a wire spread `length`
+  particles over `length × STROKE`. The flow was therefore structurally 4×
+  sparser than the structure, by construction. Wires are now weighed by
+  **`length × STROKE`**, so a stream's projected density matches its boxes'
+  cloud. Flow shares become ~4.9% (8x), ~5.7% (downbeat), ~5.4% (oss-scout),
+  ~10.9% (doomscroller) at `n = 30000`.
+
+  *Correction after Task 4 — what counts as flow.* The brief's test `a
+  diagram with no wires still fills its boxes` rests on a false premise: a
+  one-node `stack` lays out with **two** wires — `layers()` draws a stem and
+  a tip — so "give every wire at least one particle" and that test are
+  mutually unsatisfiable. **Flow is a wire that meets the architecture** (one
+  of its ends lies on a box's edge), **and a diagram with fewer than two
+  components has no flow at all.** The rule excludes exactly the
+  annotations — the stack's "×N" repeat bracket and the channel's two
+  direction arrows. Across all eleven diagrams it excludes **three** wires,
+  and **no wire that connects two components is ever excluded**.
+
+  *Correction after Task 4 — the shuffle.* The field is **shuffled**
+  (Fisher–Yates over `pos` and `ink`) before it is returned. This is the
+  house rule already written into `components/morph/shapes.ts:4-5` — shapes
+  are "shuffled so a morph is a swarm, not blocks sliding across" — and it is
+  required: without it, particle *i* of one scene pairs systematically with
+  particle *i* of the next, so the ink would flip blue→orange all at once.
+  Measured: the index-matched correlation between two diagrams' fields is
+  0.011 shuffled against 0.837 unshuffled.
+
 - [ ] **Step 1: Write the failing tests**
 
 Create `components/morph/arch.test.ts`:
@@ -451,7 +485,7 @@ In `components/morph/arch.ts`:
 1. `seedFor(slug)` — a small string hash (FNV-1a) returning a 32-bit integer. The same project must draw the same field in every slot and every role, so the seed comes from the slug, never from the slot.
 2. `archShape(n, d, layout, seed)`:
    - Collect the layout's boxes and wires.
-   - Split `n` between them by area: boxes get a share proportional to their area, wires get a share proportional to their sampled length. Give every wire at least one particle when `n` allows.
+   - Split `n` between them: a box's share is proportional to its **area**; a wire's share is proportional to its sampled **length times the width it is drawn at** (`STROKE`, in layout units). Give every wire at least one particle when `n` allows.
    - For a box, scatter particles uniformly inside its footprint with a seeded jitter, and push them onto the z-jitter.
    - For a wire, scatter particles along the curve by `sampleWire(g, t)` with `t` uniform in `[0, 1]`, jittered off the curve by a small seeded amount so the stream has thickness.
    - Write `ink` as 0 for boxes and 1 for wires; `spin` as zeros.
