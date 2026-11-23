@@ -2,7 +2,8 @@ import { describe, expect, test } from "vitest";
 import { EIGHTX_DIAGRAM, PROJECTS } from "@/lib/config";
 import { layoutDiagram, sampleWire } from "@/lib/schematic";
 import type { BoxMark, Diagram, Layout, WireMark } from "@/lib/schematic";
-import { ARCH_HEIGHT, ARCH_SCALE, ARCH_WIDTH, archShape, seedFor } from "./arch";
+import { ARCH_HEIGHT, ARCH_SCALE, ARCH_STROKE, ARCH_WIDTH, archShape, seedFor } from "./arch";
+import type { Shape } from "./shapes";
 
 const n = 2000;
 const layout = layoutDiagram(EIGHTX_DIAGRAM);
@@ -63,8 +64,35 @@ const worldY = (y: number) => (105 - y) * ARCH_SCALE;
 /** How close a particle has to be to a curve to count as riding it (world units). */
 const ON_WIRE = 3 * ARCH_SCALE;
 
+/** How close a point must be to a box's edge to count as meeting it (layout units). */
+const EDGE_EPS = 0.5;
+
 const boxesOf = (l: Layout): BoxMark[] => l.marks.filter((m): m is BoxMark => m.kind === "box");
 const wiresOf = (l: Layout): WireMark[] => l.marks.filter((m): m is WireMark => m.kind === "wire");
+
+/** Is the point on the edge of the box? The layout's wires meet boxes on their edges. */
+const onEdge = (b: BoxMark, x: number, y: number): boolean => {
+  const inX = x >= b.x - EDGE_EPS && x <= b.x + b.w + EDGE_EPS;
+  const inY = y >= b.y - EDGE_EPS && y <= b.y + b.h + EDGE_EPS;
+  const side = Math.abs(x - b.x) <= EDGE_EPS || Math.abs(x - (b.x + b.w)) <= EDGE_EPS;
+  const cap = Math.abs(y - b.y) <= EDGE_EPS || Math.abs(y - (b.y + b.h)) <= EDGE_EPS;
+  return (side && inY) || (cap && inX);
+};
+
+/**
+ * The rule, restated: a wire is flow when one of its ends lies on a box's edge.
+ * A wire that meets no box is an annotation, and a diagram with fewer than two
+ * boxes has nothing to flow between.
+ */
+const flowOf = (l: Layout): WireMark[] => {
+  const boxes = boxesOf(l);
+  if (boxes.length < 2) return [];
+  return wiresOf(l).filter((w) => {
+    const from = sampleWire(w.geom, 0);
+    const to = sampleWire(w.geom, 1);
+    return boxes.some((b) => onEdge(b, from[0], from[1]) || onEdge(b, to[0], to[1]));
+  });
+};
 
 /** The world points a wire's curve passes through. */
 const worldCurveOf = (w: WireMark): [number, number][] => {
@@ -75,6 +103,31 @@ const worldCurveOf = (w: WireMark): [number, number][] => {
     out.push([worldX(p[0]), worldY(p[1])]);
   }
   return out;
+};
+
+/** A wire's length, walked along its curve. */
+const wireLength = (w: WireMark): number => {
+  let len = 0;
+  let prev = sampleWire(w.geom, 0);
+  for (let i = 1; i <= 64; i++) {
+    const p = sampleWire(w.geom, i / 64);
+    len += Math.hypot(p[0] - prev[0], p[1] - prev[1]);
+    prev = p;
+  }
+  return len;
+};
+
+/** How many of a field's flow particles ride a given wire. */
+const flowOn = (s: Shape, w: WireMark): number => {
+  const curve = worldCurveOf(w);
+  let hits = 0;
+  for (let i = 0; i < s.ink.length; i++) {
+    if (s.ink[i] !== 1) continue;
+    const x = s.pos[i * 3];
+    const y = s.pos[i * 3 + 1];
+    if (curve.some(([px, py]) => Math.hypot(x - px, y - py) <= ON_WIRE)) hits++;
+  }
+  return hits;
 };
 
 describe("the field is the architecture", () => {
@@ -126,8 +179,37 @@ describe("the field is the architecture", () => {
   });
 
   test("every wire of the architecture gets at least one particle", () => {
-    const orange = Array.from(shape.ink).filter((v) => v === 1).length;
-    expect(orange).toBeGreaterThanOrEqual(wiresOf(layout).length);
+    // Each wire is checked on its own curve, so four empty wires and one
+    // crowded wire cannot pass. The field is built twice: at the budget above
+    // every wire's share is several particles, and at a budget small enough
+    // that the minimum-one rule is the only thing giving a wire its particle.
+    for (const budget of [n, 30]) {
+      const s = archShape(budget, EIGHTX_DIAGRAM, layout, seedFor("8x"));
+      const flow = flowOf(layout);
+      expect(flow.length).toBeGreaterThan(0);
+      for (const w of flow) {
+        expect(flowOn(s, w)).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
+
+  test("a stream is as dense as the cloud it runs through", () => {
+    // A box is weighed by its area and a wire by the area it is drawn over, so
+    // the flow's projected density matches the structure's.
+    for (const p of PROJECTS) {
+      const lay = layoutDiagram(p.diagram);
+      const s = archShape(n, p.diagram, lay, seedFor(p.slug));
+      const flow = flowOf(lay);
+      const orange = Array.from(s.ink).filter((v) => v === 1).length;
+      const blue = n - orange;
+      expect(flow.length).toBeGreaterThan(0);
+      const streamArea = flow.reduce((t, w) => t + wireLength(w) * ARCH_STROKE, 0);
+      const cloudArea = boxesOf(lay).reduce((t, b) => t + b.w * b.h, 0);
+      const ratio = (orange / streamArea) / (blue / cloudArea);
+      expect(Number.isFinite(ratio)).toBe(true);
+      expect(ratio).toBeGreaterThan(0.9);
+      expect(ratio).toBeLessThan(1.1);
+    }
   });
 
   test("the field stays inside the sheet for every project", () => {

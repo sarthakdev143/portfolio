@@ -27,6 +27,17 @@ const BOX_DEPTH = 0.12;
 const WIRE_DEPTH = 0.05;
 /** How thick a wire's stream is, in layout units (2 units = 0.02 world units). */
 const WIRE_THICKNESS = 2;
+/**
+ * The width a wire's stream is drawn at, in layout units: the curve is jittered
+ * by ±WIRE_THICKNESS, so the band the stream covers is this wide.
+ *
+ * A wire's share of the field is proportional to the area it is drawn over —
+ * its length times this width — which is the same measure a box's share is
+ * (its footprint's area). Weighing a wire by its length alone would compare a
+ * one-dimensional quantity with a two-dimensional one, and the flow would come
+ * out sparser than the structure by exactly this factor, for every diagram.
+ */
+export const ARCH_STROKE = 2 * WIRE_THICKNESS;
 /** How finely a wire is measured to find its length. */
 const LENGTH_STEPS = 64;
 /** How close a point must be to a box's edge to count as meeting it, in layout units. */
@@ -77,18 +88,6 @@ function boxesOf(layout: Layout): BoxMark[] {
 /** The wires of a layout: the diagram's connections, and where they run. */
 function wiresOf(layout: Layout): WireMark[] {
     return layout.marks.filter((m): m is WireMark => m.kind === "wire");
-}
-
-/** How many components a diagram has. */
-function components(d: Diagram): number {
-    switch (d.kind) {
-        case "fanout":
-            return d.agents.length + 3; // the source, the agents, the sink, the out
-        case "secure":
-            return 2; // the two ends of the channel
-        default:
-            return d.nodes.length;
-    }
 }
 
 /** Is the point on the edge of the box? The layout's wires meet boxes on their edges. */
@@ -175,9 +174,10 @@ type Part = { weight: number; box: BoxMark } | { weight: number; wire: WireMark 
  * A diagram as a field of particles.
  *
  * The boxes are dense clouds filling their footprints; the wires are streams
- * running along their curves. The boxes take a share of `n` proportional to
- * their area and the wires a share proportional to their length, so a big
- * component holds a big cloud and a long connection holds a long stream.
+ * running along their curves. A box takes a share of `n` proportional to the
+ * area of its footprint, and a wire a share proportional to the area it is
+ * drawn over — its length times the width the stream is drawn at — so a
+ * stream's density matches the density of the cloud it runs through.
  *
  * Ink is structural: 0 for a particle in a box (blue), 1 for a particle on a
  * wire (orange). Nothing spins.
@@ -186,13 +186,17 @@ export function archShape(n: number, d: Diagram, layout: Layout, seed: number): 
     const boxes = boxesOf(layout);
     const wires = wiresOf(layout);
     // Flow is what is attached to the architecture: a wire that meets a box is
-    // carrying something between two places. A diagram with one component has
-    // nothing to flow between, so its field is all structure.
-    const flow = components(d) < 2 ? [] : wires.filter((w) => meetsBox(w, boxes));
+    // carrying something between two places. A drawing with fewer than two
+    // boxes has nothing to flow between, so its field is all structure.
+    //
+    // `d` is the diagram the layout was drawn from. The layout carries every
+    // mark the field needs, so the diagram is not read here; it stays in the
+    // signature because that is the call Task 6 makes.
+    const flow = boxes.length < 2 ? [] : wires.filter((w) => meetsBox(w, boxes));
 
     const parts: Part[] = [
         ...boxes.map((b) => ({ weight: b.w * b.h, box: b })),
-        ...flow.map((w) => ({ weight: wireLength(w.geom), wire: w })),
+        ...flow.map((w) => ({ weight: wireLength(w.geom) * ARCH_STROKE, wire: w })),
     ];
     const counts = split(
         parts.map((p) => p.weight),
