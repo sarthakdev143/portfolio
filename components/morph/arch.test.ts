@@ -254,12 +254,16 @@ describe("the field is the architecture", () => {
     // the flow's projected density matches the structure's.
     // 8x is not a PROJECTS entry — it is an experience entry — so it is walked
     // here too.
+    // The band is held at the budget the site runs the swarm at: at a small
+    // budget the rounding of the split is a large share of the flow's own,
+    // and the ratio would be held to a rounding artefact rather than to the
+    // rule.
     for (const p of [...PROJECTS, { slug: "8x", diagram: EIGHTX_DIAGRAM }]) {
       const lay = layoutDiagram(p.diagram);
-      const s = archShape(n, p.diagram, lay, seedFor(p.slug));
+      const s = archShape(SHIPPING, p.diagram, lay, seedFor(p.slug));
       const flow = flowOf(lay);
       const orange = Array.from(s.ink).filter((v) => v === 1).length;
-      const blue = n - orange;
+      const blue = SHIPPING - orange;
       expect(flow.length).toBeGreaterThan(0);
       const streamArea = flow.reduce((t, w) => t + wireLength(w) * ARCH_STROKE, 0);
       const cloudArea = boxesOf(lay).reduce((t, b) => t + b.w * b.h, 0);
