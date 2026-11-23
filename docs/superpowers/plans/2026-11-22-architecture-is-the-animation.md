@@ -361,9 +361,15 @@ The heart of the idea: a project's `Diagram` becomes a 3D particle field.
   export const ARCH_SCALE = 0.01;   // world units per layout unit
   export const ARCH_WIDTH = 3.6;    // world units, the 360-unit sheet
   export const ARCH_HEIGHT = 2.1;   // world units, the 210-unit sheet
+  export const ARCH_STROKE = 4;     // layout units, the width a wire is drawn at
   export function seedFor(slug: string): number;
   export function archShape(n: number, d: Diagram, layout: Layout, seed: number): Shape;
   ```
+  `ARCH_STROKE` is a sixth export, added after Task 4's review: a wire's share
+  is its length times the width it is drawn at, and the test that holds the
+  flow's density to the structure's must read the module's own stroke rather
+  than hard-code `4` — a hard-coded `4` would fail spuriously if the jitter
+  changed, while the property it checks (density equality) would still hold.
   `Shape` is `{ pos: Float32Array; ink: Float32Array; spin: Float32Array }` — `pos` is `n * 3`, `ink` and `spin` are `n`.
 
   The contract:
