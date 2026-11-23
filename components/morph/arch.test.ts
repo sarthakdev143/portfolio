@@ -196,7 +196,9 @@ describe("the field is the architecture", () => {
   test("a stream is as dense as the cloud it runs through", () => {
     // A box is weighed by its area and a wire by the area it is drawn over, so
     // the flow's projected density matches the structure's.
-    for (const p of PROJECTS) {
+    // 8x is not a PROJECTS entry — it is an experience entry — so it is walked
+    // here too.
+    for (const p of [...PROJECTS, { slug: "8x", diagram: EIGHTX_DIAGRAM }]) {
       const lay = layoutDiagram(p.diagram);
       const s = archShape(n, p.diagram, lay, seedFor(p.slug));
       const flow = flowOf(lay);
