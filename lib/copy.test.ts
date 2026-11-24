@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import { CHAPTER_COPY, type ChapterCopy } from "./chapterCopy";
 import {
     CHECKIN_PROMPTS,
@@ -173,6 +173,29 @@ describe("CHAPTER_COPY", () => {
     it("leaves age to the one line in the origins body", () => {
         for (const { copy } of every()) {
             expect(text(copy)).not.toMatch(/(?<![\w.,])1[78](?![\w.,%])|years? old|\bteen|\bage(d)?\b/i);
+        }
+    });
+});
+
+describe("CHAPTER_COPY hooks are one sentence", () => {
+    test("no hook runs past 30 words", () => {
+        for (const id of CHAPTER_ORDER.explorer) {
+            for (const role of ROLES.map((r) => r.id)) {
+                const hook = CHAPTER_COPY[id][role].hook;
+                const words = hook.trim().split(/\s+/).length;
+                expect(words, `${id}.${role}`).toBeLessThanOrEqual(30);
+            }
+        }
+    });
+
+    test("no hook contains a full stop in the middle", () => {
+        for (const id of CHAPTER_ORDER.explorer) {
+            for (const role of ROLES.map((r) => r.id)) {
+                const hook = CHAPTER_COPY[id][role].hook;
+                // a sentence, not a raw full stop: "0.85", "2.2M" and "B.Tech" are
+                // claims, not sentences, and must not be edited to satisfy this
+                expect((hook.match(/[.!?](?=\s|$)/g) ?? []).length, `${id}.${role}`).toBeLessThanOrEqual(1);
+            }
         }
     });
 });

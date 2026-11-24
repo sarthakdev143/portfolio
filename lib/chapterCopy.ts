@@ -22,7 +22,7 @@ export type ChapterCopy = {
     kicker: string;
     /** The display headline. The one phrase in *stars* is set as the serif accent. */
     headline: string;
-    /** The lede: a sentence or two in Sarthak's voice. */
+    /** The lede: one sentence in Sarthak's voice. */
     hook: string;
     /** Short proof lines, set in mono capitals. */
     proof: string[];
@@ -33,7 +33,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         founder: {
             kicker: "Full ownership · Oct to Nov 2026",
             headline: "Handed a platform. *Owned it* end to end.",
-            hook: "8x hired me out of its Playmakers trial and gave me full ownership of its customer support platform: the one inbox for every 8x play and vertical. It was email-only when I got it.",
+            hook: "8x hired me out of its Playmakers trial and gave me full ownership of its support platform, then an email-only inbox for every 8x play and vertical.",
             proof: [
                 "273 merged PRs in 23 days",
                 "Email-only inbox to live chat and a help center",
@@ -53,7 +53,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         engineer: {
             kicker: "Agentic delivery · gated merges",
             headline: "Every merge, *three gates.*",
-            hook: "The whole support stack was mine: widget, visitor identity, inbox, help center, the AI layer and the hardening under it. How it fits together is in the panel below.",
+            hook: "The whole support stack was mine: widget, visitor identity, inbox, help center, the AI layer and the hardening under it.",
             proof: [
                 "Green CI, AI code review, AI security audit",
                 "HMAC-signed identity, uploads, live presence",
@@ -63,7 +63,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         explorer: {
             kicker: "Where the trial led",
             headline: "The trial became *the job.*",
-            hook: "Downbeat got me hired out of 8x's Playmakers trial. Then 8x handed me its customer support platform, the inbox behind every 8x play, and it was mine to rebuild.",
+            hook: "Downbeat got me hired out of 8x's Playmakers trial, and 8x handed me its customer support platform to rebuild: the inbox behind every play.",
             proof: [
                 "273 merged PRs in 23 days",
                 "Creator copy in English, Portuguese, Spanish, Turkish",
@@ -76,7 +76,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         founder: {
             kicker: "Solo build · 8x Playmakers trial",
             headline: "Built solo. *Got me hired.*",
-            hook: "Drop in a song and raw phone footage, and Downbeat cuts a beat-synced music video, entirely in the browser. I built it alone for 8x's Playmakers trial, and it's why they hired me.",
+            hook: "Downbeat cuts a song and raw phone footage into a beat-synced music video entirely in the browser, and building it alone for 8x's Playmakers trial got me hired.",
             proof: [
                 "First cut in 100 to 138 s (5 clips, 2012 laptop)",
                 "Cuts land on the beat",
@@ -96,7 +96,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         engineer: {
             kicker: "Client-side only · Web Workers + WASM",
             headline: "Three models. *Zero uploads.*",
-            hook: "Footage never leaves the machine: analysis, three models, the grade and the export all run client-side. And the director is deterministic, so the same inputs always give the same video.",
+            hook: "Footage never leaves the machine: analysis, three models, the grade and export run client-side, with a deterministic director so the same inputs always give the same video.",
             proof: [
                 "Beats, bars and sections in about 3 s",
                 "Every shot scored for blur, shake, exposure",
@@ -106,7 +106,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         explorer: {
             kicker: "A song of my own",
             headline: "A music video, *on the beat.*",
-            hook: "Downbeat takes a song and the raw clips on your phone and cuts them into a music video, right in your browser. The demo track, Beyond the Hours, is one of mine.",
+            hook: "Downbeat cuts a song and raw phone clips into a music video right in your browser, and the demo track, Beyond the Hours, is one of mine.",
             proof: ["Lyrics timed for karaoke lines", "The crop follows faces", "Cuts land on the beat"],
         },
     },
@@ -115,7 +115,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         founder: {
             kicker: "Automation with a human gate",
             headline: "Fixes that *prove themselves.*",
-            hook: "OSS-Scout runs my open-source contributions as a pipeline: it finds an unclaimed issue, proves the fix with a failing test first, and by default waits for my approval before the PR goes out.",
+            hook: "OSS-Scout runs my open-source pipeline: it finds an unclaimed issue, proves the fix with a failing test, and by default waits for my approval before opening a PR.",
             proof: [
                 "Merged at OWASP (cve-lite-cli)",
                 "PRs opened at Wagtail, Rocket.Chat, djangoproject.com",
@@ -125,7 +125,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         recruiter: {
             kicker: "Personal project · TypeScript, Bun, Docker",
             headline: "Open source, *run as a pipeline.*",
-            hook: "An opencode plugin I built to run my open-source work: it screens repos, picks unclaimed issues and writes a tested fix in a sandbox. By default, every PR waits for my approval.",
+            hook: "An opencode plugin I built that screens repos, picks unclaimed issues and writes a tested fix in a sandbox, with every PR waiting for my approval by default.",
             proof: [
                 "Merged at OWASP (cve-lite-cli)",
                 "PRs opened at Wagtail, Rocket.Chat, djangoproject.com",
@@ -135,7 +135,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         engineer: {
             kicker: "Sandboxed agent · critic model",
             headline: "Failing test *first.*",
-            hook: "The agent that writes the fix works in a Docker sandbox with no shell and no web access. A separate critic model has to reach 0.85 confidence, and by default I approve each PR by quoting its digest.",
+            hook: "The fix agent runs in a no-shell, no-web Docker sandbox, a separate critic model must reach 0.85 confidence, and by default I approve each PR by quoting its digest.",
             proof: [
                 "Skips issues that are assigned, claimed or stale",
                 "Nightly: the fix must pass, its revert must fail",
@@ -145,7 +145,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         explorer: {
             kicker: "Open source, with a gatekeeper",
             headline: "It finds the bug. *I sign off.*",
-            hook: "OSS-Scout looks for open-source issues nobody has claimed, proves each fix with a test, and by default waits for my OK before it opens a pull request. Every night it checks that its old fixes still hold.",
+            hook: "OSS-Scout finds unclaimed open-source issues, proves each fix with a test, waits by default for my OK before opening a pull request, and re-checks old fixes every night.",
             proof: [
                 "Merged at OWASP: cve-lite-cli",
                 "Fixes written in a sandbox: no shell, no web",
@@ -178,13 +178,13 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         engineer: {
             kicker: "Scheduler · Bayesian A/B · quota guards",
             headline: "It A/B-tests *its own posts.*",
-            hook: "Built in Python on FastAPI, APScheduler, FFmpeg and SQLite, with word-level captions from Deepgram (Sarvam for Hindi) and a Bayesian model fed by YouTube Analytics that picks what to try next.",
+            hook: "Built in Python on FastAPI, APScheduler, FFmpeg and SQLite, with word-level Deepgram captions (Sarvam for Hindi) and a Bayesian model fed by YouTube Analytics picking what to try next.",
             proof: ["Quota guards, takedown-aware pauses", "1,100+ tests", "Installable PWA control panel"],
         },
         explorer: {
             kicker: "Hands off",
             headline: "It posts, then *it learns.*",
-            hook: "Doomscroller watches a long video, picks the moments worth keeping, captions them word by word and posts them across several YouTube channels. Then it reads the analytics to decide what to try next.",
+            hook: "Doomscroller watches long videos, picks moments worth keeping, captions them word by word and posts to several YouTube channels, then reads analytics to decide what to try next.",
             proof: ["Captions in Hindi too", "Pauses itself around takedowns", "Run from a phone-installable app"],
         },
     },
@@ -193,7 +193,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         founder: {
             kicker: "Four teams in just over a year",
             headline: "Seven accounts, *four timezones.*",
-            hook: "At Augment Infotech I was the founding engineer in a zero-process startup and owned delivery end to end, across seven enterprise accounts. Before that, an internship; after it, GenAI quality work at iMerit and the platform at 8x.",
+            hook: "I went from an internship to founding engineer owning delivery end to end across seven enterprise accounts at Augment Infotech, then GenAI quality work at iMerit and 8x's platform.",
             proof: [
                 "Ad exchange at 15,000 to 20,000 QPS",
                 "Translation inside Outlook for Samsung SDS",
@@ -203,7 +203,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         recruiter: {
             kicker: "Four roles · Oct 2025 to now",
             headline: "The record, *newest first.*",
-            hook: "Most recently Software Engineer at 8x (contract, Oct to Nov 2026), and an AI Quality Analyst at iMerit since September 2026. Before that, founding engineer at Augment Infotech and frontend intern at RavWolf.",
+            hook: "Software Engineer at 8x (contract, Oct to Nov 2026), AI Quality Analyst at iMerit since September 2026, founding engineer at Augment Infotech, and frontend intern at RavWolf.",
             proof: [
                 "Indore · worked remote and on-site",
                 "Founding engineer: 7 accounts, 4 timezones",
@@ -213,7 +213,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         engineer: {
             kicker: "Go, Java, Spring Boot, Next.js",
             headline: "Ad exchange to *AI evals.*",
-            hook: "Real-time backends, enterprise APIs and AI integration at Augment; GenAI evaluation at iMerit; a whole platform at 8x. The details are below, newest first.",
+            hook: "Real-time backends, enterprise APIs and AI integration at Augment; GenAI evaluation at iMerit; a whole platform at 8x.",
             proof: [
                 "15,000 to 20,000 QPS at P90 ≤ 250 ms",
                 "Spring Boot modules with JWT/OAuth2 and RBAC",
@@ -223,7 +223,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         explorer: {
             kicker: "Oct 2025 to now",
             headline: "From intern to *founding engineer.*",
-            hook: "It began with an internship at an early-stage AI startup. Then came a founding-engineer seat in Indore with clients in four timezones, GenAI quality work at iMerit, and 8x.",
+            hook: "It began with an internship at an early-stage AI startup, then a founding-engineer seat in Indore with clients in four timezones, GenAI quality work at iMerit, and 8x.",
             proof: [
                 "RavWolf, Augment Infotech, iMerit, 8x",
                 "Remote, then on-site, then remote again",
@@ -236,7 +236,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         founder: {
             kicker: "Leadership, early",
             headline: "Leading started *at school.*",
-            hook: "Peers and faculty elected me Head Boy at Little Wonders Convent School in Indore. I held the role while working an internship and shipping side projects.",
+            hook: "Peers and faculty elected me Head Boy at Little Wonders Convent School in Indore, a role I held while working an internship and shipping side projects.",
             proof: ["Elected by peers and faculty, not appointed", "Student council and internship, same year"],
         },
         recruiter: {
@@ -248,7 +248,7 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         engineer: {
             kicker: "Where the habit started",
             headline: "Shipping *since school.*",
-            hook: "School, an internship and side projects, all at the same time. The B.Tech in IoT & Cybersecurity came next and runs to 2030.",
+            hook: "I balanced school, an internship and side projects all at once, before starting a B.Tech in IoT & Cybersecurity that runs to 2030.",
             proof: ["Head Boy and intern, same year", "Side projects shipped alongside"],
         },
         explorer: {
@@ -273,13 +273,13 @@ export const CHAPTER_COPY: Record<ChapterId, Record<Role, ChapterCopy>> = {
         recruiter: {
             kicker: "Seven more builds · each with its stack",
             headline: "Everything *else.*",
-            hook: "Seven more projects, from Electron and PyTorch to CrewAI, Nim and Playwright. Each row has its stack and a link to the code.",
+            hook: "Seven more projects, from Electron and PyTorch to CrewAI, Nim and Playwright, each with its stack and a link to the code.",
             proof: ["A transformer built from scratch in PyTorch", "Security research: about 7,000 probes, 3 bugs"],
         },
         engineer: {
             kicker: "Seven builds · source linked",
             headline: "Seven builds, *read the code.*",
-            hook: "A 2.2M-parameter transformer written and trained from scratch on a CPU, a chat model turned coding agent with tree-sitter, and a harness that ran about 7,000 probes across six PDF engines.",
+            hook: "A 2.2M-parameter transformer written from scratch and CPU-trained, a chat model turned coding agent with tree-sitter, and a harness that ran about 7,000 probes across six PDF engines.",
             proof: [
                 "No HuggingFace anywhere in SHADOW",
                 "Safe rename, test, commit (SeekCode)",
