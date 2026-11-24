@@ -9,6 +9,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { prefersReducedMotion } from "@/components/print/useReducedMotion";
+import { startSwarm, type Swarm } from "./swarm";
 import type { Stage } from "./stage";
 import "./morph.css";
 
@@ -23,12 +24,8 @@ export default function MorphExperience({ children }: { children?: ReactNode }):
         const reduced = prefersReducedMotion();
         gsap.registerPlugin(ScrollTrigger);
         let stage: Stage | null = null;
+        let swarm: Swarm | null = null;
         let disposed = false;
-        // ScrollTrigger's refresh listener is global: gsap keeps it in a
-        // module-level array and a context does not track it, so the cleanup
-        // takes it off by hand. Left on, it holds a closure over a disposed
-        // stage, and React's StrictMode mounts twice.
-        let removeRefreshListener: (() => void) | null = null;
         const ctx = gsap.context(() => {}, root);
 
         // The font wait is a nicety: the particle text is measured in the display
@@ -49,50 +46,26 @@ export default function MorphExperience({ children }: { children?: ReactNode }):
             stage = createStage(canvas, { reducedMotion: reduced, fontFamily: family, snap });
             gsap.to(canvas, { opacity: 1, duration: 1.2, ease: "power2.out" });
 
-            // The live DOM, every time: the scene sections are re-ordered for the
-            // reader's role, so an array captured at mount goes stale — the bounds
-            // would be built in the old order and the swarm would show the chapter
-            // that *was* under the viewport.
-            //
-            // The scenes are the *sections*: `data-scene` on a section names the
-            // shape it holds, and `shapeIndexFor` throws on a name it does not
-            // know. The riso plates carry the same attribute for their own state
-            // (components/three/SceneCanvas.tsx writes "idle" on them), so the
-            // query asks for sections and leaves their states alone.
-            const sceneSections = (): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>("section[data-scene]"));
+            // The swarm reads the page: the scene sections, their order, and
+            // where the hand-overs fall. It does the reading itself, so the
+            // component hands over the root and nothing else.
+            swarm = startSwarm({
+                root,
+                stage,
+                scrollTrigger: ScrollTrigger,
+                scrollY: () => window.scrollY,
+                viewport: () => window.innerHeight,
+                orderOf: orderFromScenes,
+                placeOf: sceneForBounds,
+            });
 
-            // Scene i holds while its section is pinned; the swarm flies to i + 1
-            // across the hand-over, from just before the next section arrives until it
-            // has settled in.
-            let bounds: number[] = [];
-            let order: number[] = [];
-            const measure = () => {
-                const sections = sceneSections();
-                // The order and the bounds are recomputed together, never one
-                // without the other: the position in the sequence means nothing
-                // without the shape that sits at it.
-                const next = orderFromScenes(sections.map((s) => s.dataset.scene ?? ""));
-                bounds = sections.slice(0, -1).map((s) => s.offsetTop + s.offsetHeight);
-                const changed = next.length !== order.length || next.some((v, i) => v !== order[i]);
-                order = next;
-                stage?.setSceneOrder(next);
-                // The order changed under the reader: hold their place in the new
-                // sequence rather than flying through the old one.
-                if (changed) stage?.snapTo(sceneForBounds(bounds, window.scrollY, window.innerHeight));
-            };
-            measure();
-            ScrollTrigger.addEventListener("refresh", measure);
-            removeRefreshListener = () => ScrollTrigger.removeEventListener("refresh", measure);
-            const vh = () => window.innerHeight;
             ctx.add(() => {
                 ScrollTrigger.create({
                     trigger: root,
                     start: "top top",
                     end: "bottom bottom",
                     onUpdate: () => {
-                        const y = window.scrollY;
-                        const p = sceneForBounds(bounds, y, vh());
-                        stage?.setTarget(p);
+                        stage?.setTarget(swarm ? swarm.place() : 0);
                     },
                 });
 
@@ -122,7 +95,11 @@ export default function MorphExperience({ children }: { children?: ReactNode }):
 
         return () => {
             disposed = true;
-            removeRefreshListener?.();
+            // ScrollTrigger's refresh listener is global: gsap keeps it in a
+            // module-level array and a context does not track it, so the swarm
+            // takes its own listener off by hand. Left on, it holds a closure
+            // over a disposed stage, and React's StrictMode mounts twice.
+            swarm?.dispose();
             ctx.revert();
             stage?.dispose();
         };
