@@ -22,7 +22,7 @@ These apply to every task. If a task seems to need an exception, it needs a deci
 - **Tests are Vitest** (`npm test` = `vitest run`). Every task's new tests must pass before its commit, and the full suite must stay at **575 passing across 38 files** or better — the count after Task 6, re-measured on 2026-11-25. It only ever goes up; a task that deletes tests must say so in the plan, out loud.
 - **Lint must pass** before every commit: `npm run lint` (ESLint 9 + `eslint-config-next`).
 - **One WebGL context on the page.** The new stage replaces the plates' lease pool (`components/three/lease.ts`), which is deleted with the plates.
-- **Particle counts:** 30,000 desktop, 14,000 mobile (`stage.ts:241`). **DPR caps:** 1.75 desktop, 1.5 mobile (`stage.ts:245`).
+- **Particle counts:** 30,000 desktop, 14,000 mobile (`stage.ts:252`). **DPR caps:** 1.75 desktop, 1.5 mobile (`stage.ts:256`).
 - **Line numbers in this plan are locators, not contracts.** Every `file.ts:NN` was checked against the source on **2026-11-25**, at commit `8236bb7` — but a task that edits a file moves every line below it, and Task 5 moved `stage.ts` by about a hundred lines. So: **find the thing by what it is, not by where it was.** A line number here is a starting hint; if the hint no longer lands on the right code, trust the description. Where a task *depends* on a line, it names the symbol or the statement, not just the number.
 - **Performance targets:** Lighthouse performance ≥ 85 on mobile, LCP < 2.5 s, CLS < 0.05.
 - **`prefers-reduced-motion` must still deliver the page.** The scene degrades to a still; it never vanishes, and no claim or link is only ever in the canvas.
@@ -524,7 +524,7 @@ The spike's hover was unsatisfying because the displacement is a pure function o
 **Files:**
 - Create: `components/morph/force.ts`
 - Create: `components/morph/force.test.ts`
-- Modify: `components/morph/stage.ts` — the vertex shader's `main` (`:144-156`, the wake read at `:149`), the pointer input (`:421-431`), the raycaster (`:433-438`) and the per-frame unproject (`:469-477`)
+- Modify: `components/morph/stage.ts` — the vertex shader's `main` (`:152-164`, the wake read at `:157`), the pointer input (`:433-442`), the raycaster (`:446-449`) and the per-frame unproject (`:480-488`)
 
 **Interfaces:**
 - Consumes: nothing.
@@ -678,8 +678,8 @@ In `components/morph/stage.ts`:
 
 1. Replace the block at `:91-93` with the GLSL equivalent of `repulsion`, using `FORCE`'s values as the constants (either as GLSL `const` literals or as uniforms fed from `FORCE` — uniforms are better, so there is one source of truth).
 2. Add the momentum: a per-particle velocity needs somewhere to live. **Use a second ping-pong render target** carrying `(velocity, offset)` per particle; each frame the offset is integrated toward the repulsion target with the spring and damping above.
-3. Fix the mouse: compute it in **camera space**, exactly. The camera leans (`camera.position.x = cam.x`, `camera.lookAt(0, 0, 0)`, `:280-282`), and it **translates and rotates** to keep looking at the origin — so the untilted frame's `pointer.x * halfW` no longer lands under the cursor. Subtract the camera's x and y and it is *still* wrong: that is only a first-order correction for a translation, and the camera also rotates, so the error stays of the order of `cam.x / halfW` (≈ 15% of the half-width, several percent of the screen). **Unproject the pointer through the actual camera instead** — `THREE.Raycaster` is already available through the file's `import * as THREE`: `raycaster.setFromCamera(new THREE.Vector2(pointer.x, pointer.y), camera)` and then `raycaster.ray.intersectPlane(planeZ0, target)`, where `planeZ0` is a `THREE.Plane` with normal `(0, 0, 1)` at `z = 0`. Feed that world position to `uMouse`. It is exact for any camera state, including the lean, and it costs one raycast per frame.
-4. Make the radius proportional to the scene's scale: pass `radius = sceneScale * FORCE.radius` rather than a fixed 1.3. `sceneScale` is the stage's existing per-scene scale uniform, `uScale` — declared as a GLSL uniform at `stage.ts:21` and as a TypeScript uniform at `:319` — whose six values are written by `layout()` at `:404-414`, where the name's fit-to-width scale already sits at `:406`.
+3. Fix the mouse: compute it in **camera space**, exactly. The camera leans (`camera.position.x = cam.x`, `camera.lookAt(0, 0, 0)`, `:469-477`), and it **translates and rotates** to keep looking at the origin — so the untilted frame's `pointer.x * halfW` no longer lands under the cursor. Subtract the camera's x and y and it is *still* wrong: that is only a first-order correction for a translation, and the camera also rotates, so the error stays of the order of `cam.x / halfW` (≈ 15% of the half-width, several percent of the screen). **Unproject the pointer through the actual camera instead** — `THREE.Raycaster` is already available through the file's `import * as THREE`: `raycaster.setFromCamera(new THREE.Vector2(pointer.x, pointer.y), camera)` and then `raycaster.ray.intersectPlane(planeZ0, target)`, where `planeZ0` is a `THREE.Plane` with normal `(0, 0, 1)` at `z = 0`. Feed that world position to `uMouse`. It is exact for any camera state, including the lean, and it costs one raycast per frame.
+4. Make the radius proportional to the scene's scale: pass `radius = sceneScale * FORCE.radius` rather than a fixed 1.3. `sceneScale` is the stage's existing per-scene scale uniform, `uScale` — declared as a GLSL uniform at `stage.ts:21` and as a TypeScript uniform at `:330` — whose six values are written by `layout()` at `:415-425`, where the name's fit-to-width scale already sits at `:417`.
 
 - [ ] **Step 5: Run the tests to verify they pass**
 
@@ -901,7 +901,7 @@ this whole branch has been removing. The spec wins.*
 
 **Files:**
 - Create: `components/morph/stage.test.ts`
-- Modify: `components/morph/stage.ts` — `:14-86` (the shared `morph` GLSL: `shapeAt` at `:36-49`, `morphPosition` at `:53-85`), `:91-113` (the force pass's GLSL: `forceTarget` at `:96-106`, `stepForce` at `:108-112`), `:115-157` (the vertex shader: `inkAt` at `:128-135`, `stateUv` at `:137-142`, `main` at `:144-156`), `:159-174` (the fragment shader), `:176-194` (the force pass's vertex shader), `:196-221` (the force pass's fragment shader), `:239-259` (`createStage` and the six shapes), `:261-306` (the geometry and its attributes), `:308-341` (the uniforms), `:390-417` (`layout()`), `:421-438` (the pointer and the raycaster), `:440-499` (the loop), `:501-516` (the returned API)
+- Modify: `components/morph/stage.ts` — `:14-97` (the shared `morph` GLSL: `stateUv` at `:38-42`, `shapeAt` at `:47-60`, `morphPosition` at `:64-96`), `:107-129` (the force pass's GLSL: `forceTarget` at `:112-122`, `stepForce` at `:124-128`), `:131-165` (the vertex shader: `inkAt` at `:143-150`, `main` at `:152-164`), `:167-182` (the fragment shader), `:185-203` (the force pass's vertex shader), `:205-233` (the force pass's fragment shader, `main` at `:221-231`), `:235-239` (the `Stage` type), `:250-270` (`createStage` and the six shapes), `:272-317` (the geometry and its attributes), `:319-353` (the uniforms at `:319`, the force uniforms at `:336`), `:405-428` (`layout()`), `:432-449` (the pointer and the raycaster), `:456-510` (the loop), `:512-526` (the returned API)
 - Modify: `components/morph/MorphExperience.tsx` (read the DOM's order; call `setSceneOrder` and `snapTo`)
 
 **Interfaces:**
@@ -920,7 +920,7 @@ this whole branch has been removing. The spec wins.*
   ```
   `setSceneOrder` writes the six entries into the stage's `uOrder` uniform.
   `snapTo(p)` sets `uProgress` **immediately**, rather than easing toward it —
-  the loop eases at `k = 1 - exp(-dt * 4.5)` (`stage.ts:451`), and a role
+  the loop eases at `k = 1 - exp(-dt * 4.5)` (`stage.ts:462`), and a role
   change while the reader is mid-morph must not fly through an intermediate scene.
 
 - [ ] **Step 1: Write the failing tests**
@@ -1045,23 +1045,23 @@ Expected: FAIL — `shapeAttributes`, `sceneForBounds` and `orderFromScenes` are
 
    The per-shape `uScale[i]` and `uOffset[i]` arrays stay indexed by **shape**, not by position — they describe where a shape sits, and a shape does not move when the sequence re-orders.
 
-   *The shader is GLSL ES 1.00 (`attribute` / `varying`, `stage.ts:23-31`), and `shapeAt(int i)` already indexes `uScale[i]` and `uOffset[i]` by `int` — which GLSL ES 1.00 allows for uniform arrays in a vertex shader. So the order array is `int`, not `float`.*
+   *The shader is GLSL ES 1.00 (`attribute` / `varying`, `stage.ts:24-32`), and `shapeAt(int i)` already indexes `uScale[i]` and `uOffset[i]` by `int` — which GLSL ES 1.00 allows for uniform arrays in a vertex shader. So the order array is `int`, not `float`.*
 
    **The ink and spin keep their shape indices.** The per-shape `ink` and `spin` arrays are re-packed into the geometry's existing two attributes — `aInkA` and `aInkB`, packed from `shapes[i].ink` (`stage.ts:268-276`), with `aSpin` taken from one shape's `spin` (`:280`). `inkAt(int i)` stays the **six-way `if` chain over shape indices** it is today (`stage.ts:128-135`), because GLSL ES 1.00 forbids indexing an *attribute* array with a non-constant expression — only *uniform* arrays may be indexed dynamically. `inkAt(uOrder[seg])` therefore works because `uOrder` is a uniform and `inkAt` reads it as an argument; a reader who instead bound `aInk0..aInk5` and wrote `inkAt(uOrder[seg])` would not compile.
 
-2. **The per-index special cases go.** `shapeAt()`'s vinyl spin and galaxy rotation (`stage.ts:40-47`) were properties of the old icon shapes; the new shapes are the name and four diagrams, and they behave the same way.
+2. **The per-index special cases go.** `shapeAt()`'s vinyl spin and galaxy rotation (`stage.ts:51-58`) were properties of the old icon shapes; the new shapes are the name and four diagrams, and they behave the same way.
 
-3. **`createStage` builds the six shapes once.** `n` is computed inside `createStage` (`stage.ts:241`, `small ? 14000 : 30000`) and is not exported. The stage calls `sceneShapes(n, fontFamily)` itself, so `n` is already in scope — **the shapes must carry exactly that particle count**, the count the geometry draws: the draw count comes from the `position` attribute (`stage.ts:264`), so a mismatch would draw fewer particles than the buffers hold.
+3. **`createStage` builds the six shapes once.** `n` is computed inside `createStage` (`stage.ts:252`, `small ? 14000 : 30000`) and is not exported. The stage calls `sceneShapes(n, fontFamily)` itself, so `n` is already in scope — **the shapes must carry exactly that particle count**, the count the geometry draws: the draw count comes from the `position` attribute (`stage.ts:275`), so a mismatch would draw fewer particles than the buffers hold.
 
 4. **No buffer is ever replaced.** There is no `setShapes` and no attribute swap, so there is nothing to dispose. (three 0.187's `BufferAttribute.dispose()` is documented "Available only in WebGPURenderer" — `node_modules/three/src/core/BufferAttribute.js:691-698` — and the WebGL path frees attribute buffers only through `geometry.dispose()`, so disposing an attribute would not have freed it anyway.)
 
 5. **The stage's API** — as in Interfaces above. `setSceneOrder(order)` writes the six entries into the stage's `uOrder` uniform. `snapTo(p)` sets `uProgress` to `p` immediately, instead of easing toward it.
 
-   **`snapTo` must move the target as well as the progress.** The loop eases `uProgress` toward `target` every frame (`stage.ts:451-453`), so a `snapTo` that set only `uProgress` would be undone on the very next frame — the swarm would ease straight back to where it was. `snapTo(p)` sets **both**: `uProgress.value = p` *and* `target = p`.
+   **`snapTo` must move the target as well as the progress.** The loop eases `uProgress` toward `target` every frame (`stage.ts:462-464`), so a `snapTo` that set only `uProgress` would be undone on the very next frame — the swarm would ease straight back to where it was. `snapTo(p)` sets **both**: `uProgress.value = p` *and* `target = p`.
 
 6. **One constant for the scene count.** The stage exports `SCENES = 6` (`stage.ts:10`) and Task 6 exports `SCENE_COUNT = 6` (`components/morph/scenes.ts`). **Two constants for one fact is how they drift.** The stage imports `SCENE_COUNT` from `./scenes` and uses it; `SCENES` goes.
 
-7. **The project slots fit the architecture sheet.** The project slots' scale (written in `layout()`, `stage.ts:409-412`) is still sized for the old ~3.6 × 5.6 icon plates (`components/morph/shapes.ts:7-8`), but the architecture sheet is **3.6 × 2.1** world units (`components/morph/arch.ts:16-18`). At 1440 × 900 (`halfH = tan(17.5°) * 11 = 3.47`) the old scale is 0.99, so the sheet would render 3.57 × 2.08 world units ≈ **30% of the 6.94-unit viewport height**, where the plates filled ≈80%. A hero that is a third of the height is not a hero.
+7. **The project slots fit the architecture sheet.** The project slots' scale (written in `layout()`, `stage.ts:420-423`) is still sized for the old ~3.6 × 5.6 icon plates (`components/morph/shapes.ts:7-8`), but the architecture sheet is **3.6 × 2.1** world units (`components/morph/arch.ts:16-18`). At 1440 × 900 (`halfH = tan(17.5°) * 11 = 3.47`) the old scale is 0.99, so the sheet would render 3.57 × 2.08 world units ≈ **30% of the 6.94-unit viewport height**, where the plates filled ≈80%. A hero that is a third of the height is not a hero.
 
    Replace it with the sheet's own box, preserving its aspect, and let it grow:
 
@@ -1081,7 +1081,7 @@ Expected: FAIL — `shapeAttributes`, `sceneForBounds` and `orderFromScenes` are
    sc[5] = sc[0];
    ```
 
-   The name's scale is `sc[0] = Math.min(0.82, (2 * halfW * 0.86) / 9.2)` (`stage.ts:406`) — the fit-to-width rule that has been tuned for the name. **One expression, not two:** writing a third variant of "the name's width" here is how the close ends up a different size from the name it is. `off[5]` is unchanged (`stage.ts:414`), so the close still sits lower and further back and reads as *settling*.
+   The name's scale is `sc[0] = Math.min(0.82, (2 * halfW * 0.86) / 9.2)` (`stage.ts:417`) — the fit-to-width rule that has been tuned for the name. **One expression, not two:** writing a third variant of "the name's width" here is how the close ends up a different size from the name it is. `off[5]` is unchanged (`stage.ts:414`), so the close still sits lower and further back and reads as *settling*.
 
    A test must pin it: `sc[5] === sc[0]` for the same viewport, at two widths.
 
@@ -1288,9 +1288,13 @@ Expected: PASS.
 
 ```bash
 npm run lint
-git add components/morph/MorphExperience.tsx components/morph/MorphExperience.test.ts components/morph/morph.css components/ending/Ending.tsx lib/copy.ts
+git add components/morph/MorphExperience.tsx components/morph/MorphExperience.test.ts components/morph/morph.css components/ending/Ending.tsx lib/copy.ts app/page.tsx app/proto/page.tsx
 git commit -m "feat(morph): the scene is the claim, not a picture of one"
 ```
+
+**`git add` names every file the task touches** — including `app/page.tsx` (the
+stage is mounted there) and `app/proto/page.tsx` (the prototype needs its
+`RoleProvider`, or `/proto` 500s until Task 11 deletes it).
 
 ---
 
