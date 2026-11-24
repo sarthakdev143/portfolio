@@ -1,7 +1,17 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { ARCH_HEIGHT, ARCH_WIDTH } from "./arch";
-import { shapeIndexFor, sceneShapes } from "./scenes";
-import { orderFromScenes, paddedOrder, sceneForBounds, sceneScales, shapeAttributes, viewportHalves } from "./stage";
+import { NAME_WIDTH, SCENE_COUNT, shapeIndexFor, sceneShapes } from "./scenes";
+import {
+    createProgress,
+    morph,
+    orderFromScenes,
+    paddedOrder,
+    sceneForBounds,
+    sceneScales,
+    shapeAttributes,
+    stageUniforms,
+    viewportHalves,
+} from "./stage";
 
 // The name is sampled from a canvas and the test environment has none
 // (`vitest.config.ts:6` is `environment: "node"`). See Task 6 for the fake —
@@ -61,6 +71,12 @@ describe("sceneForBounds", () => {
   test("it never runs past the last position", () => {
     expect(sceneForBounds(bounds, 99999, 800)).toBe(bounds.length);
   });
+
+  test("the curve itself is pinned, not only the positions it rounds to", () => {
+    // A different overlap rounds to the same integers, so the positions above
+    // cannot tell it: the value between them has to be pinned on its own.
+    expect(sceneForBounds(bounds, 2100, 800)).toBeCloseTo(1.9830989224933706, 10);
+  });
 });
 
 describe("the scene order", () => {
@@ -102,6 +118,18 @@ describe("the order the stage is given", () => {
       expect(paddedOrder(order).length).toBe(6);
     }
   });
+
+  test("an index that is not a shape's index throws", () => {
+    // The shader would read uScale[i] and uOffset[i] out of bounds — undefined
+    // behaviour, and silent — so the order says no here rather than passing it on.
+    expect(() => paddedOrder([6])).toThrow();
+    expect(() => paddedOrder([-1])).toThrow();
+    expect(() => paddedOrder([1.5])).toThrow();
+  });
+
+  test("a shape's own index is accepted", () => {
+    expect(paddedOrder([5, 0, 4, 1, 3, 2])).toEqual([5, 0, 4, 1, 3, 2]);
+  });
 });
 
 describe("the scales", () => {
@@ -125,4 +153,94 @@ describe("the scales", () => {
       expect(sc[i] * ARCH_HEIGHT).toBeLessThanOrEqual(2 * halfH * 0.8 + 1e-9);
     }
   });
+
+  test("the name's scale is fitted to the width the name is drawn to", () => {
+    // One fact, one place: the width the name is *drawn* to is the width its
+    // scale is fitted to, so the name cannot leave the margin it is fitted to.
+    expect(NAME_WIDTH).toBe(9.2);
+    // A small screen, where the width is the rule and not the 0.82 cap.
+    const w = 390;
+    const h = 844;
+    const { halfW } = viewportHalves(w, h);
+    expect(sceneScales(w, h)[0] * NAME_WIDTH).toBeCloseTo(2 * halfW * 0.86, 10);
+  });
+});
+
+// ── The wiring: from the seams into the running stage ───────────────────────
+// The suite above pins the pure seams. These pin the lines that carry them
+// into the shaders and into the loop — the ones a reviewer used to have to
+// check by hand.
+
+describe("the uniforms the two passes share", () => {
+    test("the force pass reads the render pass's order, by reference", () => {
+        // The same *object*, not an equal one: a copy is a second order, and the
+        // force would compute every particle's wake against shape 0 — the name —
+        // in all six scenes, with nothing to say so.
+        const { uniforms, forceUniforms } = stageUniforms();
+        expect(forceUniforms.uOrder).toBe(uniforms.uOrder);
+        expect(forceUniforms.uScale).toBe(uniforms.uScale);
+        expect(forceUniforms.uOffset).toBe(uniforms.uOffset);
+        expect(forceUniforms.uProgress).toBe(uniforms.uProgress);
+    });
+
+    test("the order uniform holds six entries, the identity order to begin with", () => {
+        const { uniforms } = stageUniforms();
+        expect(uniforms.uOrder.value).toHaveLength(SCENE_COUNT);
+        expect(uniforms.uOrder.value).toEqual(paddedOrder([]));
+    });
+});
+
+describe("the shared shader chunk", () => {
+    test("it declares the order, and reads it", () => {
+        // The chunk is interpolated into both programs: it is the one place the
+        // order is declared, and the one place morphPosition reads it.
+        expect(morph).toMatch(/uniform\s+int\s+uOrder\[\s*6\s*\]/);
+        expect(morph).toMatch(/uOrder\[\s*seg\s*\]/);
+    });
+});
+
+describe("the progress", () => {
+    test("a snap moves the progress and the target together", () => {
+        // The loop eases the progress towards the target every frame, so a snap
+        // that moved only the progress would be undone on the next frame.
+        const progress = createProgress();
+        progress.snap(3);
+        expect(progress.value).toBe(3);
+        expect(progress.target).toBe(3);
+    });
+
+    test("a target is where the swarm is heading, not where it is", () => {
+        const progress = createProgress();
+        progress.setTarget(4);
+        expect(progress.value).toBe(0);
+        expect(progress.target).toBe(4);
+    });
+
+    test("the loop eases the swarm towards the target", () => {
+        const progress = createProgress();
+        progress.setTarget(4);
+        progress.ease(0.5);
+        expect(progress.value).toBe(2);
+        progress.ease(0.5);
+        expect(progress.value).toBe(3);
+    });
+
+    test("the stage's progress uniform is the progress's own", () => {
+        // One place the swarm's place in the sequence lives: a snap moves the
+        // uniform both shaders read, not a copy of it.
+        const progress = createProgress();
+        const { uniforms, forceUniforms } = stageUniforms(progress);
+        expect(uniforms.uProgress).toBe(progress.uniform);
+        expect(forceUniforms.uProgress).toBe(progress.uniform);
+        progress.snap(2);
+        expect(uniforms.uProgress.value).toBe(2);
+    });
+
+    test("it stays inside the stage's range of places", () => {
+        const progress = createProgress();
+        progress.snap(99);
+        expect(progress.value).toBe(SCENE_COUNT - 1);
+        progress.setTarget(-4);
+        expect(progress.target).toBe(0);
+    });
 });

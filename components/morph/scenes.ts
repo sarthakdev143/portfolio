@@ -26,8 +26,14 @@ export const SCENE_COUNT = 6;
 
 /** The name, as it is set: two lines, in the site's display face. */
 const NAME_LINES = ["SARTHAK", "PARULEKAR"];
-/** How wide the name is drawn, in world units. */
-const NAME_WIDTH = 9.2;
+/**
+ * How wide the name is drawn, in world units.
+ *
+ * It is also the rule the name's scale is fitted to — the stage imports it from
+ * here, so the box the scale reserves for the name and the width the name is
+ * drawn to cannot drift apart.
+ */
+export const NAME_WIDTH = 9.2;
 /** The name's seed: the same number every visit, so the name never changes. */
 const NAME_SEED = 5;
 

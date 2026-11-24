@@ -11,7 +11,7 @@
 import * as THREE from "three";
 import { ARCH_HEIGHT, ARCH_WIDTH } from "./arch";
 import { CAMERA_Z, FORCE } from "./force";
-import { SCENE_COUNT, shapeIndexFor, sceneShapes } from "./scenes";
+import { NAME_WIDTH, SCENE_COUNT, shapeIndexFor, sceneShapes } from "./scenes";
 import { type Shape } from "./shapes";
 
 // ── The pure parts ──────────────────────────────────────────────────────────
@@ -80,20 +80,33 @@ export function orderFromScenes(scenes: readonly string[]): number[] {
  * The page may hold fewer scenes than the stage holds shapes — Task 8's page has
  * one — so the padding is the identity order rather than zeros: a position the
  * page has not filled yet shows its own shape, and not the name.
+ *
+ * An index that is not a shape's index throws. The shader would read uScale[i]
+ * and uOffset[i] out of bounds — undefined behaviour, and silent — so this is
+ * where the order says no.
  */
 export function paddedOrder(order: readonly number[]): number[] {
     const full: number[] = [];
     for (let i = 0; i < SCENE_COUNT; i++) {
         const given = order[i];
-        full.push(given === undefined ? i : given);
+        if (given === undefined) {
+            full.push(i);
+            continue;
+        }
+        // Throwing, not clamping: a clamp would hide the bug behind a plausible
+        // shape, and this module's habit is to be loud about what it does not
+        // know — `shapeIndexFor` throws on a scene it does not know, and
+        // `orderFromScenes` throws on an empty value.
+        if (!Number.isInteger(given) || given < 0 || given >= SCENE_COUNT) {
+            throw new Error(`the order holds ${given}, which is not a shape's index (0..${SCENE_COUNT - 1})`);
+        }
+        full.push(given);
     }
     return full;
 }
 
 /** The camera's field of view, in degrees: the visible world follows from it. */
 const FOV = 35;
-/** How wide the name is drawn, in world units: the rule its scale is fitted to. */
-const NAME_WIDTH = 9.2;
 
 /**
  * The visible world at a viewport: the camera's half-height and half-width.
@@ -127,12 +140,164 @@ export function sceneScales(w: number, h: number): number[] {
     return sc;
 }
 
+// ── The uniforms ────────────────────────────────────────────────────────────
+
+/** A three uniform: a holder whose `value` three reads every frame. */
+type Uniform<T> = { value: T };
+
+/** The render pass's uniforms: where the swarm is, how big it is, and the ink's colours. */
+type RenderUniforms = {
+    uProgress: Uniform<number>;
+    uTime: Uniform<number>;
+    uSize: Uniform<number>;
+    uPixelRatio: Uniform<number>;
+    uScatter: Uniform<number>;
+    uTurn: Uniform<THREE.Vector2>;
+    uState: Uniform<THREE.Texture | null>;
+    uStateSize: Uniform<THREE.Vector2>;
+    uOffset: Uniform<THREE.Vector3[]>;
+    uScale: Uniform<number[]>;
+    uOrder: Uniform<number[]>;
+    uBlue: Uniform<THREE.Color>;
+    uOrange: Uniform<THREE.Color>;
+};
+
+/** The force pass's uniforms: the same swarm's wake, and the cursor's field. */
+type ForceUniforms = {
+    uProgress: Uniform<number>;
+    uTime: Uniform<number>;
+    uScatter: Uniform<number>;
+    uTurn: Uniform<THREE.Vector2>;
+    uOffset: Uniform<THREE.Vector3[]>;
+    uScale: Uniform<number[]>;
+    uOrder: Uniform<number[]>;
+    uStateSize: Uniform<THREE.Vector2>;
+    uState: Uniform<THREE.Texture | null>;
+    uMouse: Uniform<THREE.Vector2>;
+    uMouseOn: Uniform<number>;
+    uRadius: Uniform<number>;
+    uStrength: Uniform<number>;
+    uSwirl: Uniform<number>;
+    uSpring: Uniform<number>;
+    uDamping: Uniform<number>;
+    uCameraZ: Uniform<number>;
+};
+
+/** The stage's range of places: the first scene to the last. */
+function clampScene(p: number): number {
+    return Math.max(0, Math.min(SCENE_COUNT - 1, p));
+}
+
+/**
+ * What the swarm is showing, and what it is heading for.
+ *
+ * The value is the progress uniform's own object — the one three reads — so
+ * there is one place the swarm's place in the sequence lives: the loop eases
+ * this, and a snap moves the value *and* the target, so the next frame cannot
+ * ease the swarm back where it was.
+ *
+ * Pure: no clock, no canvas, no GPU. Everything is clamped to the stage's
+ * range of places.
+ *
+ * The value cannot be set from outside — only eased towards the target, or
+ * snapped there — so the two halves cannot drift apart. A snap that moved the
+ * progress and not the target would be undone by the next frame, and nothing
+ * would say so.
+ */
+export function createProgress(initial = 0) {
+    const uniform = { value: clampScene(initial) };
+    let target = uniform.value;
+    return {
+        /** The uniform three reads: `{ value: number }`. */
+        uniform,
+        /** Where the swarm is now. */
+        get value() {
+            return uniform.value;
+        },
+        /** Where the swarm is heading. */
+        get target() {
+            return target;
+        },
+        /** Head for a place; the loop eases the value towards it. */
+        setTarget(at: number) {
+            target = clampScene(at);
+        },
+        /** Ease the swarm towards the target — a fraction of the way, this frame. */
+        ease(k: number) {
+            uniform.value += (target - uniform.value) * k;
+        },
+        /** Go there at once: the value *and* the target. */
+        snap(at: number) {
+            uniform.value = clampScene(at);
+            target = uniform.value;
+        },
+    };
+}
+
+/**
+ * The stage's uniforms, built as one thing so the two passes cannot drift.
+ *
+ * The force pass reads the same swarm, at the same moment, as the render pass,
+ * so it must read the same sequence: `uOrder` here is the *same object* as the
+ * render pass's, not a copy. A copy would be a second order, and the force
+ * would compute every particle's wake against shape 0 — the name — in all six
+ * scenes, and nothing would say so.
+ *
+ * Pure: no canvas, no renderer, no WebGL context. The values only the GPU can
+ * fill — the wake's two textures — are left empty for the stage to give them.
+ */
+export function stageUniforms(
+    progress = createProgress(),
+    options: { size?: number; pixelRatio?: number; reducedMotion?: boolean; stateSize?: THREE.Vector2 } = {},
+): { uniforms: RenderUniforms; forceUniforms: ForceUniforms } {
+    const uniforms: RenderUniforms = {
+        uProgress: progress.uniform,
+        uTime: { value: 0 },
+        uSize: { value: options.size ?? 30 },
+        uPixelRatio: { value: options.pixelRatio ?? 1 },
+        uScatter: { value: options.reducedMotion ? 0 : 1 },
+        uTurn: { value: new THREE.Vector2(0, 0) },
+        uState: { value: null },
+        uStateSize: { value: options.stateSize ?? new THREE.Vector2(1, 1) },
+        uOffset: { value: Array.from({ length: SCENE_COUNT }, () => new THREE.Vector3()) },
+        uScale: { value: new Array<number>(SCENE_COUNT).fill(1) },
+        // The sequence: which shape sits at which place in it. The identity order
+        // until the DOM says otherwise.
+        uOrder: { value: paddedOrder([]) },
+        uBlue: { value: new THREE.Color("#2a3cc0") },
+        uOrange: { value: new THREE.Color("#ff5b2e") },
+    };
+    const forceUniforms: ForceUniforms = {
+        uProgress: uniforms.uProgress,
+        uTime: uniforms.uTime,
+        uScatter: uniforms.uScatter,
+        uTurn: uniforms.uTurn,
+        uOffset: uniforms.uOffset,
+        uScale: uniforms.uScale,
+        // The order, by reference, like the offsets and the scales: the force pass
+        // draws the same swarm the render pass does, so it must read the same
+        // sequence. Without it the force would compute every particle's wake
+        // against shape 0 — the name — in all six scenes, and nothing would say so.
+        uOrder: uniforms.uOrder,
+        uStateSize: uniforms.uStateSize,
+        uState: { value: null },
+        uMouse: { value: new THREE.Vector2(99, 99) },
+        uMouseOn: { value: 0 },
+        uRadius: { value: FORCE.radius },
+        uStrength: { value: FORCE.strength },
+        uSwirl: { value: FORCE.swirl },
+        uSpring: { value: FORCE.spring },
+        uDamping: { value: FORCE.damping },
+        uCameraZ: { value: CAMERA_Z },
+    };
+    return { uniforms, forceUniforms };
+}
+
 /** Where every particle is, before the cursor touches it. Shared by the render pass
  *  and the force pass, so the force acts on the position that is drawn. */
-const morph = /* glsl */ `
+export const morph = /* glsl */ `
 uniform float uProgress;
 uniform float uTime;
-uniform float uSpin;
 uniform float uScatter;
 uniform vec2 uTurn;
 uniform vec3 uOffset[${SCENE_COUNT}];
@@ -149,7 +314,6 @@ attribute vec3 aP3;
 attribute vec3 aP4;
 attribute vec3 aP5;
 attribute float aRand;
-attribute float aSpin;
 attribute float aIndex;
 
 /** Where a particle's wake lives: one texel per particle.
@@ -428,7 +592,6 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
     geo.setAttribute("aInkA", new THREE.BufferAttribute(inkA, 3));
     geo.setAttribute("aInkB", new THREE.BufferAttribute(inkB, 3));
     geo.setAttribute("aRand", new THREE.BufferAttribute(rand, 1));
-    geo.setAttribute("aSpin", new THREE.BufferAttribute(attrs.spin, 1));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50); // never cull the swarm
 
     // ── The wake: one texel per particle, ping-ponged between two buffers ───────
@@ -456,50 +619,19 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
     for (let i = 0; i < n; i++) index[i] = i;
     geo.setAttribute("aIndex", new THREE.BufferAttribute(index, 1));
 
-    const uniforms = {
-        uProgress: { value: 0 },
-        uTime: { value: 0 },
-        uSpin: { value: 0 },
-        uSize: { value: small ? 34 : 30 },
-        uPixelRatio: { value: dpr },
-        uScatter: { value: reducedMotion ? 0 : 1 },
-        uTurn: { value: new THREE.Vector2(0, 0) },
-        uState: { value: stateWrite.texture },
-        uStateSize: { value: stateSize },
-        uOffset: { value: Array.from({ length: SCENE_COUNT }, () => new THREE.Vector3()) },
-        uScale: { value: new Array<number>(SCENE_COUNT).fill(1) },
-        // The sequence: which shape sits at which place in it. The identity order
-        // until the DOM says otherwise.
-        uOrder: { value: paddedOrder([]) },
-        uBlue: { value: new THREE.Color("#2a3cc0") },
-        uOrange: { value: new THREE.Color("#ff5b2e") },
-    };
+    // The stage's uniforms, built as one thing: the force pass reads the same
+    // swarm, at the same moment, as the render pass, so the two share the objects.
+    const progress = createProgress();
+    const { uniforms, forceUniforms } = stageUniforms(progress, {
+        size: small ? 34 : 30,
+        pixelRatio: dpr,
+        reducedMotion,
+        stateSize,
+    });
+    // The wake's textures are the GPU's, and the two passes read different buffers.
+    uniforms.uState.value = stateWrite.texture;
+    forceUniforms.uState.value = stateRead.texture;
 
-    // The force pass reads the same swarm, at the same moment, as the render pass.
-    const forceUniforms = {
-        uProgress: uniforms.uProgress,
-        uTime: uniforms.uTime,
-        uSpin: uniforms.uSpin,
-        uScatter: uniforms.uScatter,
-        uTurn: uniforms.uTurn,
-        uOffset: uniforms.uOffset,
-        uScale: uniforms.uScale,
-        // The order, by reference, like the offsets and the scales: the force pass
-        // draws the same swarm the render pass does, so it must read the same
-        // sequence. Without it the force would compute every particle's wake
-        // against shape 0 — the name — in all six scenes, and nothing would say so.
-        uOrder: uniforms.uOrder,
-        uStateSize: uniforms.uStateSize,
-        uMouse: { value: new THREE.Vector2(99, 99) },
-        uMouseOn: { value: 0 },
-        uState: { value: stateRead.texture },
-        uRadius: { value: FORCE.radius },
-        uStrength: { value: FORCE.strength },
-        uSwirl: { value: FORCE.swirl },
-        uSpring: { value: FORCE.spring },
-        uDamping: { value: FORCE.damping },
-        uCameraZ: { value: CAMERA_Z },
-    };
     const forceMaterial = new THREE.ShaderMaterial({
         vertexShader: forceVertex,
         fragmentShader: forceFragment,
@@ -594,7 +726,6 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
     const onPlane = new THREE.Vector3();
 
     // ── Loop ─────────────────────────────────────────────────────────────────
-    let target = 0;
     let raf = 0;
     let last = performance.now();
     const cam = { x: 0, y: 0 };
@@ -605,11 +736,9 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
         u.uTime.value += dt;
         // Ease towards the scroll's target; a little looser under reduced motion (snappier).
         const k = snap ? 1 : 1 - Math.exp(-dt * (reducedMotion ? 14 : 4.5));
-        const before = u.uProgress.value;
-        u.uProgress.value += (target - u.uProgress.value) * k;
-        const speed = Math.abs(u.uProgress.value - before) / Math.max(dt, 1e-3);
-        // The record turns; scrolling gives it a push.
-        u.uSpin.value -= dt * (0.55 + Math.min(speed * 6, 6));
+        // The progress's own uniform is the one three reads, so easing it is the
+        // swarm moving: there is no second copy to fall out of step.
+        progress.ease(k);
 
         // A slow drift, and the camera leans with the mouse: the shapes are 3D.
         if (!reducedMotion) {
@@ -656,7 +785,7 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
 
     return {
         setTarget(p) {
-            target = Math.max(0, Math.min(SCENE_COUNT - 1, p));
+            progress.setTarget(p);
         },
         setSceneOrder(order) {
             // The uniform always holds six entries: the order given, padded.
@@ -666,9 +795,7 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
             // Both the progress and the target: the loop eases the progress towards
             // the target every frame, so a progress set on its own would be undone
             // on the next frame and the swarm would ease back where it was.
-            const at = Math.max(0, Math.min(SCENE_COUNT - 1, p));
-            uniforms.uProgress.value = at;
-            target = at;
+            progress.snap(p);
         },
         dispose() {
             cancelAnimationFrame(raf);
