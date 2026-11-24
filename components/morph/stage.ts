@@ -109,6 +109,13 @@ export function paddedOrder(order: readonly number[]): number[] {
 const FOV = 35;
 
 /**
+ * The viewport width where the swarm moves beside the flagship copy instead of above it.
+ * Matches Tailwind `lg:` and `app/globals.css`'s flagship desktop grid so the WebGL stage
+ * and CSS layout switch at the exact same pixel width.
+ */
+export const WIDE_MIN_PX = 1024;
+
+/**
  * The visible world at a viewport: the camera's half-height and half-width.
  *
  * The camera looks down the z axis from CAMERA_Z, so the height it sees at
@@ -687,7 +694,7 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         const { halfW, halfH } = viewportHalves(w, h);
-        const wide = w >= 900;
+        const wide = w >= WIDE_MIN_PX;
         const off = uniforms.uOffset.value;
         // The scales: the name fitted to the width, the projects to the
         // architecture sheet's own box, the close as the name.

@@ -113,39 +113,43 @@ export default function Flagship({ id }: { id: FlagshipId }) {
     const no = <ChapterNo id={id} />;
 
     return (
-        <div className="wrap pt-[clamp(72px,8vw,116px)] pb-[clamp(72px,9vw,132px)]">
-            <ChapterLabel no={no} name={v.name} meta={v.meta} />
+        <div className="flagship-wrap wrap">
+            <div className="flagship-sheet-head">
+                <ChapterLabel no={no} name={v.name} meta={v.meta} />
+            </div>
 
-            <div className={cn("mt-10 grid grid-cols-1 gap-y-10 lg:mt-14 lg:grid-cols-12 lg:gap-x-12 lg:gap-y-10", rows)}>
-                <header className="flagship-head lg:row-start-1">
-                    <div className="flagship-kicker flex flex-wrap items-baseline gap-x-5 gap-y-2">
-                        <p className="t-signature">{v.name}</p>
-                        <RoleKicker id={id} explorer={v.framing.kicker} />
-                    </div>
-                    <ChapterTitle id={titleId} className="t-chapter mt-4">
-                        <RoleHeadline id={id} explorer={v.framing.headline} />
-                    </ChapterTitle>
-                    {v.byline && <p className="t-label mt-6">{v.byline}</p>}
-                </header>
+            <div className={cn("flex flex-col lg:mt-14 lg:grid lg:grid-cols-12 lg:gap-x-12 lg:gap-y-10", rows)}>
+                <div className="flagship-sheet-upper">
+                    <header className="flagship-head lg:row-start-1">
+                        <div className="flagship-kicker flex flex-wrap items-baseline gap-x-5 gap-y-2">
+                            <p className="t-signature">{v.name}</p>
+                            <RoleKicker id={id} explorer={v.framing.kicker} />
+                        </div>
+                        <ChapterTitle id={titleId} className="t-chapter mt-4">
+                            <RoleHeadline id={id} explorer={v.framing.headline} />
+                        </ChapterTitle>
+                        {v.byline && <p className="t-label mt-6">{v.byline}</p>}
+                    </header>
 
-                {v.metrics && <Metrics metrics={v.metrics} />}
+                    {v.metrics && <Metrics metrics={v.metrics} />}
 
-                <div className={cn("flagship-text", rowA)}>
-                    <p className="t-lede">
-                        <RoleText id={id} explorer={v.framing.hook} />
-                    </p>
-                    {v.body.map((t) => (
-                        <p key={t} className="t-body mt-5">
-                            {t}
+                    <div className={cn("flagship-text", rowA)}>
+                        <p className="t-lede">
+                            <RoleText id={id} explorer={v.framing.hook} />
                         </p>
-                    ))}
+                        {v.body.map((t) => (
+                            <p key={t} className="t-body mt-5">
+                                {t}
+                            </p>
+                        ))}
+                    </div>
                 </div>
 
                 <div className="flagship-stage">
                     <Stage no={no} scene={scene} />
                 </div>
 
-                <div className={cn("flagship-text", rowB)}>
+                <div className={cn("flagship-text flagship-sheet-lower", rowB)}>
                     {/* Every role's framing has proof lines (lib/copy.test.ts). */}
                     <RoleProof id={id} explorer={v.framing.proof} />
 
@@ -194,7 +198,9 @@ export default function Flagship({ id }: { id: FlagshipId }) {
                 </div>
             </div>
 
-            <ChapterFooter id={id} />
+            <div className="flagship-sheet-foot">
+                <ChapterFooter id={id} />
+            </div>
         </div>
     );
 }
@@ -226,36 +232,42 @@ function Stage({ no, scene }: { no: ReactNode; scene: SceneCopy }) {
     return (
         <figure className="flagship-stage-frame">
             <div className="flagship-stage-bay relative flex flex-1 flex-col">
-                <div className="flex items-center justify-between gap-4 border-b border-ink/20 pb-2.5">
-                    <span className="t-label t-label-ink">
-                        <span className="tabular-nums">{no}</span>
-                        <span className="t-slash" aria-hidden="true">/</span>
-                        <span className={keepCase ? "normal-case" : undefined}>{scene.name}</span>
-                    </span>
-                    <span className="t-label">Architecture</span>
+                <div className="flagship-stage-bar">
+                    <div className="flex items-center justify-between gap-4 border-b border-ink/20 pb-2.5">
+                        <span className="t-label t-label-ink">
+                            <span className="tabular-nums">{no}</span>
+                            <span className="t-slash" aria-hidden="true">/</span>
+                            <span className={keepCase ? "normal-case" : undefined}>{scene.name}</span>
+                        </span>
+                        <span className="t-label">Architecture</span>
+                    </div>
                 </div>
-                <div aria-hidden="true" className="min-h-[210px] flex-1 sm:min-h-[250px] lg:min-h-0" />
+                <div aria-hidden="true" className="flagship-stage-aperture flex-1" />
                 <CropMarks />
             </div>
 
             {/* The long version, on a page of its own (app/work/[slug]): in the
                 server HTML for every role, beside the scene's verified number and line. */}
-            <figcaption className="mt-4 border-t-2 border-ink pt-5">
-                <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-                    <div>
-                        <p className="flagship-scene-stat text-ink [text-shadow:0.04em_0.025em_0_var(--color-orange)]">
-                            {formatStat(scene.stat)}
-                        </p>
-                        <p className="t-label mt-2">{scene.stat.label}</p>
+            <figcaption className="flagship-stage-caption">
+                <div className="border-t-2 border-ink pt-5">
+                    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+                        <div>
+                            <p className="flagship-scene-stat text-ink [text-shadow:0.04em_0.025em_0_var(--color-orange)]">
+                                {formatStat(scene.stat)}
+                            </p>
+                            <p className="t-label mt-2">{scene.stat.label}</p>
+                        </div>
+                        <a
+                            href={scene.href}
+                            className="link-rule inline-flex shrink-0 items-center gap-1.5 pb-0.5 text-[15px] font-semibold text-ink"
+                        >
+                            Read the full case study
+                            <span className="sr-only"> for {scene.name}</span>
+                            <span aria-hidden="true"> →</span>
+                        </a>
                     </div>
-                    <a
-                        href={scene.href}
-                        className="link-rule inline-flex shrink-0 items-center gap-1.5 pb-0.5 text-[15px] font-semibold text-ink"
-                    >
-                        Read the full case study<span aria-hidden="true"> →</span>
-                    </a>
+                    <p className="flagship-scene-line mt-4">{scene.line}</p>
                 </div>
-                <p className="flagship-scene-line mt-4">{scene.line}</p>
             </figcaption>
         </figure>
     );

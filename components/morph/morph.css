@@ -16,7 +16,7 @@
 .mx-title.mx-keep {
   text-transform: none;
 }
-@media (max-width: 899px) {
+@media (max-width: 1023px) {
   .mx-title {
     font-size: clamp(52px, 14vw, 120px);
   }

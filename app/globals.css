@@ -1369,7 +1369,82 @@
     text-wrap: balance;
   }
 
+  @media (max-width: 1023px) {
+    /* Below desktop, paint solid full-bleed paper sheets behind all editorial
+       copy above and below the aperture bay so copy never scrolls over the
+       fixed -z-10 WebGL swarm. Only the bay between the top hairline and bottom
+       2px rule stays transparent. */
+    .flagship-sheet-head,
+    .flagship-sheet-upper,
+    .flagship-stage-bar,
+    .flagship-stage-caption,
+    .flagship-sheet-lower,
+    .flagship-sheet-foot {
+      background: var(--color-paper);
+      margin-inline: calc(-1 * var(--gutter));
+      padding-inline: var(--gutter);
+    }
+
+    .flagship-sheet-head {
+      padding-top: clamp(72px, 8vw, 116px);
+      padding-bottom: 2.5rem;
+    }
+
+    .flagship-sheet-upper {
+      display: flex;
+      flex-direction: column;
+      gap: 2.5rem;
+      margin-top: -1px;
+      padding-top: 1px;
+      padding-bottom: 2.5rem;
+    }
+
+    .flagship-stage-bar {
+      margin-top: -1px;
+      padding-top: 1px;
+    }
+
+    .flagship-stage-bay {
+      min-height: clamp(230px, 38svh, 340px);
+    }
+
+    .flagship-stage-caption {
+      margin-top: 1rem;
+      padding-bottom: 2.5rem;
+    }
+
+    .flagship-sheet-lower {
+      margin-top: -1px;
+      padding-top: 1px;
+    }
+
+    .flagship-sheet-foot {
+      display: flow-root;
+      margin-top: -1px;
+      padding-top: 1px;
+      padding-bottom: clamp(72px, 9vw, 132px);
+    }
+
+    /* Below desktop, every chapter opens and closes on solid paper, so keep
+       seams between any two chapters (or #skills) solid as well. */
+    :is([data-chapter], #skills) + [data-seam]:has(+ :is([data-chapter], #skills)) {
+      background: var(--color-paper);
+    }
+  }
+
   @media (min-width: 1024px) {
+    .flagship-wrap {
+      padding-top: clamp(72px, 8vw, 116px);
+      padding-bottom: clamp(72px, 9vw, 132px);
+    }
+
+    .flagship-sheet-head,
+    .flagship-sheet-upper,
+    .flagship-stage-bar,
+    .flagship-sheet-foot {
+      display: contents;
+    }
+
     .flagship-head {
       grid-column: 1 / span 5;
     }
@@ -1402,7 +1477,15 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      height: clamp(540px, calc(100svh - var(--header-h) - 88px), 710px);
+      height: clamp(460px, calc(100svh - var(--header-h) - 88px), 710px);
+    }
+
+    .flagship-stage-aperture {
+      min-height: 0;
+    }
+
+    .flagship-stage-caption {
+      margin-top: 1rem;
     }
   }
 

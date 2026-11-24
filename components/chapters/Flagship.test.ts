@@ -3,10 +3,10 @@ import path from "node:path";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { orderFromScenes } from "@/components/morph/stage";
+import { orderFromScenes, WIDE_MIN_PX } from "@/components/morph/stage";
 import RoleProvider from "@/components/role/RoleProvider";
 import { EIGHTX_DIAGRAM } from "@/lib/config";
-import { SCENES, type SceneCopy, type SceneStat } from "@/lib/copy";
+import { SCENES, type SceneCopy } from "@/lib/copy";
 import {
     FLAGSHIP_IDS,
     ROLES,
@@ -30,10 +30,12 @@ function sceneFor(id: FlagshipId): SceneCopy {
     return found;
 }
 
-function formatStat(stat: SceneStat): string {
-    if (stat.text !== undefined) return stat.text;
-    return `${stat.prefix ?? ""}${stat.to.toLocaleString("en-US")}${stat.suffix ?? ""}`;
-}
+const EXPECTED_STATS: Record<FlagshipId, string> = {
+    "8x": "273",
+    downbeat: "~3 s",
+    "oss-scout": "OWASP",
+    doomscroller: "1,100+",
+};
 
 function sectionTags(html: string): { id: string; scene: string | null }[] {
     const tags = html.match(/<section\b[^>]*>/g) ?? [];
@@ -61,19 +63,38 @@ describe("Flagship", () => {
     });
 
     test.each(FLAGSHIP_IDS)(
-        "%s carries its SCENES copy in server HTML with no plate caption and no canvas",
+        "%s carries its SCENES copy in server HTML with one accessible case-study link, no plate caption and no canvas",
         (id) => {
             const html = renderFlagship(id);
             const scene = sceneFor(id);
             expect(html).toContain(scene.name);
             expect(html).toContain(scene.line);
-            expect(html).toContain(formatStat(scene.stat));
+            expect(html).toContain(EXPECTED_STATS[id]);
             expect(html).toContain(scene.stat.label);
-            expect(html).toContain(`href="${scene.href}"`);
+            expect(html.split(`href="${scene.href}"`).length - 1).toBe(1);
+            expect(html).toContain(`<span class="sr-only"> for ${scene.name}</span>`);
             expect(html).not.toContain("Plate ");
             expect(html).not.toContain("<canvas");
         },
     );
+
+    test("WebGL swarm desktop breakpoint stays aligned with CSS flagship desktop and mobile queries", () => {
+        expect(WIDE_MIN_PX).toBe(1024);
+
+        const globals = readFileSync(path.resolve(__dirname, "../../app/globals.css"), "utf8");
+        const desktopQuery = new RegExp(
+            `@media\\s*\\(min-width:\\s*${WIDE_MIN_PX}px\\)\\s*\\{[\\s\\S]*?\\.flagship-head[\\s\\S]*?\\.flagship-stage`,
+        );
+        expect(globals).toMatch(desktopQuery);
+
+        const mobileQuery = new RegExp(
+            `@media\\s*\\(max-width:\\s*${WIDE_MIN_PX - 1}px\\)\\s*\\{[\\s\\S]*?\\.flagship-sheet-head[\\s\\S]*?\\.flagship-stage-bay`,
+        );
+        expect(globals).toMatch(mobileQuery);
+
+        const morphCss = readFileSync(path.resolve(__dirname, "../morph/morph.css"), "utf8");
+        expect(morphCss).toMatch(new RegExp(`@media\\s*\\(max-width:\\s*${WIDE_MIN_PX - 1}px\\)`));
+    });
 
     test("PathOrder marks only the four flagships with data-scene on <section>", () => {
         const chapters: Record<ChapterId, ReactNode> = {
