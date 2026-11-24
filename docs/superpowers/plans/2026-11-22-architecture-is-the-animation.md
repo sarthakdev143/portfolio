@@ -1092,7 +1092,7 @@ Expected: PASS.
 
 - [ ] **Step 5: Wire the role change in `MorphExperience.tsx`**
 
-`MorphExperience` reads the role itself from `useRole()` — it takes **no** `role` prop (see Task 8) — but it does not need the role for the order either: **the order comes from the DOM**.
+`MorphExperience` does **not** read the role — it takes **no** `role` prop and calls no `useRole()` (see Task 8's correction). It does not need the role for the order either: **the order comes from the DOM**, which is `PathOrder`'s own output.
 
 Read the `[data-scene]` sections in document order and call
 `stage.setSceneOrder(orderFromScenes(scenes))` — where each section's
@@ -1150,11 +1150,14 @@ git commit -m "feat(morph): the swarm follows the reader's role"
 
 **Files:**
 - Modify: `components/morph/MorphExperience.tsx`
-- Modify: `components/morph/morph.css`
+- Create: `components/morph/MorphExperience.test.ts` — **`.test.ts`, not `.test.tsx`** (see Step 1)
+- Modify: `components/morph/morph.css` (the `.mx-cursor` rules only)
 - Modify: `app/page.tsx:23-29` (mount the stage once, around the page's content)
-- Modify: `app/proto/page.tsx:11` (wrap the prototype in `RoleProvider` — see the note below)
 - Modify: `components/ending/Ending.tsx:17` (the `<section id="contact">` the close's `data-scene` marker goes on — the marker does not exist yet; this task adds it)
 - Modify: `lib/copy.ts` (the scene copy, moved out of the prototype)
+
+**Not modified: `app/proto/page.tsx`.** See the correction below — the component
+has no role dependency, so the prototype needs no `RoleProvider`.
 
 **Interfaces:**
 - Consumes: Task 6's `sceneShapes`, Task 7's `Stage`.
@@ -1169,15 +1172,40 @@ git commit -m "feat(morph): the swarm follows the reader's role"
   deletes the proto page, but Task 8's own commit must leave the branch
   buildable.)
 
-  The component renders the canvas and the page's content inside one root, and observes every `[data-scene]` section inside that root. It reads the role itself from `useRole()` — it takes **no** `role` prop, because `RoleProvider` already wraps the page (`app/page.tsx:17`) and `chaptersFor` already treats a null role as `"explorer"` (`lib/roles.ts:19-21`). The swarm must use the same value `PathOrder` uses, so the two can never disagree.
+  The component renders the canvas and the page's content inside one root, and observes every `[data-scene]` section inside that root.
 
-  **`/proto` has no `RoleProvider`, so `useRole()` throws there.** `RoleProvider.tsx:100-104` throws `"useRole() must be used inside <RoleProvider>"` when there is no provider, and only `app/page.tsx:17` wraps the page — `app/proto/page.tsx:11` renders `<MorphExperience />` bare. So from Task 8 until Task 11 deletes the proto page, **`/proto` would 500**. Task 8 wraps the proto page in `<RoleProvider>` (`app/proto/page.tsx`); that is the smaller change, and it leaves the prototype working. The alternative — making `MorphExperience` tolerate a missing provider — means the component can silently disagree with `PathOrder` about the role, which is the one thing this design must not allow.
+  **Correction (2026-11-24, after Task 7's review): the swarm does not call `useRole()`.** This section originally said the
+  component "reads the role itself from `useRole()` — it takes **no** `role` prop". Task 7 built something better, and this
+  section has not caught up with it. The order is read **from the DOM**, which is `PathOrder`'s own output:
+  `components/morph/scenes.ts:7-11` says it outright — the sequence "is not here and **must not be** … `PathOrder` renders the
+  chapters in the reader's role order, so the stage reads the order from the DOM at runtime (Task 7). A second copy of the
+  role's order in a module is exactly the duplication that would let the two drift apart."
 
-  **Task 8 keeps Task 7's mechanism.** Task 7 put the order wiring in this same component and this same effect: `setSceneOrder`, `snapTo`, `orderFromScenes`, and the re-measure on a role change. Task 8 rewrites the component, and a brief that does not mention them lets an implementer drop the mechanism **silently** — the swarm would keep the old order and the branch would still build and pass. So Task 8's rewrite carries all of it forward: the live re-query of the `[data-scene]` sections, `setSceneOrder(orderFromScenes(...))` on every order change, and `snapTo(p)` after one.
+  The re-measure on a role change already works without `useRole()`: `PathOrder` calls `remeasureSoon()` when the role changes
+  (`components/chapters/PathOrder.tsx:30`), which calls `ScrollTrigger.refresh()` (`components/chapters/HowItWorks.tsx:27`),
+  and the component's `measure()` is bound to ScrollTrigger's `refresh` event (`MorphExperience.tsx:115`). Reading the role as
+  well would create **two** sources of order, and the one thing this design must not allow is the swarm disagreeing with
+  `PathOrder`. The DOM cannot disagree with itself.
+
+  Two consequences, and they replace the "**`/proto` has no `RoleProvider`**" paragraph this section used to carry:
+  **`app/proto/page.tsx` is not modified at all**, and the test does **not** wrap its render in a `RoleProvider`. The latter is
+  not a simplification — a bare render proves the component has no role dependency, and if a later change adds `useRole()` the
+  render throws and the test fails.
+
+  **Task 8 keeps Task 7's mechanism.** Task 7 put the order wiring in this same component and this same effect: `setSceneOrder`,
+  `snapTo`, `orderFromScenes`, and the re-measure on a role change. Task 8 rewrites the component, and a brief that does not
+  mention them lets an implementer drop the mechanism **silently** — the swarm would keep the old order and the branch would
+  still build and pass. So Task 8's rewrite carries all of it forward: the live re-query of the `[data-scene]` sections,
+  `setSceneOrder(orderFromScenes(...))` on every order change, and `snapTo(p)` after one.
+
+  **And that live re-query already exists.** The step 5 text below used to warn that `gsap.utils.toArray("[data-scene]", root)`
+  captures the sections once at mount. That was true before Task 7 and is false now: `MorphExperience.tsx:93` is
+  `const sceneSections = (): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>("[data-scene]"))`, called inside
+  `measure()`. Preserve it; do not reintroduce a captured array.
 
   **The stage is configured with whatever scenes exist — and that may be fewer than six.** Task 8 adds only the ending's `data-scene="close"`; the opening's `"hero"` arrives in Task 9 and the four flagships' in Task 10. So at Task 8's own commit the page has **one** `[data-scene]` section, and at Task 9's, **two**. `setSceneOrder` must therefore accept a short order and **pad it to six with the identity order** (`[0, 1, 2, 3, 4, 5]`), so the stage is always configured with six entries and the positions the page has not filled yet show the shapes they would have had. Without that, `uOrder[1..5]` would keep the GL default of 0 and `shapeAt(uOrder[seg + 1])` would read out of bounds. The padding is the identity order rather than zeros, so an unfilled position shows its own shape and not the name.
 
-  A test must pin it: `setSceneOrder([5])` — one section — leaves the stage configured with six entries, `[5, 1, 2, 3, 4, 5]`.
+  That behaviour is **already pinned** — `components/morph/stage.test.ts:111` (`expect(paddedOrder([5])).toEqual([5, 1, 2, 3, 4, 5])`), with `:112` for the empty order, `:118` for the length, `:125-127` for the invalid indices and `:188-189` for the uniform's six entries. Do not write a second copy of that test.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1188,25 +1216,21 @@ test file is never run at all. The house pattern for a React component is
 (`components/print/reveal.test.ts` is the example) — no JSX, no jsdom, no
 config change.
 
-The render must be wrapped in `RoleProvider`: `useRole()` throws
-`"useRole() must be used inside <RoleProvider>"`
-(`components/role/RoleProvider.tsx:102`), and the bare render throws before any
-assertion. `RoleProvider` renders fine under `renderToStaticMarkup` — it keeps
-its state in `useState`, so there is no server-snapshot problem.
+**The render is NOT wrapped in `RoleProvider`** — that is the point. The component has no role dependency (see the correction
+above), so a bare render proves it: if a later change adds `useRole()`, the render throws and the test fails.
 
 ```ts
 import { describe, expect, test } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import RoleProvider from "@/components/role/RoleProvider";
 import MorphExperience from "./MorphExperience";
 
 describe("MorphExperience", () => {
   const html = renderToStaticMarkup(
     createElement(
-      RoleProvider,
+      MorphExperience,
       null,
-      createElement(MorphExperience, null, createElement("section", { "data-scene": "hero" }, "the name")),
+      createElement("section", { "data-scene": "hero" }, "the name"),
     ),
   );
 
@@ -1222,6 +1246,12 @@ describe("MorphExperience", () => {
   test("there is no custom cursor element", () => {
     expect(html).not.toContain("mx-cursor");
   });
+
+  test("the canvas is behind the page, not over it", () => {
+    // A z-0 canvas paints over every word of the page. A negative z-index puts
+    // it behind the content and above the paper background.
+    expect(html).toMatch(/<canvas[^>]*class="[^"]*-z-/);
+  });
 });
 ```
 
@@ -1234,33 +1264,48 @@ Expected: FAIL — the component takes no children and renders a custom cursor.
 
 - [ ] **Step 3: Implement**
 
-1. The component takes `children` and renders them inside a root `<div>` that also holds the canvas. The canvas sits behind the content (`position: fixed`, low z-index) and fades in.
-2. **Delete the custom cursor** — the block at `:169-184`, the element at `:197` (`<div ref={cursorRef} className="mx-cursor" />`), the `cursorRef` at `:67`, and the `.mx-cursor` rules in `morph.css` (`:58-88`). The cursor is now the swarm's response to the pointer.
-3. **Delete the letter-by-letter reveal** — the `Letters` component at `:51-62` and the stagger at `:135`. The reveal is the Awwwards cliché the spec rejects.
-4. **Delete the running head and the scene nav.** The header at `:199-207` is a `fixed inset-x-0 top-0 z-30` head (the name and a "Let's talk" mailto), and `app/page.tsx:20` already renders `<SiteHeader />` — after the rewrite there would be two overlapping fixed z-30 heads. The "Where you are" nav at `:209-219` is built on `SCENES` and the `active` state, so it goes with them (and with the `active` state at `:68` and the `setActive` call at `:113`). Check `morph.css` for rules that belonged to them: it has none today — both are Tailwind utilities — while the `.mx-cursor` rules do go, with the cursor (above).
+1. The component takes `children` and renders them inside a root `<div>` that also holds the canvas. The canvas sits behind the content (`position: fixed`, **negative** z-index) and fades in.
 
-   **`SITE_CONFIG` goes with the head.** The import at `:10` is used only by the header (`:203`, the name and the mailto) and by the hero's "Full-stack & AI engineer · Indore, India" line (`:226`). Once the head and the sections go, the import is unused — and `@typescript-eslint/no-unused-vars` is a **warning** in `eslint-config-next`'s TypeScript config, so `eslint .` still exits 0 and the stale import would survive the lint gate silently. Remove it.
-5. **The component stops rendering the sections.** Today `MorphExperience` renders the canvas *and* the six `<section data-scene>` blocks (`:222`, `:248`, `:281`). In the new page the sections belong to `Path`/`PathOrder` (Task 10), the opening (Task 9) and the ending, because a role re-orders them in the DOM and the swarm has to follow. The component keeps the observer — but **re-queries it**, as Task 7 requires: `gsap.utils.toArray("[data-scene]", root)` (`:89`) captures the sections once at mount, and `PathOrder` re-orders those same elements on a role change, so a captured array goes stale. It reads the role with `useRole()`.
+   **The canvas takes a negative z-index, not a low positive one** (correction, 2026-11-24). The prototype's `z-0` is wrong for the real page. The canvas is **opaque** — `alpha: false` and `setClearColor(PAPER, 1)` (`components/morph/stage.ts:558-560`), with `PAPER = "#f8ecdf"` (`stage.ts:552`), the same value as `--color-paper` (`app/globals.css:9`) — so it paints a solid paper sheet, not a transparent overlay. The page's content does not sit above a `z-0` canvas: `.opening` is `position: relative` with `z-index: auto` (`app/globals.css:508`), which creates **no** stacking context, so its text paints in the in-flow steps, and `SiteFooter` is static (`components/SiteFooter.tsx:22`). A `position: fixed; z-index: 0` canvas paints in the root stacking context's *positioned-descendants* step, **after** the in-flow text — it would cover every word of the site.
 
-   **The hero's reveal goes with it, and it has to.** `:147` does
+   So: the canvas is `fixed inset-0` with a **negative** z-index (`-z-10`). It then paints above the page's paper background (`body { background: var(--color-paper) }`, `app/globals.css:55-56`, which propagates to the root canvas and is painted first) and below every word. Two conditions go with it: the root `<div>` must keep `position: relative` with **no** z-index (a z-index there would trap the canvas inside it and it would cover the footer), and nothing else needs a z-index — `SiteHeader` (`sticky top-0 z-40`, `components/SiteHeader.tsx:17`), the check-in (`position: fixed; z-index: 50`, `app/globals.css:887-891`) and the paper grain (`z-index: 60`, `app/globals.css:2371`) are already above it. The riso plates (deleted in Task 11, still present here) are `absolute inset-0` with `mix-blend-mode: multiply` — positioned, so they paint above the canvas and still blend with the swarm behind them.
+2. **Delete the custom cursor** — the block at `:182-197`, the element at `:210` (`<div ref={cursorRef} className="mx-cursor" />`), the `cursorRef` at `:67`, and the `.mx-cursor` rules in `morph.css` (`:58-86`). The cursor is now the swarm's response to the pointer.
+3. **Delete the letter-by-letter reveal** — the `Letters` component at `:51-62` and the stagger at `:148` (and its exit twin at `:154`). The reveal is the Awwwards cliché the spec rejects.
+4. **Delete the running head and the scene nav.** The header at `:212-220` is a `fixed inset-x-0 top-0 z-30` head (the name and a "Let's talk" mailto), and `app/page.tsx:20` already renders `<SiteHeader />` — after the rewrite there would be two overlapping fixed z-30 heads. The "Where you are" nav at `:222-232` is built on `SCENES` and the `active` state, so it goes with them (and with the `active` state at `:68` and the `setActive` call at `:126`). Check `morph.css` for rules that belonged to them: it has none today — both are Tailwind utilities — while the `.mx-cursor` rules do go, with the cursor (above).
+
+   **`SITE_CONFIG` goes with the head.** The import at `:10` is used only by the header (`:215-216`), the hero's "Full-stack & AI engineer · Indore, India" line (`:239`) and the close's mailto/resume/socials (`:307-315`). Once the head and the sections go, the import is unused — and `@typescript-eslint/no-unused-vars` is a **warning** in `eslint-config-next`'s TypeScript config, so `eslint .` still exits 0 and the stale import would survive the lint gate silently. Remove it. The `useState` import goes with the nav's `active` state, and `fmt` (`:49`) with the stat counter.
+
+   `morph.css` keeps everything except the `.mx-cursor` rules: `.mx-title`, `.mx-tagline`, `.mx-line`, `.mx-statnum` and `.mx-scroll-cue` are the scene's own type, and Task 10 re-uses them for the flagship chapters.
+5. **The component stops rendering the sections.** Today `MorphExperience` renders the canvas *and* the six `<section data-scene>` blocks (`:235`, `:260-291`, `:294`). In the new page the sections belong to `Path`/`PathOrder` (Task 10), the opening (Task 9) and the ending, because a role re-orders them in the DOM and the swarm has to follow. The component keeps the observer and keeps the **live re-query** (see the correction above — `sceneSections()` at `:93`, called from `measure()` at `:101`; do not reintroduce a captured array).
+
+   **The hero's reveal goes with it, and it has to.** `:160` does
    `const hero = root.querySelector<HTMLElement>("[data-scene='hero']")!;` and
-   `:148` then reads `hero.querySelectorAll(...)`. The opening's
+   `:161` then reads `hero.querySelectorAll(...)`. The opening's
    `data-scene="hero"` arrives in **Task 9** — so at Task 8's own commit that
-   query returns `null`, the `!` lies, and `:148` throws a `TypeError` inside the
-   async IIFE (`:79-167`), which has **no `.catch()`**: `ScrollTrigger.refresh()`
-   (`:166`) never runs and the page's scroll never drives the swarm. It is also a
+   query returns `null`, the `!` lies, and `:161` throws a `TypeError` inside the
+   async IIFE (`:79-180`), which has **no `.catch()`**: `ScrollTrigger.refresh()`
+   (`:179`) never runs and the page's scroll never drives the swarm. It is also a
    `!` on a nullable value, which plan:21 forbids.
 
-   So the whole hero block (`:146-154` — the words rising in and the hero copy
+   So the whole hero block (`:159-167` — the words rising in and the hero copy
    leaving on scroll) goes with the sections it animated. **The rewritten
    component must not assume any `[data-scene]` section exists at all**: at Task
    8's commit there is one (the ending's), at Task 9's there are two, and at
    Task 10's there are six. Anything that assumes six is a bug in Task 8.
 
-   The same applies to the close's reveal (`:157-164`): it is driven by
-   `root.querySelector("[data-scene='close']")!` (`:157`), and the ending's marker
+   The same applies to the close's reveal (`:169-177`): it is driven by
+   `root.querySelector("[data-scene='close']")!` (`:170`), and the ending's marker
    is added by **this** task, so it may or may not be there yet — query it, and
    skip the block if it is not.
+
+   **The ScrollTrigger `refresh` listener must be removed on cleanup** (correction, 2026-11-24). `:115` calls
+   `ScrollTrigger.addEventListener("refresh", measure)` **outside** the `ctx.add(() => {…})` block that starts at `:117`.
+   gsap's context tracks the animations and ScrollTriggers created inside it; it does not track global event listeners.
+   `ScrollTrigger.addEventListener` pushes onto a module-level array (`node_modules/gsap/ScrollTrigger.js:2291-2294`) with a
+   matching `ScrollTrigger.removeEventListener` (`:2296-2300`) that nothing calls. So on unmount the listener survives, holding
+   a closure over a disposed stage, and every later refresh calls `measure()` on it. Under React's StrictMode (the development
+   default) the effect mounts, unmounts and mounts again — two listeners and two WebGL contexts where one is wanted. The cleanup
+   (`:199-204`) must call `ScrollTrigger.removeEventListener("refresh", measure)`.
 6. `app/page.tsx` mounts it once, around the page's content:
    ```tsx
    <main tabIndex={-1}>
@@ -1274,7 +1319,32 @@ Expected: FAIL — the component takes no children and renders a custom cursor.
    </main>
    ```
    `MorphExperience` is a client component; the children stay server-rendered.
-7. The prototype's local `SCENES` array (`:18-47`) must not stay a private copy of the site's words. Move it into `lib/copy.ts` so there is one copy of the site's copy, and export it as `SCENES` — an array of `{ id, name, line, stat, href }` — because Task 10's test reads the scene's own copy from there. **Do not copy the prototype's lines verbatim**: "Song in. Music video out. Nothing leaves your browser." would sit beside `lib/chapterCopy.ts:88`'s "Song in, *music video* out.", and "Hired out of a trial. Handed the whole support platform." has no counterpart at all. The scene's copy is **drawn from `lib/chapterCopy.ts`** — the role framing that already exists — so the scene and the chapter say the same thing.
+7. The prototype's local `SCENES` array (`:18-47`) must not stay a private copy of the site's words. Move it into `lib/copy.ts` so there is one copy of the site's copy, and export it as `SCENES` — an array of `{ id, name, line, stat, href }` — because Task 10's test reads the scene's own copy from there. The `Scene` type (`:16`) and the `Stat` type (`:15`) move with it.
+
+   **Where each field comes from** (correction, 2026-11-24 — the rule is one fact, one place):
+
+   | Field | Source |
+   |---|---|
+   | `id` | the flagship's slug — `"8x"`, `"downbeat"`, `"oss-scout"`, `"doomscroller"` |
+   | `name` | `CASE_STUDIES[].name` (`lib/caseStudies.ts:49, 122, 173, 232`) — brand casing is deliberate; do not re-type it |
+   | `line` | the diagram's **caption** — `EIGHTX_DIAGRAM.caption` (`lib/config.ts:359`) and `PROJECTS[i].diagram.caption` (`lib/config.ts:137, 161, 183`) |
+   | `href` | `caseStudyPath(slug)` (`lib/caseStudies.ts:282`) → `/work/<slug>` |
+   | `stat` | written in `lib/copy.ts`, with the number traced to a source (below) |
+
+   **The scene's one line is the diagram's caption**, not a line from `lib/chapterCopy.ts`. The scene *is* the architecture — that is the whole concept — and the caption is the one line the site already writes about that architecture, in the same object as the diagram the swarm draws, so the scene's text and the swarm's geometry cannot drift apart. It also agrees with the chapter's own framing in the same words: Downbeat's caption "3 on-device models · nothing uploaded" beside the founder's headline "Three models. *Zero uploads.*"; OSS-Scout's "failing test first · claims re-verified" beside the engineer's "Failing test *first.*" The prototype's invented lines ("Song in. Music video out. Nothing leaves your browser.", "Hired out of a trial. Handed the whole support platform.") had no such source and are dropped.
+
+   **The four numbers all trace** — every number on this site has a source:
+
+   | Scene | Number and label | Traces to |
+   |---|---|---|
+   | 8x | `273` · "merged PRs in 23 days" | `lib/config.ts:43-44` (`EXPERIENCE_DATA[0].metrics`); `lib/chapterCopy.ts:38`; `lib/caseStudies.ts:59` |
+   | Downbeat | `~3` `s` · "to find every beat" | `lib/caseStudies.ts:139` — "in about 3 seconds (2.5 to 3.2 s for a 3 to 3.5 minute song)" |
+   | OSS-Scout | `OWASP` · "merged upstream" | `lib/config.ts:178` — "Its PRs have gone to OWASP … and the first is merged at OWASP." |
+   | Doomscroller | `1,100` `+` · "automated tests" | `lib/config.ts:156` — "1,100+ tests" |
+
+   The prototype's shape for these is `{ to, prefix?, suffix?, text?, label }`: `text` is the string form (`"OWASP"`), `prefix`/`suffix` wrap a number (`"~"`, `" s"`, `"+"`), and `to` is `0` when `text` carries the number.
+
+   `lib/copy.ts` may import `lib/config.ts` and `lib/caseStudies.ts`: there is no cycle — `lib/config.ts` imports only `type { Diagram }` from `lib/schematic.ts`, `lib/caseStudies.ts` imports only config and roles, and neither imports `lib/copy.ts`.
 8. The three parts of the page mark their scene sections, and between them they make the six the stage expects: the opening marks `data-scene="hero"` (Task 9), the path's four flagship sections mark their own ids (Task 10), and the ending marks `data-scene="close"`. Add the ending's marker in `components/ending/Ending.tsx:17` in this task, since the close scene is defined here — **without it the stage finds only five `[data-scene]` sections**.
 
    *The scene's copy becoming real text wherever the section lives — the chapter title, the one line, the number, the label and a link to the case study — is Task 10's work, not this task's.*
@@ -1284,17 +1354,31 @@ Expected: FAIL — the component takes no children and renders a custom cursor.
 Run: `npx vitest run components/morph/MorphExperience.test.ts` then `npx vitest run`
 Expected: PASS.
 
-- [ ] **Step 5: Lint and commit**
+Also run, one at a time: `npm run lint`, `npx tsc --noEmit`, `npm run build`. All three must exit 0. `tsc` is a real gate here: the plan forbids `any`, `@ts-ignore`, `@ts-expect-error` and non-null assertions on nullable values, and the compiler is the only thing that enforces it.
+
+- [ ] **Step 5: Verify in the browser**
+
+**This is not optional.** The canvas covers the page if the stacking is wrong, and nothing in the test suite can see that.
+
+Run the dev server, then drive headless Chrome with the scripts already in `.superpowers/sdd/2026-11-22-architecture-is-the-animation/` — `scenes.mjs` loads the page over CDP and writes a PNG per scene, `png.mjs` is a dependency-free PNG decoder for reading pixels back. The Chrome invocation that has already worked here:
+
+```
+chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader --remote-debugging-port=9223 --window-size=1440,900
+```
+
+What to confirm: **the page's words are visible** (a screenshot of `/` showing the opening's copy and the chapter text — if the canvas is over them the page is a sheet of paper with a swarm on it, which is the failure this step exists to catch); the swarm is there, with no console errors; the ending's close is found. One machine constraint: the page runs on SwiftShader, so it draws at a few frames per second. That is the renderer, not the site.
+
+**If Chrome cannot run on this machine**, say so plainly in the report and mark this step **NOT DONE**. Do not silently skip it, and do not claim you saw something you did not see.
+
+- [ ] **Step 6: Lint and commit**
 
 ```bash
 npm run lint
-git add components/morph/MorphExperience.tsx components/morph/MorphExperience.test.ts components/morph/morph.css components/ending/Ending.tsx lib/copy.ts app/page.tsx app/proto/page.tsx
+git add components/morph/MorphExperience.tsx components/morph/MorphExperience.test.ts components/morph/morph.css components/ending/Ending.tsx lib/copy.ts app/page.tsx
 git commit -m "feat(morph): the scene is the claim, not a picture of one"
 ```
 
-**`git add` names every file the task touches** — including `app/page.tsx` (the
-stage is mounted there) and `app/proto/page.tsx` (the prototype needs its
-`RoleProvider`, or `/proto` 500s until Task 11 deletes it).
+**`git add` names every file the task touches** — including `app/page.tsx` (the stage is mounted there). `app/proto/page.tsx` is **not** in the list: it is not touched (the component has no role dependency).
 
 ---
 
