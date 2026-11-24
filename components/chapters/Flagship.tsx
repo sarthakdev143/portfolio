@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
-import { EXPERIENCE_DATA, PROJECTS } from "@/lib/config";
+import { EIGHTX_DIAGRAM, EXPERIENCE_DATA, PROJECTS } from "@/lib/config";
+import { SCENES, type SceneCopy, type SceneStat } from "@/lib/copy";
 import type { FlagshipId } from "@/lib/roles";
 import { cn } from "@/lib/utils";
-import RegistrationMark from "@/components/print/RegistrationMark";
 import MagneticButton from "@/components/print/MagneticButton";
 import ChapterLabel, { CHAPTER_NAMES } from "./ChapterLabel";
 import ChapterTitle from "./ChapterTitle";
@@ -12,13 +12,13 @@ import type { ChapterCopy } from "@/lib/chapterCopy";
 import HowItWorks, { Steps } from "./HowItWorks";
 import { ChapterNo, RoleHeadline, RoleKicker, RoleProof, RoleText } from "./RoleCopy";
 import type { Diagram } from "@/lib/schematic";
-import { caseStudyPath } from "@/lib/caseStudies";
 
 // A flagship spread, server-rendered once for every role. What changes with the reader
 // is left to small islands (RoleCopy): the framing's words, the chapter's number, the
-// running foot, and whether "How it works" opens (engineers). Which side the plate sits
-// on follows the chapter's place in the path: PathOrder marks the section `data-flip`,
-// and the `.flagship-*` placement rules in globals.css read it.
+// running foot, and whether "How it works" opens (engineers). On wide screens the
+// editorial copy stays in the left columns while the right columns hold an open,
+// transparent viewport for the live WebGL swarm behind the page, anchored by the
+// scene's own stat, architecture caption and case-study link from lib/copy.ts.
 
 type StepNode = { label: string; sub?: string };
 type Metric = { value: string; label: string };
@@ -51,6 +51,19 @@ function stepsOf(d: Diagram): StepNode[][] {
     }
 }
 
+/** A flagship's scene copy from lib/copy.ts; throws loudly if one is missing. */
+function sceneFor(id: FlagshipId): SceneCopy {
+    const found = SCENES.find((s) => s.id === id);
+    if (!found) throw new Error(`No scene copy for flagship "${id}"`);
+    return found;
+}
+
+/** Formats a scene's headline figure in server HTML (count or word as-is). */
+function formatStat(stat: SceneStat): string {
+    if (stat.text !== undefined) return stat.text;
+    return `${stat.prefix ?? ""}${stat.to.toLocaleString("en-US")}${stat.suffix ?? ""}`;
+}
+
 function view(id: FlagshipId): FlagshipView {
     const framing = framingFor(id);
     if (id === "8x") {
@@ -70,7 +83,7 @@ function view(id: FlagshipId): FlagshipView {
             metrics: job.metrics,
             body: built ? [built] : [],
             stack: job.techStack,
-            how: { paragraphs: [], list: internals },
+            how: { paragraphs: [], list: internals, steps: stepsOf(EIGHTX_DIAGRAM), caption: EIGHTX_DIAGRAM.caption },
         };
     }
     const p = PROJECTS.find((x) => x.slug === id);
@@ -89,27 +102,21 @@ function view(id: FlagshipId): FlagshipView {
     };
 }
 
-export default function Flagship({
-    id,
-    scene,
-}: {
-    id: FlagshipId;
-    /** The printed-3D centrepiece (Tasks 9–12). Without one, the plate shows a proof. */
-    scene?: ReactNode;
-}) {
+export default function Flagship({ id }: { id: FlagshipId }) {
     const v = view(id);
+    const scene = sceneFor(id);
     const titleId = `${id}-title`;
     const rowA = v.metrics ? "lg:row-start-3" : "lg:row-start-2";
     const rowB = v.metrics ? "lg:row-start-4" : "lg:row-start-3";
-    // The plate spans rows A and B; any slack it creates belongs under B, not between them.
+    // The open stage spans all rows on desktop; any vertical slack sits below row B.
     const rows = v.metrics ? "lg:grid-rows-[auto_auto_auto_1fr]" : "lg:grid-rows-[auto_auto_1fr]";
     const no = <ChapterNo id={id} />;
 
     return (
-        <div className="wrap py-[clamp(72px,10vw,150px)]">
+        <div className="wrap pt-[clamp(72px,8vw,116px)] pb-[clamp(72px,9vw,132px)]">
             <ChapterLabel no={no} name={v.name} meta={v.meta} />
 
-            <div className={cn("mt-10 grid grid-cols-1 gap-y-10 lg:mt-14 lg:grid-cols-12 lg:gap-x-12 lg:gap-y-12", rows)}>
+            <div className={cn("mt-10 grid grid-cols-1 gap-y-10 lg:mt-14 lg:grid-cols-12 lg:gap-x-12 lg:gap-y-10", rows)}>
                 <header className="flagship-head lg:row-start-1">
                     <div className="flagship-kicker flex flex-wrap items-baseline gap-x-5 gap-y-2">
                         <p className="t-signature">{v.name}</p>
@@ -134,8 +141,8 @@ export default function Flagship({
                     ))}
                 </div>
 
-                <div className={cn("flagship-stage", rowA, "lg:row-span-2 lg:self-start")}>
-                    <Stage no={no} name={v.name} scene={scene} />
+                <div className="flagship-stage">
+                    <Stage no={no} scene={scene} />
                 </div>
 
                 <div className={cn("flagship-text", rowB)}>
@@ -164,14 +171,6 @@ export default function Flagship({
                             <span aria-hidden="true">↗</span>
                         </MagneticButton>
                     )}
-
-                    {/* The long version, on a page of its own (app/work/[slug]): in the
-                        server HTML for every role, so crawlers find it from here. */}
-                    <p className={v.link ? "mt-6" : "mt-9"}>
-                        <a href={caseStudyPath(id)} className="link-rule text-[16px] font-semibold">
-                            Read the full case study<span aria-hidden="true"> →</span>
-                        </a>
-                    </p>
 
                     {/* Open by default for engineers (HowItWorks reads the role). */}
                     <HowItWorks openFor="engineer">
@@ -202,11 +201,14 @@ export default function Flagship({
 
 function Metrics({ metrics }: { metrics: Metric[] }) {
     return (
-        <dl className="grid grid-cols-3 border-y-2 border-ink lg:col-span-12 lg:row-start-2">
+        <dl className="flagship-metrics grid grid-cols-3 border-y-2 border-ink lg:row-start-2">
             {metrics.map((m, i) => (
                 <div
                     key={m.label}
-                    className={cn("flex flex-col-reverse justify-end gap-3 py-5 sm:py-7", i > 0 ? "border-l-2 border-ink pl-3 sm:pl-6" : "pr-3")}
+                    className={cn(
+                        "flex flex-col-reverse justify-end gap-2.5 py-5 sm:py-6",
+                        i > 0 ? "border-l-2 border-ink pl-3 sm:pl-5" : "pr-3",
+                    )}
                 >
                     <dt className="t-label">{m.label}</dt>
                     <dd className="t-stat text-ink [text-shadow:0.045em_0.03em_0_var(--color-orange)]">{m.value}</dd>
@@ -216,75 +218,63 @@ function Metrics({ metrics }: { metrics: Metric[] }) {
     );
 }
 
-/** The plate a printed scene lands on. Until one does, it shows a two-ink proof. A
- *  scene's plate is square on phones: at 4:3 it would be too short to hold the scene
- *  and its controls. */
-function Stage({ no, name, scene }: { no: ReactNode; name: string; scene?: ReactNode }) {
+/** Open architectural bay for the live WebGL swarm behind the page.
+ *  Zero opaque card fill so the particle architecture shines directly through on paper;
+ *  the scene's verified number, architecture line and case-study link anchor at the foot. */
+function Stage({ no, scene }: { no: ReactNode; scene: SceneCopy }) {
+    const keepCase = scene.name !== scene.name.toUpperCase() && scene.name === scene.name.toLowerCase();
     return (
-        <figure>
-            <div className="relative">
-                <div
-                    className={cn(
-                        "relative overflow-hidden rounded-[14px] border-2 border-ink bg-sheet lg:aspect-[5/6]",
-                        scene ? "aspect-square sm:aspect-[4/3]" : "aspect-[4/3]",
-                    )}
-                >
-                    {scene ?? <Proof no={no} />}
+        <figure className="flagship-stage-frame">
+            <div className="flagship-stage-bay relative flex flex-1 flex-col">
+                <div className="flex items-center justify-between gap-4 border-b border-ink/20 pb-2.5">
+                    <span className="t-label t-label-ink">
+                        <span className="tabular-nums">{no}</span>
+                        <span className="t-slash" aria-hidden="true">/</span>
+                        <span className={keepCase ? "normal-case" : undefined}>{scene.name}</span>
+                    </span>
+                    <span className="t-label">Architecture</span>
                 </div>
+                <div aria-hidden="true" className="min-h-[210px] flex-1 sm:min-h-[250px] lg:min-h-0" />
                 <CropMarks />
             </div>
-            <figcaption className="mt-4 flex items-center justify-between gap-4">
-                <span className="t-label">
-                    Plate {no}
-                    <span className="t-slash" aria-hidden="true">/</span>
-                    <span className={name === name.toLowerCase() ? "normal-case" : undefined}>{name}</span>
-                </span>
-                <span className="t-label hidden sm:inline">Two inks · one pass</span>
+
+            {/* The long version, on a page of its own (app/work/[slug]): in the
+                server HTML for every role, beside the scene's verified number and line. */}
+            <figcaption className="mt-4 border-t-2 border-ink pt-5">
+                <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+                    <div>
+                        <p className="flagship-scene-stat text-ink [text-shadow:0.04em_0.025em_0_var(--color-orange)]">
+                            {formatStat(scene.stat)}
+                        </p>
+                        <p className="t-label mt-2">{scene.stat.label}</p>
+                    </div>
+                    <a
+                        href={scene.href}
+                        className="link-rule inline-flex shrink-0 items-center gap-1.5 pb-0.5 text-[15px] font-semibold text-ink"
+                    >
+                        Read the full case study<span aria-hidden="true"> →</span>
+                    </a>
+                </div>
+                <p className="flagship-scene-line mt-4">{scene.line}</p>
             </figcaption>
         </figure>
     );
 }
 
-const fadeTo = (at: string) => `radial-gradient(115% 95% at ${at}, #000 0%, transparent 68%)`;
-
-/** Halftone screens in blue and orange, overprinted and a touch out of register. */
-function Proof({ no }: { no: ReactNode }) {
-    return (
-        <div aria-hidden="true" className="absolute inset-0">
-            <div
-                className="halftone overprint absolute inset-0 text-blue"
-                style={{ maskImage: fadeTo("88% 100%"), WebkitMaskImage: fadeTo("88% 100%") }}
-            />
-            <div
-                className="halftone overprint absolute inset-0 text-orange"
-                style={{ translate: "3px 2px", maskImage: fadeTo("10% 0%"), WebkitMaskImage: fadeTo("10% 0%") }}
-            />
-            <div className="absolute inset-0 grid place-items-center">
-                <span className="relative font-display text-[clamp(150px,24vw,360px)] font-black leading-none tracking-[-0.04em] [font-stretch:62%]">
-                    <span className="overprint absolute inset-0 translate-x-[0.035em] translate-y-[0.022em] text-orange">{no}</span>
-                    <span className="overprint relative text-blue">{no}</span>
-                </span>
-            </div>
-            <RegistrationMark size={22} className="absolute left-4 top-4 text-ink/60" />
-            <RegistrationMark size={22} className="absolute bottom-4 right-4 text-ink/60" />
-        </div>
-    );
-}
-
-/** Crop marks: each trim edge extended out past the plate's corners, never touching it. */
+/** Delicate corner crop marks framing the open architectural bay without touching it. */
 function CropMarks() {
-    const h = "pointer-events-none absolute h-px w-2.5 bg-ink/50";
-    const v = "pointer-events-none absolute h-2.5 w-px bg-ink/50";
+    const h = "pointer-events-none absolute h-px w-2 bg-ink/45 sm:w-2.5";
+    const v = "pointer-events-none absolute h-2 w-px bg-ink/45 sm:h-2.5";
     return (
         <div aria-hidden="true">
-            <span className={`${h} -left-4 top-0`} />
-            <span className={`${v} -top-4 left-0`} />
-            <span className={`${h} -right-4 top-0`} />
-            <span className={`${v} -top-4 right-0`} />
-            <span className={`${h} -left-4 bottom-0`} />
-            <span className={`${v} -bottom-4 left-0`} />
-            <span className={`${h} -right-4 bottom-0`} />
-            <span className={`${v} -bottom-4 right-0`} />
+            <span className={`${h} -left-3 top-0 sm:-left-4`} />
+            <span className={`${v} -top-3 left-0 sm:-top-4`} />
+            <span className={`${h} -right-3 top-0 sm:-right-4`} />
+            <span className={`${v} -top-3 right-0 sm:-top-4`} />
+            <span className={`${h} -left-3 bottom-0 sm:-left-4`} />
+            <span className={`${v} -bottom-3 left-0 sm:-bottom-4`} />
+            <span className={`${h} -right-3 bottom-0 sm:-right-4`} />
+            <span className={`${v} -bottom-3 right-0 sm:-bottom-4`} />
         </div>
     );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, type ReactNode } from "react";
-import { chaptersFor, isFlipped, type ChapterId } from "@/lib/roles";
+import { chaptersFor, isFlagship, isFlipped, type ChapterId } from "@/lib/roles";
 import { useRole } from "@/components/role/RoleProvider";
 import Seam from "@/components/print/Seam";
 import { remeasureSoon } from "./HowItWorks";
@@ -9,9 +9,9 @@ import { endLazyLayout, isLazyLayout } from "./lazyLayout";
 
 // The one island that knows the path's order. The chapters themselves are rendered on
 // the server (Path), once; this sets them in the reader's order, each in its section,
-// with a seam between. Keyed by chapter, so a new role moves the same sections (and
-// whatever is live inside them, a printed scene among them) rather than rebuilding them.
-// A flagship's section is marked `data-flip` when it sits on the mirrored side.
+// with a seam between. Keyed by chapter, so a new role moves the same sections rather
+// than rebuilding them. Flagship sections carry `data-scene` so the swarm behind the
+// page reads their order directly from the DOM.
 
 export default function PathOrder({ chapters }: { chapters: Record<ChapterId, ReactNode> }) {
     const { role } = useRole();
@@ -73,6 +73,7 @@ export default function PathOrder({ chapters }: { chapters: Record<ChapterId, Re
                     <section
                         id={id}
                         data-chapter={id}
+                        data-scene={isFlagship(id) ? id : undefined}
                         data-flip={isFlipped(role, id) ? "" : undefined}
                         aria-labelledby={`${id}-title`}
                     >

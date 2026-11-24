@@ -11,7 +11,7 @@ import { useRole } from "@/components/role/RoleProvider";
 // by default (`openFor`, read against the reader's role).
 //
 // Opening or closing it changes the chapter's height, which moves everything below,
-// so every scroll trigger measured before (the printed scenes' progress among them)
+// so every scroll trigger measured before (the swarm's scene hand-overs among them)
 // is re-measured the frame after: once, however many toggle together (a role switch
 // opens or closes all four).
 

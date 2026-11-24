@@ -21,16 +21,18 @@ function Crop({ side }: { side: "left" | "right" }) {
 
 export default function Seam() {
     return (
-        <div aria-hidden="true" className="wrap">
-            <div className="relative flex h-12 items-center justify-center text-ink/55">
-                <Crop side="left" />
-                <RegistrationMark size={16} />
-                <div className="absolute right-5 top-1/2 hidden -translate-y-1/2 gap-[3px] sm:flex">
-                    {INKS.map((c) => (
-                        <span key={c} className={`h-2 w-2 ${c} opacity-80`} />
-                    ))}
+        <div aria-hidden="true" data-seam="">
+            <div className="wrap">
+                <div className="relative flex h-12 items-center justify-center text-ink/55">
+                    <Crop side="left" />
+                    <RegistrationMark size={16} />
+                    <div className="absolute right-5 top-1/2 hidden -translate-y-1/2 gap-[3px] sm:flex">
+                        {INKS.map((c) => (
+                            <span key={c} className={`h-2 w-2 ${c} opacity-80`} />
+                        ))}
+                    </div>
+                    <Crop side="right" />
                 </div>
-                <Crop side="right" />
             </div>
         </div>
     );
