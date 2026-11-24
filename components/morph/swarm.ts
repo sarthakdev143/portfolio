@@ -84,9 +84,8 @@ export type Swarm = {
  * The sections that name a scene.
  *
  * The scenes are the *sections*: `data-scene` on a section names the shape it
- * holds. The riso plates carry the same attribute for their own state
- * (components/three/SceneCanvas.tsx writes "idle" on them), so the query asks
- * for sections and leaves their states alone.
+ * holds. Scoping the selector to `section` ensures any other element carrying
+ * `data-scene` for its own state is left alone.
  */
 export const SCENE_SECTIONS = "section[data-scene]";
 

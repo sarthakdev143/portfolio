@@ -323,12 +323,6 @@
     text-decoration-color: var(--color-orange);
   }
 
-  /* A screen of halftone dots, for plates waiting on their printed scene. */
-  .halftone {
-    background-image: radial-gradient(circle at center, currentColor 0 34%, transparent 36%);
-    background-size: 9px 9px;
-  }
-
   /* Overprint: a layer in multiply so two inks darken where they meet. */
   .overprint {
     mix-blend-mode: multiply;
