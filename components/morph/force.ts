@@ -48,7 +48,12 @@ export type ForceOffset = { dx: number; dy: number };
 /** A particle's wake: its velocity, and its offset from the shape it belongs to. */
 export type ForceState = { vx: number; vy: number; ox: number; oy: number };
 
-/** GLSL's smoothstep, to the letter: t = clamp((x - e0) / (e1 - e0), 0, 1); t * t * (3 - 2t). */
+/** GLSL's smoothstep, to the letter: t = clamp((x - e0) / (e1 - e0), 0, 1); t * t * (3 - 2t).
+ *
+ *  GLSL leaves smoothstep *undefined* when edge0 >= edge1, so the falloff below is
+ *  written the legal way round — 1 - smoothstep(0, radius, dist) — which is the same
+ *  curve to the last bit, because smoothstep's cubic is symmetric about its
+ *  midpoint: f(1 - u) == 1 - f(u). */
 function smoothstep(edge0: number, edge1: number, x: number): number {
     const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
     return t * t * (3 - 2 * t);
@@ -60,6 +65,17 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
  *
  * The result is the *target* displacement. The spring and the damping carry the
  * particle there; see `integrate`.
+ *
+ * `p.radius` is the field's radius **in the scene it is in**: the stage passes
+ * `uRadius * vScale`, so the field covers the same part of the screen whatever
+ * the shape's size. That makes the *shape* of the field scale-invariant — a
+ * particle at half the radius is pushed the same amount whatever the scene's
+ * scale — but it does not make the disturbance's absolute size invariant: the
+ * push itself is in world units and does not scale.
+ *
+ * The stage also fades the target in and out with the cursor's arrival
+ * (`uMouseOn`), which this module does not model: **the numbers below assume the
+ * cursor is fully present.**
  */
 export function repulsion(
     px: number,
@@ -74,7 +90,7 @@ export function repulsion(
     // The cursor can sit exactly on a particle; the guard keeps the direction finite.
     const dist = Math.max(Math.sqrt(dx * dx + dy * dy), 1e-4);
     if (dist > p.radius) return { dx: 0, dy: 0 };
-    const fall = smoothstep(p.radius, 0, dist);
+    const fall = 1 - smoothstep(0, p.radius, dist);
     // A particle further from the camera needs a bigger *world* push to move the same
     // number of pixels: a push of d at distance D covers f * d / D on screen.
     const depth = (CAMERA_Z - pz) / CAMERA_Z;

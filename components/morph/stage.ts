@@ -19,6 +19,7 @@ uniform float uScatter;
 uniform vec2 uTurn;
 uniform vec3 uOffset[6];
 uniform float uScale[6];
+uniform vec2 uStateSize;
 
 attribute vec3 aP0;
 attribute vec3 aP1;
@@ -29,6 +30,16 @@ attribute vec3 aP5;
 attribute float aRand;
 attribute float aSpin;
 attribute float aIndex;
+
+/** Where a particle's wake lives: one texel per particle.
+ *  This is the *only* place the mapping from a particle to its texel is written.
+ *  The render pass reads a particle's wake with it, and the force pass writes the
+ *  wake to the texel it names — so the two passes cannot drift apart. */
+vec2 stateUv(float index) {
+    float x = mod(index, uStateSize.x);
+    float y = floor(index / uStateSize.x);
+    return (vec2(x, y) + 0.5) / uStateSize;
+}
 
 vec3 rotY(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }
 vec3 rotX(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }
@@ -87,7 +98,12 @@ vec3 morphPosition(out float scale, out int seg, out float t, out float flight) 
 
 /** The cursor's force, and the spring-damper that carries a particle to it. These two
  *  functions are the mirror of `repulsion` and `integrate` in ./force.ts — the same
- *  operations in the same order, so the test can run both and compare. */
+ *  operations in the same order, so the test can run both and compare.
+ *
+ *  GLSL leaves smoothstep *undefined* when edge0 >= edge1, so the falloff below is
+ *  written the legal way round — one minus smoothstep(0, radius, dist). It is the
+ *  same curve to the last bit: smoothstep's cubic is symmetric about its midpoint,
+ *  so f(1 - u) == 1 - f(u). */
 const force = /* glsl */ `
 /** The force on a particle that rests at base and has been carried to base + offset.
  *  The field is read where the particle *is*, not where it rests: the shove weakens as
@@ -98,7 +114,7 @@ vec2 forceTarget(vec2 base, vec2 offset, float pz, vec2 m, float radius, float s
     vec2 d = p - m;
     float dist = max(length(d), 0.0001);
     if (dist > radius) return vec2(0.0, 0.0);
-    float fall = smoothstep(radius, 0.0, dist);
+    float fall = 1.0 - smoothstep(0.0, radius, dist);
     float depth = (cameraZ - pz) / cameraZ;
     vec2 radial = (d / dist) * (fall * strength * depth);
     vec2 tangent = (vec2(-d.y, d.x) / dist) * (fall * swirl * depth);
@@ -117,7 +133,6 @@ ${morph}
 uniform float uSize;
 uniform float uPixelRatio;
 uniform sampler2D uState;
-uniform vec2 uStateSize;
 
 attribute vec3 aInkA;
 attribute vec3 aInkB;
@@ -132,13 +147,6 @@ float inkAt(int i) {
     if (i == 3) return aInkB.x;
     if (i == 4) return aInkB.y;
     return aInkB.z;
-}
-
-/** Where a particle's wake lives: one texel per particle. */
-vec2 stateUv(float index) {
-    float x = mod(index, uStateSize.x);
-    float y = floor(index / uStateSize.x);
-    return (vec2(x, y) + 0.5) / uStateSize;
 }
 
 void main() {
@@ -176,19 +184,20 @@ void main() {
 /** The force pass: the same particle, drawn as a single texel of the wake buffer. */
 const forceVertex = /* glsl */ `
 ${morph}
-uniform vec2 uStateSize;
 
 varying vec3 vBase;
 varying float vScale;
+varying vec2 vCell;
 
 void main() {
     float scale; int seg; float t; float flight;
     vec3 p = morphPosition(scale, seg, t, flight);
     vBase = p;
     vScale = scale;
-    // One particle per texel of the wake buffer.
-    vec2 cell = vec2(mod(aIndex, uStateSize.x), floor(aIndex / uStateSize.x));
-    gl_Position = vec4((cell + 0.5) / uStateSize * 2.0 - 1.0, 0.0, 1.0);
+    // One particle per texel of the wake buffer, and the texel it is named by the
+    // same stateUv the render pass reads it with.
+    vCell = stateUv(aIndex);
+    gl_Position = vec4(vCell * 2.0 - 1.0, 0.0, 1.0);
     gl_PointSize = 1.0;
 }
 `;
@@ -196,7 +205,6 @@ void main() {
 const forceFragment = /* glsl */ `
 ${force}
 uniform sampler2D uState;
-uniform vec2 uStateSize;
 uniform vec2 uMouse;
 uniform float uMouseOn;
 uniform float uRadius;
@@ -208,9 +216,12 @@ uniform float uCameraZ;
 
 varying vec3 vBase;
 varying float vScale;
+varying vec2 vCell;
 
 void main() {
-    vec4 state = texture2D(uState, gl_FragCoord.xy / uStateSize);
+    // This particle's own wake, named by the same stateUv the render pass reads
+    // it with — so the two passes cannot read each other's particles.
+    vec4 state = texture2D(uState, vCell);
     // The radius is relative to the scene the particle is in, so the disturbance is
     // the same size on the name as it is on a diagram.
     float radius = uRadius * vScale;

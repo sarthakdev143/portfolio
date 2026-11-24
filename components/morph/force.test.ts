@@ -202,6 +202,40 @@ describe("the shader", () => {
     expect(source).toContain("forceTarget(vBase.xy, state.zw,");
   });
 
+  test("the falloff is written the legal way round", () => {
+    // GLSL leaves smoothstep undefined when edge0 >= edge1, so `smoothstep(radius,
+    // 0.0, dist)` is not a thing a driver is obliged to compute. The shader writes
+    // the falloff as 1 - smoothstep(0.0, radius, dist), which is the same curve.
+    expect(source).toContain("1.0 - smoothstep(0.0, radius, dist)");
+    expect(source).not.toContain("smoothstep(radius, 0.0, dist)");
+  });
+
+  test("the target fades in with the cursor's arrival", () => {
+    // The stage scales the target by `uMouseOn`, which eases 0 -> 1 as the pointer
+    // arrives and back as it leaves, so the disturbance does not snap on.
+    expect(source).toContain("* uMouseOn");
+  });
+
+  test("a particle's wake is one texel, and the two passes name it the same way", () => {
+    // The render pass reads a particle's wake at `stateUv(aIndex)`; the force pass
+    // writes to the texel it names the same way. If those were two separate
+    // expressions they could drift — a particle would read another's wake, and
+    // nothing in the suite would notice. So there is one function, and both
+    // passes use it.
+    const glsl = compile(extract(source, "vec2 stateUv"));
+    const size = [256, 8];
+    for (const index of [0, 1, 255, 256, 257, 1000, 2047]) {
+      const uv = glsl({ index, uStateSize: size }) as number[];
+      expect(uv[0]).toBeCloseTo(((index % size[0]) + 0.5) / size[0], 12);
+      expect(uv[1]).toBeCloseTo((Math.floor(index / size[0]) + 0.5) / size[1], 12);
+    }
+    // ... and the force pass takes that texel from the same function, and reads
+    // *it* rather than working it out again from the fragment's own coordinates.
+    expect(source).toContain("vCell = stateUv(aIndex);");
+    expect(source).toContain("texture2D(uState, vCell)");
+    expect(source).not.toContain("gl_FragCoord.xy / uStateSize");
+  });
+
   test("the shader's integrator is the same equation as the reference", () => {
     const glsl = compile(extract(source, "vec4 stepForce"));
     const state: ForceState = { vx: 0.01, vy: -0.02, ox: 0.03, oy: 0.04 };
@@ -237,8 +271,19 @@ const cases = [
 // ── The shipped system ──────────────────────────────────────────────────────
 //
 // The site does not integrate towards a target frozen at the particle's rest
-// place. It reads the field where the particle *is*, every frame. These are the
-// numbers that describe what a reader actually sees.
+// place. It reads the field where the particle *is*, every frame.
+//
+// **Which configuration these numbers describe.** They are the *reference
+// configuration*: the scene's scale is 1, so the field's radius is
+// `FORCE.radius` — 1.3 world units — and the particle under test rests one world
+// unit from the cursor, which is 77% of the field's radius, where the falloff
+// has already thinned the push a long way.
+//
+// The stage scales the radius with the scene (`radius = uRadius * vScale`), and
+// the hero runs at 0.82 while the close runs at 1.1 — so **these are not the
+// hero's numbers**. Two tests below say what the hero's are, and what the
+// disturbance is where it is strongest, which is the question that decides
+// whether the whole thing works: is the cursor's effect big enough to see?
 
 describe("the shipped system", () => {
   // A particle resting a unit from the cursor, with the cursor at the origin.
@@ -304,6 +349,34 @@ describe("the shipped system", () => {
     for (let i = 0; i < 300; i++) s = step(s, mx, my, pz, mx, my, P);
     expect(Number.isFinite(s.ox)).toBe(true);
     expect(Math.hypot(s.ox, s.oy)).toBe(0);
+  });
+
+  test("the field scales with the scene, so the same particle is pushed differently", () => {
+    // The hero runs at 0.82 and the close at 1.1 — the stage scales the field's
+    // radius with the shape — so a particle one world unit from the cursor sits at
+    // a different fraction of the field, and is pushed by a different amount.
+    const settledAt = (scale: number) => {
+      let s = atRest;
+      const p = { ...P, radius: P.radius * scale };
+      for (let i = 0; i < 600; i++) s = step(s, bx, by, pz, mx, my, p);
+      return Math.hypot(s.ox, s.oy);
+    };
+    expect(settledAt(0.82)).toBeCloseTo(0.0061274, 6);
+    expect(settledAt(1)).toBeCloseTo(0.062172381, 6);
+    expect(settledAt(1.1)).toBeCloseTo(0.097567616, 6);
+  });
+
+  test("the push is big enough to see, where the cursor is", () => {
+    // The question that decides whether the whole thing works: how far does a
+    // particle *next to* the cursor actually move? The camera sees
+    // 2 * tan(fov / 2) * CAMERA_Z world units of height — 35 degrees at z = 11.
+    const viewportHeight = 2 * Math.tan((35 * Math.PI) / 360) * CAMERA_Z;
+    const near = repulsion(0.1, 0, 0, 0, 0, P);
+    const push = Math.hypot(near.dx, near.dy);
+    expect(push).toBeCloseTo(0.640941, 5);
+    // 0.64 world units is 9.2% of the screen's height: about 70 px on a 900 px
+    // screen. The wake is meant to be seen.
+    expect(push / viewportHeight).toBeGreaterThan(0.09);
   });
 });
 
@@ -548,6 +621,14 @@ const call = (name: string, args: Value[]): Value => {
       const x = args[0] as number;
       return Math.min(args[2] as number, Math.max(args[1] as number, x));
     }
+    case "floor":
+      return Math.floor(args[0] as number);
+    case "mod": {
+      const x = args[0] as number;
+      const y = args[1] as number;
+      // GLSL's mod: the sign follows the divisor.
+      return x - y * Math.floor(x / y);
+    }
     case "smoothstep": {
       const e0 = args[0] as number;
       const e1 = args[1] as number;
@@ -643,6 +724,9 @@ const compile = (src: string) => {
   while (r.peek() !== undefined) stmts.push(parseStmt(r));
   return (args: Record<string, Value>): Value => {
     const env = new Map<string, Value>();
+    // The arguments carry the function's parameters *and* the uniforms it reads
+    // (`stateUv` reads `uStateSize`, which is not a parameter of it).
+    for (const [k, v] of Object.entries(args)) env.set(k, v);
     for (const p of params) env.set(p, args[p]);
     for (const s of stmts) {
       const out = evalStmt(s, env);
