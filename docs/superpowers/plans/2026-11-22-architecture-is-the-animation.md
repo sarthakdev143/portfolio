@@ -4,7 +4,7 @@
 
 **Goal:** Replace the home page's printed-3D plates with a particle swarm that morphs into each flagship's real architecture — 8x's agent graph, Downbeat's fan, OSS-Scout's pipeline, Doomscroller's loop — so the site is a running system rather than a description of one.
 
-**Architecture:** `lib/schematic.ts` already lays each project's `Diagram` out into timed marks. A new pure module, `components/morph/arch.ts`, renders that same layout into a 3D particle field: boxes become node clouds, wires become streams that flow in the order the diagram says. The existing WebGL stage (`components/morph/stage.ts`) morphs between six shape slots; the four project slots are rebuilt in the reader's role order, so the swarm follows the DOM re-ordering that `PathOrder` already performs.
+**Architecture:** `lib/schematic.ts` already lays each project's `Diagram` out into timed marks. A new pure module, `components/morph/arch.ts`, renders that same layout into a 3D particle field: boxes become node clouds, wires become streams that flow in the order the diagram says. The existing WebGL stage (`components/morph/stage.ts`) morphs between six static shape slots; the *sequence* — which shape sits at which scroll position — is read at runtime from the DOM's order of the `[data-scene]` sections, so the swarm follows the re-ordering that `PathOrder` already performs.
 
 **Tech Stack:** Next.js 16.2.6 (App Router, Turbopack), React 19.2.4, TypeScript 5, Tailwind CSS 4, GSAP 3.15 + ScrollTrigger, Lenis, three 0.187, Vitest 3.
 
@@ -36,7 +36,7 @@ These apply to every task. If a task seems to need an exception, it needs a deci
 
 Five failure modes the spec implies that no task's tests exercise on their own. Each line's test is written in the owning task, in that task's own step style.
 
-1. **A role change while the reader is mid-morph.** The swarm and the chapter order must not disagree: the shape under the viewport is always the chapter under the viewport. → Task 7, `sceneForBounds`.
+1. **A role change while the reader is mid-morph.** The swarm and the chapter order must not disagree: the shape under the viewport is always the chapter under the viewport. → Task 7, *"the shape at the sequence position is the chapter at that DOM position"*.
 2. **The scene is never the only copy of a claim.** A screen-reader user, a no-WebGL user and a reduced-motion user get the same claim and the same link as everyone else. → Task 10, "the claims are in the server's markup, not painted on after mount".
 3. **A phone in portrait.** The architecture field must not be cropped: the diagram's 360 × 210 sheet has to fit the narrow viewport. → Task 4, "the field stays inside its box".
 4. **`prefers-reduced-motion: reduce`.** Every claim and every link still reaches the visitor; the scene becomes a still rather than disappearing. → Task 10, "the claims are in the server's markup, not painted on after mount".
@@ -630,85 +630,133 @@ git commit -m "fix(morph): the cursor is a force on the system, not a push on a 
 
 ---
 
-## Task 6: The six scenes, in the reader's order
+## Task 6: The six scenes, in a fixed order
+
+The six shapes are **fixed**: the name, the four architectures, the close. The
+*sequence* — which shape sits at which scroll position — is not in JS at all:
+`PathOrder` already renders the sections in the reader's role order, so the
+stage reads the order from the DOM (Task 7). A second copy of the role's order
+in a module is exactly the duplication that would let the two drift apart, and
+the spec's principle is explicit — *"The architecture is bound to the chapter,
+not to a scroll index"* (spec:343).
 
 **Files:**
 - Create: `components/morph/scenes.ts`
 - Create: `components/morph/scenes.test.ts`
 
 **Interfaces:**
-- Consumes: Task 3's `EIGHTX_DIAGRAM`, Task 4's `archShape` and `seedFor`, `Role` and `FlagshipId` and `chaptersFor` from `@/lib/roles`, `PROJECTS` from `@/lib/config`, `textShape` from `./shapes`.
+- Consumes: Task 3's `EIGHTX_DIAGRAM`, Task 4's `archShape` and `seedFor`, `PROJECTS` from `@/lib/config`, `layoutDiagram` from `@/lib/schematic`, `FLAGSHIP_IDS` from `@/lib/roles`, `textShape` from `./shapes`.
 - Produces:
   ```ts
   // components/morph/scenes.ts
-  export function sceneOrder(role: Role): FlagshipId[];
-  export function sceneShapes(role: Role, n: number, fontFamily: string): Shape[];
+  export const SCENE_COUNT = 6;
+  /** The shape index for each section's data-scene value. */
+  export function shapeIndexFor(scene: string): number;
+  export function sceneShapes(n: number, fontFamily: string): Shape[];
   ```
-  `sceneShapes` returns exactly six shapes, in this order:
+  `sceneShapes` returns exactly six shapes, in this **fixed** order:
   `[0]` the name (`textShape`, two lines "SARTHAK" / "PARULEKAR"),
-  `[1]`–`[4]` the four flagships **in the order the reader's role puts them**,
+  `[1]` 8x, `[2]` Downbeat, `[3]` OSS-Scout, `[4]` Doomscroller,
   `[5]` the close — which is the name shape again, so the site ends where it began.
 
-  `sceneOrder(role)` returns the four flagship ids in `chaptersFor(role)` order.
+  `shapeIndexFor(scene)` maps a section's `data-scene` value to its shape index:
+  `hero → 0`, `8x → 1`, `downbeat → 2`, `oss-scout → 3`, `doomscroller → 4`,
+  `close → 5`. **It throws on an unknown value** rather than returning a wrong
+  index silently.
+
+  The *sequence* — which shape sits at which scroll position — is read from the
+  DOM order of the `[data-scene]` sections (Task 7).
 
 - [ ] **Step 1: Write the failing tests**
 
 Create `components/morph/scenes.test.ts`:
 
 ```ts
-import { describe, expect, test } from "vitest";
-import { FLAGSHIP_IDS, chaptersFor, type Role } from "@/lib/roles";
-import { sceneOrder, sceneShapes } from "./scenes";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { EIGHTX_DIAGRAM, PROJECTS } from "@/lib/config";
+import { layoutDiagram } from "@/lib/schematic";
+import { FLAGSHIP_IDS } from "@/lib/roles";
+import { archShape, seedFor } from "./arch";
+import { SCENE_COUNT, shapeIndexFor, sceneShapes } from "./scenes";
 
-const roles: Role[] = ["founder", "recruiter", "engineer", "explorer"];
+// The name is sampled from a canvas (`textShape`, components/morph/shapes.ts:118)
+// and the test environment has none: `vitest.config.ts:6` is `environment: "node"`,
+// with no jsdom and no `canvas` package. A fake canvas is enough — these tests are
+// about the count, the fixed order, the close matching the name and determinism,
+// NOT about the *form* of the name. The fake is not a behaviour and must not be
+// mistaken for one.
+function fakeCanvas() {
+  const ctx = {
+    font: "",
+    fillStyle: "",
+    textBaseline: "",
+    measureText: () => ({ width: 100 }),
+    fillText: () => {},
+    getImageData: (_x: number, _y: number, w: number, h: number) => ({
+      data: new Uint8ClampedArray(w * h * 4).fill(255),
+    }),
+  };
+  const canvas = { width: 0, height: 0, getContext: () => ctx };
+  vi.stubGlobal("document", { createElement: () => canvas });
+}
 
-describe("sceneOrder", () => {
-  test("every role gets all four flagships", () => {
-    for (const role of roles) {
-      expect(new Set(sceneOrder(role))).toEqual(new Set(FLAGSHIP_IDS));
-    }
-  });
-
-  test("the order follows the chapter order the role already uses", () => {
-    for (const role of roles) {
-      const chapters = chaptersFor(role);
-      const expected = FLAGSHIP_IDS.filter((id) => chapters.includes(id));
-      expect(sceneOrder(role)).toEqual(expected);
-    }
-  });
-
-  test("different roles can order the flagships differently", () => {
-    const orders = roles.map((r) => sceneOrder(r).join(","));
-    expect(new Set(orders).size).toBeGreaterThan(1);
-  });
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
+
+const diagramFor = (slug: string) =>
+  slug === "8x" ? EIGHTX_DIAGRAM : PROJECTS.find((x) => x.slug === slug)!.diagram;
 
 describe("sceneShapes", () => {
   test("there are six scenes: name, four flagships, close", () => {
-    expect(sceneShapes("engineer", 500, "Archivo").length).toBe(6);
+    fakeCanvas();
+    expect(sceneShapes(500, "Archivo").length).toBe(SCENE_COUNT);
+  });
+
+  test("the four flagships sit in FLAGSHIP_IDS order", () => {
+    fakeCanvas();
+    const s = sceneShapes(500, "Archivo");
+    FLAGSHIP_IDS.forEach((id, i) => {
+      const d = diagramFor(id);
+      const own = archShape(500, d, layoutDiagram(d), seedFor(id));
+      expect(Array.from(s[i + 1].pos)).toEqual(Array.from(own.pos));
+    });
   });
 
   test("the close is the name again", () => {
-    const s = sceneShapes("engineer", 500, "Archivo");
+    fakeCanvas();
+    const s = sceneShapes(500, "Archivo");
     expect(Array.from(s[5].pos)).toEqual(Array.from(s[0].pos));
   });
 
-  test("the same project draws the same field in any slot", () => {
-    const a = sceneShapes("engineer", 500, "Archivo");
-    const b = sceneShapes("founder", 500, "Archivo");
-    const find = (s: ReturnType<typeof sceneShapes>, slug: string) =>
-      s.findIndex((_, i) => i >= 1 && i <= 4);
-    expect(find(a, "8x")).toBeGreaterThanOrEqual(0);
-    // the same project's positions are identical wherever it sits
-    const a8x = a[1 + sceneOrder("engineer").indexOf("8x")];
-    const b8x = b[1 + sceneOrder("founder").indexOf("8x")];
-    expect(Array.from(a8x.pos)).toEqual(Array.from(b8x.pos));
+  test("the same project draws the same field wherever it sits", () => {
+    // the seed comes from the slug, never from the slot
+    fakeCanvas();
+    const s = sceneShapes(500, "Archivo");
+    const direct = archShape(500, EIGHTX_DIAGRAM, layoutDiagram(EIGHTX_DIAGRAM), seedFor("8x"));
+    expect(Array.from(s[1].pos)).toEqual(Array.from(direct.pos));
   });
 
   test("is deterministic", () => {
-    const a = sceneShapes("founder", 300, "Archivo");
-    const b = sceneShapes("founder", 300, "Archivo");
+    fakeCanvas();
+    const a = sceneShapes(300, "Archivo");
+    const b = sceneShapes(300, "Archivo");
     expect(Array.from(a[1].pos)).toEqual(Array.from(b[1].pos));
+  });
+});
+
+describe("shapeIndexFor", () => {
+  test("every scene the site uses has a shape", () => {
+    expect(shapeIndexFor("hero")).toBe(0);
+    expect(shapeIndexFor("8x")).toBe(1);
+    expect(shapeIndexFor("downbeat")).toBe(2);
+    expect(shapeIndexFor("oss-scout")).toBe(3);
+    expect(shapeIndexFor("doomscroller")).toBe(4);
+    expect(shapeIndexFor("close")).toBe(5);
+  });
+
+  test("an unknown scene throws rather than returning a wrong index", () => {
+    expect(() => shapeIndexFor("nope")).toThrow();
   });
 });
 ```
@@ -722,10 +770,11 @@ Expected: FAIL — the module does not exist.
 
 In `components/morph/scenes.ts`:
 
-1. `sceneOrder(role)` — `FLAGSHIP_IDS` filtered by `chaptersFor(role)`.
-2. `sceneShapes(role, n, fontFamily)` — build the six shapes: the name via `textShape(n, ["SARTHAK", "PARULEKAR"], fontFamily, 9.2, 5)`; each flagship via `archShape(n, diagram, layoutDiagram(diagram), seedFor(slug))`; the close as a second copy of the name shape.
+1. `SCENE_COUNT = 6`.
+2. `sceneShapes(n, fontFamily)` — build the six shapes in the **fixed** order: the name via `textShape(n, ["SARTHAK", "PARULEKAR"], fontFamily, 9.2, 5)`; 8x via `archShape(n, EIGHTX_DIAGRAM, layoutDiagram(EIGHTX_DIAGRAM), seedFor("8x"))`; Downbeat, OSS-Scout and Doomscroller the same way, from `PROJECTS` by slug; the close as a second copy of the name shape.
 
-  The diagram for 8x is `EIGHTX_DIAGRAM`; the other three come from `PROJECTS` by slug.
+   The seed is the project's slug, never its slot — so the same project draws the same field wherever it sits.
+3. `shapeIndexFor(scene)` — the map above. It **throws** on a value it does not know, rather than returning a wrong index silently.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -737,55 +786,127 @@ Expected: PASS.
 ```bash
 npm run lint
 git add components/morph/scenes.ts components/morph/scenes.test.ts
-git commit -m "feat(morph): six scenes, in the reader's order"
+git commit -m "feat(morph): six scenes, in a fixed order"
 ```
 
 ---
 
-## Task 7: The stage rebuilds when the role changes
+## Task 7: The stage follows the reader's order
 
-The stage's six shape slots are baked into vertex attributes (`aP0`–`aP5`, `stage.ts:23-28`), and `setTarget(p)` clamps a scalar to `0..5` (`:292-294`). When the role changes, `PathOrder` re-orders the chapters in the DOM, so the shape that belongs at scroll position 2 changes.
+The spec is explicit (spec:343-355):
+
+> **The architecture is bound to the chapter, not to a scroll index.**
+> - The stage keeps six static shapes (the name, four architectures, the
+>   closing shape). The shape *data* never changes.
+> - The mapping from scroll position to shape is computed at runtime by
+>   reading the DOM order of the `[data-scene]` sections. Because `PathOrder`
+>   already reorders those sections per role, the swarm follows for free.
+> - The shader's shape selection becomes a uniform pair (`uShapeA`, `uShapeB`)
+>   indexing into the existing shape array, instead of a baked per-vertex
+>   attribute pair picked by a compile-time index.
+> - On a role change the reader's place is held (`RoleSwitch` already does
+>   this), the sections re-order, and the scroll→shape mapping is recomputed
+>   alongside the existing `remeasureSoon()` re-measure.
+
+So the stage keeps **six static shapes**, built once. What changes on a role
+change is the **sequence** — the mapping from scroll position to shape — and
+that is read from the DOM.
+
+*(The spec's phrasing is "a uniform pair (`uShapeA`, `uShapeB`)". The mechanism
+below is one `uOrder[6]` array indexed by the segment — the same idea, a
+uniform-selected shape instead of a baked per-vertex attribute pair, at the
+granularity that lets the whole order live in one place.)*
+
+*This task originally had the stage rebuild all six shape buffers on a role
+change. That rebuilt ~2.2 MB of Float32Arrays plus four `archShape` passes on
+the main thread, and kept a second copy of the role order in JS — the drift
+this whole branch has been removing. The spec wins.*
 
 **Files:**
-- Modify: `components/morph/stage.ts:149-178` (building the shapes and attributes), `:291-304` (the returned API)
-- Modify: `components/morph/MorphExperience.tsx` (call `setShapes` when the role changes)
+- Create: `components/morph/stage.test.ts`
+- Modify: `components/morph/stage.ts:11-102` (the vertex shader), `:149-178` (the shapes and the attributes), `:180-193` (the uniforms), `:210-238` (the layout), `:257-289` (the loop), `:291-304` (the returned API)
+- Modify: `components/morph/MorphExperience.tsx` (read the DOM's order; call `setSceneOrder` and `snapTo`)
 
 **Interfaces:**
-- Consumes: Task 6's `sceneShapes`.
+- Consumes: Task 6's `sceneShapes` and `shapeIndexFor`, Task 4's `ARCH_WIDTH` and `ARCH_HEIGHT`.
 - Produces:
   ```ts
   // components/morph/stage.ts
   export type Stage = {
-    setTarget(p: number): void;
-    setShapes(shapes: Shape[]): void;   // rebuilds the six slots in place
-    dispose(): void;
+      setTarget(p: number): void;
+      /** The shape index at each position of the sequence, in DOM order. */
+      setSceneOrder(order: number[]): void;
+      /** Jump to a position immediately, instead of easing toward it. */
+      snapTo(p: number): void;
+      dispose(): void;
   };
   ```
-  `setShapes` replaces the six attribute buffers and the two ink buffers. It must not leak the old buffers: dispose the previous `THREE.BufferAttribute`s it replaces.
+  `setSceneOrder` writes the six entries into the stage's `uOrder` uniform.
+  `snapTo(p)` sets `uProgress` **immediately**, rather than easing toward it —
+  the loop eases at `k = 1 - exp(-dt * 4.5)` (`stage.ts:263-265`), and a role
+  change while the reader is mid-morph must not fly through an intermediate scene.
 
 - [ ] **Step 1: Write the failing tests**
 
-The stage needs WebGL, so the testable seams are the attribute swap and the scroll→scene mapping. Extract both into pure helpers in `components/morph/stage.ts`:
+The stage needs WebGL, so the testable seams are the shape→attribute mapping
+and the scroll→sequence mapping. Extract both into pure helpers in
+`components/morph/stage.ts`:
 
 ```ts
 export function shapeAttributes(shapes: Shape[]): {
   pos: Float32Array[]; ink: Float32Array[]; spin: Float32Array;
 };
 
-/** Which scene the reader is looking at, from the measured section bounds. */
+/** Which position in the sequence the reader is looking at, from the measured bounds. */
 export function sceneForBounds(bounds: number[], y: number, vh: number): number;
+
+/** The shape index at each position of the sequence, read from the DOM's scene values. */
+export function orderFromScenes(scenes: readonly string[]): number[];
 ```
 
-`sceneForBounds` is the scroll mapping currently inlined at `MorphExperience.tsx:111` — the sum of `smooth(b - 1.25 * vh, b + 0.3 * vh, y)` over the bounds. Extract it verbatim, then test it in `components/morph/stage.test.ts`:
+`sceneForBounds` is the scroll mapping currently inlined at
+`MorphExperience.tsx:111` — the sum of `smooth(b - 1.25 * vh, b + 0.3 * vh, y)`
+over the bounds. Extract it verbatim. It stays the **scroll → sequence
+position** helper it is: the disagreement a role change creates lives in the
+*order*, not in the scalar, so the test that matters is the one on the order.
+
+`orderFromScenes` is what `MorphExperience` feeds to `setSceneOrder`: it maps
+each `[data-scene]` value to its shape index with `shapeIndexFor`, in document
+order.
+
+Then test it in `components/morph/stage.test.ts`:
 
 ```ts
-import { describe, expect, test } from "vitest";
-import { sceneForBounds, shapeAttributes } from "./stage";
-import { sceneShapes } from "./scenes";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { shapeIndexFor, sceneShapes } from "./scenes";
+import { orderFromScenes, sceneForBounds, shapeAttributes } from "./stage";
+
+// The name is sampled from a canvas and the test environment has none
+// (`vitest.config.ts:6` is `environment: "node"`). See Task 6 for the fake —
+// these tests are about the counts and the order, not about the name's form.
+function fakeCanvas() {
+  const ctx = {
+    font: "",
+    fillStyle: "",
+    textBaseline: "",
+    measureText: () => ({ width: 100 }),
+    fillText: () => {},
+    getImageData: (_x: number, _y: number, w: number, h: number) => ({
+      data: new Uint8ClampedArray(w * h * 4).fill(255),
+    }),
+  };
+  const canvas = { width: 0, height: 0, getContext: () => ctx };
+  vi.stubGlobal("document", { createElement: () => canvas });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("shapeAttributes", () => {
   test("one position array per shape, plus one ink array per shape", () => {
-    const a = shapeAttributes(sceneShapes("engineer", 200, "Archivo"));
+    fakeCanvas();
+    const a = shapeAttributes(sceneShapes(200, "Archivo"));
     expect(a.pos.length).toBe(6);
     expect(a.ink.length).toBe(6);
     expect(a.pos[0].length).toBe(200 * 3);
@@ -796,7 +917,7 @@ describe("shapeAttributes", () => {
 describe("sceneForBounds", () => {
   const bounds = [1000, 2000, 3000, 4000, 5000];
 
-  test("before the first bound it is scene 0", () => {
+  test("before the first bound it is position 0", () => {
     expect(sceneForBounds(bounds, 0, 800)).toBe(0);
   });
 
@@ -804,15 +925,29 @@ describe("sceneForBounds", () => {
     expect(sceneForBounds(bounds, 2100, 800)).toBe(2);
   });
 
-  test("it never runs past the last scene", () => {
+  test("it never runs past the last position", () => {
     expect(sceneForBounds(bounds, 99999, 800)).toBe(bounds.length);
   });
+});
 
-  test("the scene under the viewport is the chapter under the viewport", () => {
-    // the chapter whose section contains y is the scene the reader sees
+describe("the scene order", () => {
+  // The engineer's path puts Downbeat before 8x; the recruiter's puts 8x first.
+  const engineer = ["hero", "downbeat", "8x", "oss-scout", "doomscroller", "close"];
+  const recruiter = ["hero", "8x", "downbeat", "oss-scout", "doomscroller", "close"];
+
+  test("the order comes from the DOM, so a role change re-orders the swarm for free", () => {
+    expect(orderFromScenes(engineer)).toEqual([0, 2, 1, 3, 4, 5]);
+    expect(orderFromScenes(recruiter)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(orderFromScenes(engineer)).not.toEqual(orderFromScenes(recruiter));
+  });
+
+  test("the shape at the sequence position is the chapter at that DOM position", () => {
+    const order = orderFromScenes(engineer);
+    const bounds = [1000, 2000, 3000, 4000, 5000];
     for (let i = 0; i < bounds.length; i++) {
-      const y = bounds[i] - 400;
-      expect(Math.round(sceneForBounds(bounds, y, 800))).toBe(i);
+      const pos = Math.round(sceneForBounds(bounds, bounds[i] - 400, 800));
+      // the chapter under the viewport is the chapter whose shape is on screen
+      expect(order[pos]).toBe(shapeIndexFor(engineer[i]));
     }
   });
 });
@@ -821,13 +956,38 @@ describe("sceneForBounds", () => {
 - [ ] **Step 2: Run the tests to verify they fail**
 
 Run: `npx vitest run components/morph/stage.test.ts`
-Expected: FAIL — `shapeAttributes` and `sceneForBounds` are not exported.
+Expected: FAIL — `shapeAttributes`, `sceneForBounds` and `orderFromScenes` are not exported.
 
 - [ ] **Step 3: Implement**
 
-1. In `stage.ts`, extract the shape-building block (`:149-178`) into `shapeAttributes(shapes)`, and have `createStage` use it.
-2. Add `setShapes(shapes)` to the returned object: rebuild `aP0`–`aP5`, `aInkA`, `aInkB` and `aSpin`, disposing the old `BufferAttribute`s. **The per-index special cases in `shapeAt()` (`:40-53`) go** — the vinyl's spin and the galaxy's rotation were properties of the old icon shapes, and the new shapes are all diagrams that behave the same way.
-3. The stage must also be able to *rebuild its shapes for a new role*. Give `createStage` an optional `shapes` argument and let `setShapes` swap them at runtime.
+1. **The shader holds the sequence.** Add `uniform int uOrder[6];` to the vertex shader, and make the two blended shapes `shapeAt(uOrder[seg])` and `shapeAt(uOrder[seg + 1])` instead of `shapeAt(seg)` and `shapeAt(seg + 1)`. `inkAt` follows the same order (`inkAt(uOrder[seg])`).
+
+   The per-shape `uScale[i]` and `uOffset[i]` arrays stay indexed by **shape**, not by position — they describe where a shape sits, and a shape does not move when the sequence re-orders.
+
+   *The shader is GLSL ES 1.00 (`attribute` / `varying`, `stage.ts:23-31`), and `shapeAt(int i)` already indexes `uScale[i]` and `uOffset[i]` by `int` — which GLSL ES 1.00 allows for uniform arrays in a vertex shader. So the order array is `int`, not `float`.*
+
+2. **The per-index special cases go.** `shapeAt()`'s vinyl spin and galaxy rotation (`stage.ts:44-51`) were properties of the old icon shapes; the new shapes are the name and four diagrams, and they behave the same way.
+
+3. **`createStage` builds the six shapes once.** `n` is computed inside `createStage` (`stage.ts:137-138`, `small ? 14000 : 30000`) and is not exported. The stage calls `sceneShapes(n, fontFamily)` itself, so `n` is already in scope — **the shapes must carry exactly that particle count**, the count the geometry draws: the draw count comes from the `position` attribute (`stage.ts:161`), so a mismatch would draw fewer particles than the buffers hold.
+
+4. **No buffer is ever replaced.** There is no `setShapes` and no attribute swap, so there is nothing to dispose. (three 0.187's `BufferAttribute.dispose()` is documented "Available only in WebGPURenderer" — `node_modules/three/src/core/BufferAttribute.js:691-698` — and the WebGL path frees attribute buffers only through `geometry.dispose()`, so disposing an attribute would not have freed it anyway.)
+
+5. **The stage's API** — as in Interfaces above. `setSceneOrder(order)` writes the six entries into the `uOrder` uniform. `snapTo(p)` sets `uProgress` to `p` immediately, instead of easing toward it.
+
+6. **The project slots fit the architecture sheet.** The project slots' scale (`stage.ts:228-231`) is still sized for the old ~3.6 × 5.6 icon plates (`components/morph/shapes.ts:7-8`), but the architecture sheet is **3.6 × 2.1** world units (`components/morph/arch.ts:16-18`). At 1440 × 900 (`halfH = tan(17.5°) * 11 = 3.47`) the old scale is 0.99, so the sheet would render 3.57 × 2.08 world units ≈ **30% of the 6.94-unit viewport height**, where the plates filled ≈80%. A hero that is a third of the height is not a hero.
+
+   Replace it with the sheet's own box, preserving its aspect, and let it grow:
+
+   ```ts
+   // scale the project slots to the architecture sheet's own box
+   sc[i] = Math.min((halfW * 0.92) / ARCH_WIDTH, (2 * halfH * 0.8) / ARCH_HEIGHT);
+   ```
+
+   The `min(1, …)` cap goes: the sheet is vector-like content, and scaling it is just zooming the drawing. On a 16:9 desktop this is `min(1.577, 2.643) = 1.577`, so the sheet renders **5.68 × 3.31 world units — 46% of the screen's width and 48% of its height** — a wide band in the right half, beside the words, in place of the old tall plate. On a phone the width constraint binds and the sheet is 46% of the screen's width, as the old plate was.
+
+   **The project slots' offsets are unchanged** — `off[i].set(halfW * 0.4, …)` — so the band sits where the plate sat. The composition is the same shape of composition; only the proportions change.
+
+7. **The close is the name shape again.** `sc[5]` was sized for the old galaxy (9 units wide); the close is now the name, so it fits the name's width. `off[5]` is unchanged.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -836,7 +996,22 @@ Expected: PASS.
 
 - [ ] **Step 5: Wire the role change in `MorphExperience.tsx`**
 
-`MorphExperience` takes the role as a prop (see Task 8). In a `useEffect` keyed on the role, call `sceneShapes(role, n, fontFamily)` and `stage.setShapes(...)`, then **snap the morph to the reader's current position** so the swarm does not fly back through the old order. `RoleSwitch` already holds the reader's scroll place (`components/role/hold.ts`); re-measure after the swap with the existing `remeasureSoon()` (`components/chapters/lazyLayout.ts`).
+`MorphExperience` reads the role itself from `useRole()` — it takes **no** `role` prop (see Task 8) — but it does not need the role for the order either: **the order comes from the DOM**.
+
+Read the `[data-scene]` sections in document order and call
+`stage.setSceneOrder(orderFromScenes(scenes))` — where each section's
+`data-scene` value goes through `shapeIndexFor`. On a role change the sections
+re-order, `remeasureSoon()` re-measures
+(`components/chapters/HowItWorks.tsx:22`), and the order is recomputed
+**alongside** it. No data is rebuilt: the six shapes stay exactly as they were.
+
+**Snap, don't fly.** A role change while the reader is mid-morph must not fly
+through an intermediate scene. After the order changes, compute the reader's
+position in the *new* sequence (`sceneForBounds(bounds, window.scrollY, vh)`)
+and call `stage.snapTo(p)` — not `setTarget(p)`, which would ease there.
+
+`uProgress` still runs over the *sequence*, so the scroll machinery at
+`MorphExperience.tsx:111` barely changes.
 
 - [ ] **Step 6: Verify in the browser**
 
@@ -858,30 +1033,53 @@ git commit -m "feat(morph): the swarm follows the reader's role"
 - Modify: `components/morph/MorphExperience.tsx`
 - Modify: `components/morph/morph.css`
 - Modify: `app/page.tsx:23-29` (mount the stage once, around the page's content)
+- Modify: `components/ending/Ending.tsx:17` (the close's `data-scene` marker)
+- Modify: `lib/copy.ts` (the scene copy, moved out of the prototype)
 
 **Interfaces:**
 - Consumes: Task 6's `sceneShapes`, Task 7's `Stage`.
 - Produces:
   ```ts
   // components/morph/MorphExperience.tsx
-  export default function MorphExperience({ children }: { children: React.ReactNode }): JSX.Element;
+  export default function MorphExperience({ children }: { children?: React.ReactNode }): React.ReactElement;
   ```
+  `children` is **optional**: `app/proto/page.tsx:11` renders `<MorphExperience />`
+  with no children, and `next.config.ts` sets no `ignoreBuildErrors`, so a
+  required `children` would be a type error `next build` raises. (Task 11
+  deletes the proto page, but Task 8's own commit must leave the branch
+  buildable.)
+
   The component renders the canvas and the page's content inside one root, and observes every `[data-scene]` section inside that root. It reads the role itself from `useRole()` — it takes **no** `role` prop, because `RoleProvider` already wraps the page (`app/page.tsx:17`) and `chaptersFor` already treats a null role as `"explorer"` (`lib/roles.ts:19-21`). The swarm must use the same value `PathOrder` uses, so the two can never disagree.
 
 - [ ] **Step 1: Write the failing test**
 
-Create `components/morph/MorphExperience.test.tsx`:
+Create `components/morph/MorphExperience.test.ts` — **`.test.ts`, not
+`.test.tsx`**: `vitest.config.ts:7` collects only `**/*.test.ts`, so a `.tsx`
+test file is never run at all. The house pattern for a React component is
+`createElement` from `react` plus `renderToStaticMarkup` from `react-dom/server`
+(`components/print/reveal.test.ts` is the example) — no JSX, no jsdom, no
+config change.
 
-```tsx
+The render must be wrapped in `RoleProvider`: `useRole()` throws
+`"useRole() must be used inside <RoleProvider>"`
+(`components/role/RoleProvider.tsx:102`), and the bare render throws before any
+assertion. `RoleProvider` renders fine under `renderToStaticMarkup` — it keeps
+its state in `useState`, so there is no server-snapshot problem.
+
+```ts
 import { describe, expect, test } from "vitest";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import RoleProvider from "@/components/role/RoleProvider";
 import MorphExperience from "./MorphExperience";
 
 describe("MorphExperience", () => {
   const html = renderToStaticMarkup(
-    <MorphExperience>
-      <section data-scene="hero">the name</section>
-    </MorphExperience>,
+    createElement(
+      RoleProvider,
+      null,
+      createElement(MorphExperience, null, createElement("section", { "data-scene": "hero" }, "the name")),
+    ),
   );
 
   test("the canvas is decorative", () => {
@@ -903,16 +1101,17 @@ The claims and the case-study links are **not** tested here: they live in the ch
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npx vitest run components/morph/MorphExperience.test.tsx`
-Expected: FAIL — the component takes no props and renders a custom cursor.
+Run: `npx vitest run components/morph/MorphExperience.test.ts`
+Expected: FAIL — the component takes no children and renders a custom cursor.
 
 - [ ] **Step 3: Implement**
 
 1. The component takes `children` and renders them inside a root `<div>` that also holds the canvas. The canvas sits behind the content (`position: fixed`, low z-index) and fades in.
-2. **Delete the custom cursor** — the block at `:169-184`, the `cursorRef`, and the `mx-cursor` styles in `morph.css`. The cursor is now the swarm's response to the pointer.
-3. **Delete the letter-by-letter reveal** — the per-character spans at `:50-60` and the stagger at `:135`. The reveal is the Awwwards cliché the spec rejects.
-4. **The component stops rendering the sections.** Today `MorphExperience` renders the canvas *and* the six `<section data-scene>` blocks (`:222`, `:248`, `:281`). In the new page the sections belong to `Path`/`PathOrder` (Task 10), the opening (Task 9) and the ending, because a role re-orders them in the DOM and the swarm has to follow. The component keeps the observer — `gsap.utils.toArray("[data-scene]", root)` at `:89` — and now reads the role with `useRole()`.
-5. `app/page.tsx` mounts it once, around the page's content:
+2. **Delete the custom cursor** — the block at `:169-184`, the element at `:197` (`<div ref={cursorRef} className="mx-cursor" />`), the `cursorRef` at `:67`, and the `.mx-cursor` rules in `morph.css` (`:58-88`). The cursor is now the swarm's response to the pointer.
+3. **Delete the letter-by-letter reveal** — the `Letters` component at `:51-62` and the stagger at `:135`. The reveal is the Awwwards cliché the spec rejects.
+4. **Delete the running head and the scene nav.** The header at `:199-207` is a `fixed inset-x-0 top-0 z-30` head (the name and a "Let's talk" mailto), and `app/page.tsx:20` already renders `<SiteHeader />` — after the rewrite there would be two overlapping fixed z-30 heads. The "Where you are" nav at `:209-219` is built on `SCENES` and the `active` state, so it goes with them (and with the `active` state at `:68` and the `setActive` call at `:113`). Check `morph.css` for rules that belonged to them: it has none today — both are Tailwind utilities — while the `.mx-cursor` rules do go, with the cursor (above).
+5. **The component stops rendering the sections.** Today `MorphExperience` renders the canvas *and* the six `<section data-scene>` blocks (`:222`, `:248`, `:281`). In the new page the sections belong to `Path`/`PathOrder` (Task 10), the opening (Task 9) and the ending, because a role re-orders them in the DOM and the swarm has to follow. The component keeps the observer — `gsap.utils.toArray("[data-scene]", root)` at `:89` — and now reads the role with `useRole()`.
+6. `app/page.tsx` mounts it once, around the page's content:
    ```tsx
    <main tabIndex={-1}>
      <MorphExperience>
@@ -925,20 +1124,21 @@ Expected: FAIL — the component takes no props and renders a custom cursor.
    </main>
    ```
    `MorphExperience` is a client component; the children stay server-rendered.
-6. The scene copy becomes real text wherever the section lives: the chapter title, the one line, the number, the label and a link to the case study. The canvas sits behind it, `aria-hidden`.
-7. The prototype's local `SCENES` array (`:18-48`) must not stay a private copy of the site's words. Move it into `lib/copy.ts` or `lib/config.ts` so there is one copy of the site's copy.
-8. The three parts of the page mark their scene sections, and between them they make the six the stage expects: the opening marks `data-scene="hero"` (Task 9), the path's four flagship sections mark their own ids (Task 10), and the ending marks `data-scene="close"`. Add the ending's marker in `components/ending/Ending.tsx` in this task, since the close scene is defined here.
+7. The prototype's local `SCENES` array (`:18-47`) must not stay a private copy of the site's words. Move it into `lib/copy.ts` so there is one copy of the site's copy, and export it as `SCENES` — an array of `{ id, name, line, stat, href }` — because Task 10's test reads the scene's own copy from there. **Do not copy the prototype's lines verbatim**: "Song in. Music video out. Nothing leaves your browser." would sit beside `lib/chapterCopy.ts:88`'s "Song in, *music video* out.", and "Hired out of a trial. Handed the whole support platform." has no counterpart at all. The scene's copy is **drawn from `lib/chapterCopy.ts`** — the role framing that already exists — so the scene and the chapter say the same thing.
+8. The three parts of the page mark their scene sections, and between them they make the six the stage expects: the opening marks `data-scene="hero"` (Task 9), the path's four flagship sections mark their own ids (Task 10), and the ending marks `data-scene="close"`. Add the ending's marker in `components/ending/Ending.tsx:17` in this task, since the close scene is defined here — **without it the stage finds only five `[data-scene]` sections**.
+
+   *The scene's copy becoming real text wherever the section lives — the chapter title, the one line, the number, the label and a link to the case study — is Task 10's work, not this task's.*
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
-Run: `npx vitest run components/morph/MorphExperience.test.tsx` then `npx vitest run`
+Run: `npx vitest run components/morph/MorphExperience.test.ts` then `npx vitest run`
 Expected: PASS.
 
 - [ ] **Step 5: Lint and commit**
 
 ```bash
 npm run lint
-git add components/morph/MorphExperience.tsx components/morph/MorphExperience.test.tsx components/morph/morph.css lib/copy.ts
+git add components/morph/MorphExperience.tsx components/morph/MorphExperience.test.ts components/morph/morph.css components/ending/Ending.tsx lib/copy.ts
 git commit -m "feat(morph): the scene is the claim, not a picture of one"
 ```
 
@@ -947,45 +1147,60 @@ git commit -m "feat(morph): the scene is the claim, not a picture of one"
 ## Task 9: The opening holds the name
 
 **Files:**
-- Modify: `components/opening/Opening.tsx`
-- Modify: `components/opening/OpeningFlow.tsx`
-- Modify: `components/opening/rules.ts`
-- Modify: `components/opening/rules.test.ts`
+- Modify: `components/opening/Opening.tsx` (the host goes, and its `rules` imports with it)
+- Modify: `components/opening/OpeningFlow.tsx:4` (the `lockPageScroll` import), `:11` (the `greetingFor` import), `:59` (the lock call), `:85` (the greeting)
+- Create: `components/opening/opening.test.ts`
+- Delete: `components/opening/rules.ts` and `components/opening/rules.test.ts`
 
 **Interfaces:**
 - Consumes: Task 8's `MorphExperience`.
-- Produces: no new exported names; the opening's behaviour is unchanged except that the character no longer greets and the check-in no longer locks the scroll (Task 12).
+- Produces: no new exported names; the opening's behaviour changes in one way — the character no longer greets, and the check-in no longer locks the scroll.
 
 - [ ] **Step 1: Write the failing test**
 
-Extend `components/opening/rules.test.ts` with the new rule: the opening does not wait for the check-in before the page can be scrolled.
+Create `components/opening/opening.test.ts`:
 
 ```ts
 import { describe, expect, test } from "vitest";
-import { rules } from "./rules";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
-describe("opening rules", () => {
+// The scroll lock is applied by a call, not by a flag, so the honest assertion
+// in a node environment is that the call is not there.
+const flow = readFileSync(join(process.cwd(), "components/opening/OpeningFlow.tsx"), "utf8");
+
+describe("the opening", () => {
   test("the page is scrollable before the check-in is answered", () => {
-    expect(rules().locksScrollUntilCheckIn).toBe(false);
+    expect(flow).not.toContain("lockPageScroll");
   });
 });
 ```
 
+**There is no flag to assert.** `components/opening/rules.ts` has no `rules()`
+function, and this task does not add one: a boolean nothing reads is not a
+behaviour, and asserting it would be asserting a constant.
+
+**The eight existing tests in `components/opening/rules.test.ts` are not
+replaced by this block — they are deleted with `rules.ts` itself** (Step 3).
+This block is *added*, in a file of its own.
+
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npx vitest run components/opening/rules.test.ts`
-Expected: FAIL — the rule does not exist.
+Run: `npx vitest run components/opening/opening.test.ts`
+Expected: FAIL — `OpeningFlow.tsx` still imports and calls `lockPageScroll`.
 
 - [ ] **Step 3: Implement**
 
-1. Add `locksScrollUntilCheckIn: false` to `rules()` in `rules.ts`, and remove the `lockPageScroll` call in `OpeningFlow.tsx:59`.
+1. `components/opening/OpeningFlow.tsx`: delete the `lockPageScroll` import at `:4` and the call at `:59` (`useEffect(() => (open ? lockPageScroll() : undefined), [open]);`). The page is scrollable from the first paint; the check-in is offered, not imposed.
 2. The opening's section carries `data-scene="hero"`, so the page's single swarm stage (Task 8) treats it as the name scene. **The opening does not mount a canvas** — the one stage lives in `app/page.tsx`.
 3. The opening renders the name held by the swarm, with the site's headline beneath it.
-4. The character host does not appear in the opening. Remove it from `Opening.tsx` — it stays in the check-in and the ending.
+4. **The character host does not appear in the opening.** Remove it from `Opening.tsx` — it stays in the check-in and the ending — and take its `rules` imports with it (`Opening.tsx:14`). `OpeningFlow.tsx:85` no longer computes a greeting: drop the `greetingFor` import at `:11` and the `greeting` prop.
+
+**`rules.ts` goes with the host.** `greetingFor`, `bubbleLine` and `entranceClock` are used only by the opening's host (`OpeningFlow.tsx:11,85` and `Opening.tsx:14,117,253`), and `BUBBLE_AFTER_HOST_MS` and `HOST_IN_DELAY_MS` only by that host's entrance. With the host gone, `components/opening/rules.ts` has **no production consumer at all**, so both `rules.ts` and `rules.test.ts` are deleted — the eight tests go with the code they test, out loud, not silently.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
-Run: `npx vitest run components/opening/rules.test.ts` then `npx vitest run`
+Run: `npx vitest run components/opening/` then `npx vitest run`
 Expected: PASS.
 
 - [ ] **Step 5: Lint and commit**
@@ -1001,61 +1216,106 @@ git commit -m "feat(opening): the name, held by the swarm"
 ## Task 10: The flagship chapters become swarm scenes
 
 **Files:**
-- Modify: `components/chapters/Path.tsx:26-42` (the `SCENES` map)
-- Modify: `components/chapters/Flagship.tsx`
+- Modify: `components/chapters/Path.tsx:5-8` (the four plate imports), `:26-42` (the `SCENES` map)
+- Modify: `components/chapters/PathOrder.tsx:73-78` (the `data-scene` on the `<section>`)
+- Modify: `components/chapters/Flagship.tsx:60-75` (8x's `how`), `:92-99` (the props), `:137-139` (the scene slot)
 - Modify: `components/chapters/HowItWorks.tsx`
+- Create: `components/chapters/Flagship.test.ts`
 
 **Interfaces:**
-- Consumes: Task 8's `MorphExperience`, Task 3's `EIGHTX_DIAGRAM`.
+- Consumes: Task 8's `SCENES` in `lib/copy.ts`, Task 3's `EIGHTX_DIAGRAM`.
 - Produces: no new exported names.
 
 - [ ] **Step 1: Write the failing test**
 
-Create `components/chapters/Flagship.test.tsx`:
+Create `components/chapters/Flagship.test.ts` — **`.test.ts`, not `.test.tsx`**:
+`vitest.config.ts:7` collects only `**/*.test.ts`, so a `.tsx` test file is
+never run at all. Use `createElement` from `react` plus `renderToStaticMarkup`
+from `react-dom/server` — no JSX, no jsdom, no config change.
 
-```tsx
+The render must be wrapped in `RoleProvider`: `Flagship` renders `ChapterNo`,
+the `RoleCopy` islands and `HowItWorks`, all of which call `useRole()`, and
+`useRole()` throws `"useRole() must be used inside <RoleProvider>"`
+(`components/role/RoleProvider.tsx:102`).
+
+**`<Flagship id="8x" />` — there is no `role` prop.** `Flagship` takes
+`{ id: FlagshipId; scene?: ReactNode }` (`components/chapters/Flagship.tsx:92-99`),
+and the role is read, not passed: `RoleProvider` already wraps the page, and
+adding a `role` prop would give the site a second source of truth for it.
+
+```ts
 import { describe, expect, test } from "vitest";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import RoleProvider from "@/components/role/RoleProvider";
 import { EIGHTX_DIAGRAM } from "@/lib/config";
+import { SCENES } from "@/lib/copy";
 import Flagship from "./Flagship";
+
+const render = (id: "8x" | "downbeat" | "oss-scout" | "doomscroller") =>
+  renderToStaticMarkup(createElement(RoleProvider, null, createElement(Flagship, { id })));
+
+const sceneFor = (id: string) => SCENES.find((s) => s.id === id)!;
 
 describe("Flagship", () => {
   test("the 8x scene renders the agent graph's steps as text", () => {
-    const html = renderToStaticMarkup(<Flagship id="8x" role="engineer" />);
+    const html = render("8x");
     const nodes = "nodes" in EIGHTX_DIAGRAM ? EIGHTX_DIAGRAM.nodes : [];
     for (const n of nodes) expect(html).toContain(n.label);
   });
 
-  test("a flagship scene carries its claim in the markup", () => {
-    const html = renderToStaticMarkup(<Flagship id="8x" role="engineer" />);
-    expect(html).toContain("273");
-    expect(html).toMatch(/href="\/work\/8x"/);
+  test("a flagship scene carries the scene's own copy in the markup", () => {
+    // The scene's own words, read from lib/copy.ts — not the chapter's framing,
+    // which is already in the DOM. Downbeat has no metrics of its own in the
+    // chapter, so this can only be true if the scene's copy reached the DOM.
+    const html = render("downbeat");
+    const scene = sceneFor("downbeat");
+    expect(html).toContain(scene.stat.label);
   });
 
   test("the claims are in the server's markup, not painted on after mount", () => {
     // a visitor without WebGL, with reduced motion, or on a screen reader
     // gets exactly what everyone else gets
-    const html = renderToStaticMarkup(<Flagship id="8x" role="engineer" />);
-    expect(html).toMatch(/merged PRs in 23 days/);
+    const html = render("8x");
+    const scene = sceneFor("8x");
+    expect(html).toContain(scene.stat.label);
+    expect(html).toMatch(new RegExp(`href="${scene.href}"`));
   });
 });
 ```
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npx vitest run components/chapters/`
-Expected: FAIL — `Flagship` takes different props, and 8x has no diagram.
+Run: `npx vitest run components/chapters/Flagship.test.ts`
+Expected: FAIL — 8x has no diagram, and no scene copy is rendered.
 
 - [ ] **Step 3: Implement**
 
-1. The four flagship sections carry `data-scene="8x"` / `"downbeat"` / `"oss-scout"` / `"doomscroller"`, so the page's single swarm stage (Task 8) sees them in document order — and `PathOrder` re-orders them when the role changes, which is exactly what the swarm must follow. **`Path` does not mount a canvas.**
-2. In `Path.tsx`, replace the `SCENES` map's plate components with the swarm.
-3. In `Flagship.tsx`, the 8x branch (`:60-75`, which reads `EXPERIENCE_DATA[0]`) gains its `diagram` from `EIGHTX_DIAGRAM`, so `stepsOf()` produces its "How it works" list the other three already have.
-4. **The scene's text is in the DOM, not only in the canvas.** Every claim, every number and the case-study link are real HTML.
+1. **The `data-scene` goes on the `<section>`.** The sections are rendered by `components/chapters/PathOrder.tsx:73-78` — not by `Flagship.tsx` and not by `Path.tsx` — so that is where the attribute belongs:
+   ```tsx
+   <section
+     id={id}
+     data-chapter={id}
+     data-scene={isFlagship(id) ? id : undefined}
+     ...
+   >
+   ```
+   The stage measures whatever matches `[data-scene]` as `offsetTop + offsetHeight`
+   (`MorphExperience.tsx:95`), so an inner element would be measured instead of
+   the section. `isFlagship` is exported from `@/lib/roles`.
+2. **`Flagship` renders the scene's copy itself** — the title, the one line, the number, the label and a link to the case study — in the slot the plate used to fill (`:137-139`). The scene's copy comes from `lib/copy.ts` (Task 8) and the chapter's role framing from `lib/chapterCopy.ts`; the two must say the same thing, and the scene's numbers are the project's real numbers.
+3. The `scene` prop (`:92-99`) held the plate; with the plates gone it goes, and with it `Path.tsx`'s `SCENES` map (`:26-42`) and the four plate imports (`:5-8`). **Task 11's prerequisite:** the plates' imports must already be gone before `components/three/` is deleted.
+4. In `Flagship.tsx`, the 8x branch (`:60-75`, which reads `EXPERIENCE_DATA[0]`) gains its diagram from `EIGHTX_DIAGRAM` — and not merely a `diagram`: 8x's `how` object is `{ paragraphs: [], list: internals }` (`:73`), with **no `steps` key**, so `Steps` never renders. It must gain
+   ```ts
+   how: { paragraphs: [], list: internals, steps: stepsOf(EIGHTX_DIAGRAM), caption: EIGHTX_DIAGRAM.caption },
+   ```
+   The other three already get `steps: stepsOf(p.diagram)` and `caption: p.diagram.caption` (`:88`).
+5. **The scene's text is in the DOM, not only in the canvas.** Every claim, every number and the case-study link are real HTML.
+6. **`Path` does not mount a canvas** — the one stage lives in `app/page.tsx`.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
-Run: `npx vitest run components/chapters/` then `npx vitest run`
+Run: `npx vitest run components/chapters/Flagship.test.ts` then `npx vitest run`
 Expected: PASS.
 
 - [ ] **Step 5: Verify in the browser**
@@ -1077,8 +1337,15 @@ git commit -m "feat(chapters): the flagship chapters are the swarm"
 **Files:**
 - Delete: `components/three/` in full — `SceneCanvas.tsx`, `pipeline.ts`, `handround.ts` (+ test), `lease.ts` (+ test), `webgl.ts` (+ test), `Plate.tsx`, and `components/three/scenes/` (18 files, 2,586 lines)
 - Delete: `app/proto/page.tsx`
+- Modify: `components/chapters/Path.tsx:5-8` (the four plate imports), `:26-42` (the `SCENES` map)
 - Modify: `app/globals.css` — the plate styles
 - Modify: `components/work-index/SchematicCard.tsx` if it referenced a plate
+
+**Prerequisite — Task 10.** Task 10 replaces `Path.tsx`'s `SCENES` map's plate
+components with the swarm, and removes the four plate imports at `Path.tsx:5-8`
+(`DoomscrollerPlate`, `DownbeatPlate`, `InboxPlate`, `OssScoutPlate`). **By the
+time this task runs, those imports must already be gone** — otherwise
+`git rm -r components/three` leaves a dangling import and the build breaks.
 
 **Interfaces:**
 - Consumes: nothing.
@@ -1086,8 +1353,10 @@ git commit -m "feat(chapters): the flagship chapters are the swarm"
 
 - [ ] **Step 1: Verify nothing references the plates**
 
-Run: `grep -rn "components/three\|from \"@/components/three" --include=*.ts --include=*.tsx .`
-Expected: no hits outside `components/three/` itself.
+Run: `grep -rn "components/three\|from \"@/components/three" --include=*.ts --include=*.tsx --exclude-dir=node_modules --exclude-dir=.next .`
+Expected: no hits outside `components/three/` itself. (The `--exclude-dir`
+flags matter: without them the grep scans the whole tree, `node_modules`
+included.)
 
 - [ ] **Step 2: Delete the files**
 
@@ -1097,7 +1366,15 @@ git rm -r components/three app/proto
 
 - [ ] **Step 3: Remove the plate styles**
 
-Delete the plate-specific rules from `app/globals.css`. Search for the plate class names (`plate-`, `scene-`) and remove the blocks that no longer match any component. **Keep** the type tokens, the colour tokens and the print styles.
+Delete the plate-specific rules from `app/globals.css`. **There are no plate
+classes in `globals.css`** — the plates styled themselves with Tailwind
+utilities, so there is nothing to delete by class name. **Do not touch
+`.preload-plate*` or `.halftone`**: `.preload-plate`, `.preload-plate-orange`
+and `.preload-plate-blue` (`app/globals.css:447-457`) are live styles of
+`components/print/Preload.tsx:18-19`, and `.halftone` (`:327`) is used by the
+live `components/chapters/Flagship.tsx:255,259`.
+
+**Keep** the type tokens, the colour tokens and the print styles.
 
 - [ ] **Step 4: Run the tests and the build**
 
@@ -1118,9 +1395,9 @@ git commit -m "chore: delete the printed plates and their scaffolding"
 
 **Files:**
 - Create: `components/checkin/CheckInShell.tsx`
-- Modify: `components/checkin/CheckIn.tsx:224-229` (the portal and the dialog attributes), `:119` (the inert call), `:54-60` (the props)
-- Modify: `components/checkin/scrollLock.ts` — **not deleted**: `components/Terminal.tsx:20` still imports `inertOutside` and `lockPageScroll`
-- Modify: `app/globals.css` — the `.checkin-sheet` styles become a corner card
+- Create: `components/checkin/CheckInShell.test.ts`
+- Modify: `components/checkin/CheckIn.tsx:224-229` (the portal root and the dialog attributes), `:119` (the inert call), `:54-60` (the props)
+- Modify: `app/globals.css` — the check-in's styles become a corner card
 
 **Interfaces:**
 - Consumes: nothing.
@@ -1132,8 +1409,10 @@ git commit -m "chore: delete the printed plates and their scaffolding"
     onClose: () => void;
     children: React.ReactNode;
   };
-  export default function CheckInShell(props: CheckInShellProps): JSX.Element;
+  export default function CheckInShell(props: CheckInShellProps): React.ReactElement;
   ```
+
+  `React.ReactElement`, not `JSX.Element`: `@types/react` 19.2.14 keeps the `JSX` namespace inside `declare namespace React` and declares no global `JSX`, so under `strict` a `JSX.Element` return type is *"Cannot find namespace 'JSX'"* and the build fails.
 
   `CheckIn` keeps its props `{ onCheckedIn, onClose }` and renders `CheckInShell` inside its portal.
 
@@ -1141,17 +1420,28 @@ git commit -m "chore: delete the printed plates and their scaffolding"
 
 `CheckIn` renders through a portal, so `renderToStaticMarkup` cannot see it. Split the **shell** out — that is the part with the decisions in it — and test the shell.
 
-Create `components/checkin/CheckInShell.test.tsx`:
+Create `components/checkin/CheckInShell.test.ts` — **`.test.ts`, not `.test.tsx`**: `vitest.config.ts:7` collects only `**/*.test.ts`, so a `.tsx` test file is never run at all. Use `React.createElement` — no JSX, no jsdom, no config change.
 
-```tsx
+**The dialog attributes live on the portal root**, at
+`components/checkin/CheckIn.tsx:227-228` — not on the shell. A test that renders
+only the shell never reaches them, so it cannot fail for the condition it names.
+The test therefore asserts the shell *and* reads the portal root's source:
+
+```ts
 import { describe, expect, test } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import CheckInShell from "./CheckInShell";
 
+// `role="dialog"` and `aria-modal="true"` are on the portal root, in CheckIn.tsx
+// (`:227-228`), and a portal cannot be server-rendered — so the shell is
+// rendered and the portal root is read.
+const checkin = readFileSync(join(process.cwd(), "components/checkin/CheckIn.tsx"), "utf8");
+
 const html = renderToStaticMarkup(
-  <CheckInShell titleId="t" onClose={() => {}}>
-    <form />
-  </CheckInShell>,
+  createElement(CheckInShell, { titleId: "t", onClose: () => {} }, createElement("form")),
 );
 
 describe("CheckInShell", () => {
@@ -1161,33 +1451,34 @@ describe("CheckInShell", () => {
     expect(html).toContain("checkin-card");
   });
 
-  test("it can be closed without answering", () => {
-    expect(html).toContain("checkin-close");
+  test("the portal root is not a dialog either", () => {
+    expect(checkin).not.toContain('role="dialog"');
+    expect(checkin).not.toContain('aria-modal="true"');
   });
 
-  test("it is anchored to the bottom, clear of the header", () => {
-    expect(html).toContain("checkin-card");
+  test("it can be closed without answering", () => {
+    expect(html).toContain("checkin-close");
   });
 });
 ```
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `npx vitest run components/checkin/CheckInShell.test.tsx`
+Run: `npx vitest run components/checkin/CheckInShell.test.ts`
 Expected: FAIL — the module does not exist.
 
 - [ ] **Step 3: Implement**
 
 1. Create `components/checkin/CheckInShell.tsx`: a card container with the title, the children, and a close button (`checkin-close`). **No `aria-modal`, no `role="dialog"`, no focus trap** — it is a card on the page, so the visitor can scroll past it, tab past it, and close it with `Escape`.
-2. `CheckIn.tsx` renders `CheckInShell` inside its existing portal, and drops the `inertOutside(...)` call (`:119`). The portal itself stays — a card still needs to escape the chapter's stacking context.
-3. Style it as a corner card in `app/globals.css`: `position: fixed`, bottom-right on desktop, full-width at the bottom on a phone. **It must never sit over the header's role switcher** (the header is at the top; the card is at the bottom) **or over the closing contact block** — the card is dismissed by the time the reader reaches the ending, and the ending's own layout reserves the space.
-4. `scrollLock.ts` stays as it is. Only the check-in stops calling it.
-5. `OpeningFlow.tsx` no longer calls `lockPageScroll` (already done in Task 9).
+2. `CheckIn.tsx` renders `CheckInShell` inside its existing portal, and drops the `inertOutside(...)` call (`:119`). The portal itself stays — a card still needs to escape the chapter's stacking context. **The portal root loses `role="dialog"` and `aria-modal="true"`** (`:227-228`) — they are what make the check-in a modal, and a card is not a modal.
+3. **The card must never sit over the page's own controls.** It never sits over the header's role switcher (the header is at the top; the card is at the bottom). For the closing contact block, the mechanism is explicit: **the card is dismissed when the `#contact` section enters the viewport** — an `IntersectionObserver` on `#contact`, which calls `onClose()`. *The ending's own layout does not reserve the space: `.ending-body` (`app/globals.css:1958`) is a two-column grid with the DM form in the right column, and nothing in it reserves room for a card. With the scroll lock gone (Task 9) the reader can scroll to the ending with the card open, so the card has to leave on its own.*
+4. **The CSS scope — all of it.** A corner card means rewriting: `.checkin` (`:887-893` — `position: fixed; inset: var(--header-h) 0 0 0; z-index: 50; background: var(--color-paper)`, a full-screen opaque overlay), `.checkin-scroll` (`:895-899`), `.checkin-sheet` (`:901-906`, and its `grid-template-rows` at `:904`), `.checkin-body` (`:921-933`, a two-column grid with `--host-h` / `--fig-w`, and its `grid-template-columns` at `:925`), and the desktop layout block at `:967-972` (inside `@media (min-width: 1024px)`).
+5. `scrollLock.ts` is **not modified and not deleted** — `components/Terminal.tsx:20` still imports `inertOutside` and `lockPageScroll`. The check-in never called the lock: the caller was `components/opening/OpeningFlow.tsx:59`, removed in Task 9.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `npx vitest run components/checkin/` then `npx vitest run`
-Expected: PASS — including the existing `scrollLock.test.ts` (24 tests) and `conversation.test.ts` (16 tests), which must not change.
+Expected: PASS — including the existing `scrollLock.test.ts` (14 tests) and `conversation.test.ts` (24 tests), which must not change.
 
 - [ ] **Step 5: Verify in the browser**
 
@@ -1219,12 +1510,12 @@ Add to `lib/copy.test.ts`:
 
 ```ts
 import { CHAPTER_COPY } from "./chapterCopy";
-import { CHAPTER_ORDER } from "./roles";
+import { CHAPTER_ORDER, ROLES } from "./roles";
 
 describe("CHAPTER_COPY hooks are one sentence", () => {
   test("no hook runs past 30 words", () => {
-    for (const id of CHAPTER_ORDER) {
-      for (const role of ["founder", "recruiter", "engineer", "explorer"] as const) {
+    for (const id of CHAPTER_ORDER.explorer) {
+      for (const role of ROLES.map((r) => r.id)) {
         const hook = CHAPTER_COPY[id][role].hook;
         const words = hook.trim().split(/\s+/).length;
         expect(words).toBeLessThanOrEqual(30);
@@ -1233,15 +1524,24 @@ describe("CHAPTER_COPY hooks are one sentence", () => {
   });
 
   test("no hook contains a full stop in the middle", () => {
-    for (const id of CHAPTER_ORDER) {
-      for (const role of ["founder", "recruiter", "engineer", "explorer"] as const) {
+    for (const id of CHAPTER_ORDER.explorer) {
+      for (const role of ROLES.map((r) => r.id)) {
         const hook = CHAPTER_COPY[id][role].hook;
-        expect((hook.match(/\./g) ?? []).length).toBeLessThanOrEqual(1);
+        // a sentence, not a raw full stop: "0.85", "2.2M" and "B.Tech" are
+        // claims, not sentences, and must not be edited to satisfy this
+        expect((hook.match(/[.!?](?=\s|$)/g) ?? []).length).toBeLessThanOrEqual(1);
       }
     }
   });
 });
 ```
+
+**`CHAPTER_ORDER.explorer`, not `CHAPTER_ORDER`.** `lib/roles.ts:12` is
+`export const CHAPTER_ORDER: Record<Role, ChapterId[]>` — iterating the record
+yields its four *values*, so `id` would be a `ChapterId[]`, and
+`CHAPTER_COPY[id]` would be a type error and a runtime `TypeError`. The
+explorer's list is all seven chapters, and it is the idiom already used at
+`lib/copy.test.ts:111`.
 
 - [ ] **Step 2: Run the test to verify it fails**
 
@@ -1276,10 +1576,15 @@ git commit -m "copy: one sentence per hook"
 - Modify: `app/globals.css` — `:31` (`--font-serif`), `:175-181` (`.t-accent`), `:189-195` (`.t-signature`), `:1601-1605` (`.sch-serif`), `:2285-2290` (`.dm-sent-line`)
 - Modify: `lib/schematic.ts:95` (`TextMark.variant`) and `:352` (the `"serif"` variant)
 - Modify: `components/ProjectSchematic.tsx:122` (the variant → class mapping)
-- Modify: `lib/schematic.test.ts` (the `variant !== "serif"` filters at `:95`)
+- Modify: `lib/schematic.house.ts:73` (the `variant !== "serif"` filter)
+- Modify: `components/morph/morph.css:39-46` (`.mx-line`)
+- Modify: `components/host/HostBubble.tsx:122` (the inline `fontFamily`)
+- Modify: `lib/og.tsx:49,55,130-133` (the OG card's Instrument Serif)
+- Modify: `components/SiteFooter.tsx:79` (the font credit)
+- Modify: `components/terminal/commands.ts:138` (the font credit)
 
 **Interfaces:**
-- Consumes: `components/print/Misregister.tsx` (the misregistration the accent uses).
+- Consumes: nothing.
 - Produces: no new exported names. `TextMark.variant` becomes `"label" | "sub" | "note"`.
 
 - [ ] **Step 1: Write the failing test**
@@ -1303,27 +1608,40 @@ Expected: FAIL — the `"serif"` variant still exists.
 
 - [ ] **Step 3: Implement**
 
+**Everywhere the serif still lives.** Beyond `app/layout.tsx:17-22` and the four CSS rules, the serif survives in three more places, and they are easy to miss:
+
+- `components/morph/morph.css:39-46` — `.mx-line { font-family: var(--font-serif), serif; }`. Once `--font-serif` is dropped, `var(--font-serif)` is undefined and the declaration is invalid at computed-value time.
+- `components/host/HostBubble.tsx:122` — inline `fontFamily: "var(--font-serif)"`.
+- `lib/og.tsx:49,55,130-133` — `googleFont("Instrument+Serif:ital@1")`, and the OG card's second line set in Instrument Serif italic. **The serif would not leave the project** without this, and Step 4's bundle check would pass anyway, because this font is fetched at runtime from Google Fonts rather than bundled.
+
 1. `app/layout.tsx`: remove the Instrument Serif `next/font` import and the `--font-serif` variable.
 2. `app/globals.css`: remove `--font-serif` (`:31`). Re-set `.t-accent`, `.t-signature`, `.sch-serif` and `.dm-sent-line` in the grotesque.
-   - **`.t-accent` becomes the misregistered outline.** The accent phrase is set in Archivo, `font-stretch` matching its context, with the riso-blue layer offset a few pixels behind the ink layer — exactly what `components/print/Misregister.tsx` does. Use it rather than hand-rolling the offset.
+   - **`.t-accent` becomes the misregistered outline — hand-rolled in CSS.** The accent phrase is set in Archivo, `font-stretch` matching its context, with the riso-blue layer offset a few pixels behind the ink layer: a misregistered outline built from the ink colour and a small offset. **Do not use `components/print/Misregister.tsx`** — it is a React component that renders `<span class="misreg">` and settles plates with GSAP, and `.t-accent` is a CSS class on `<em>` at **seven sites in six files** — `components/ending/Ending.tsx:28`, `components/checkin/CheckIn.tsx:259`, `components/chapters/Skills.tsx:18`, `components/chapters/Framing.tsx:30`, `components/morph/MorphExperience.tsx:235,289`, `components/opening/Opening.tsx:63`. Wrapping every accent in `<Misregister>` would be a component change across six files and a GSAP dependency in server-rendered copy; the CSS route is the smaller one. Because `.t-accent` is one global class, **none of those six files needs to change** — the CSS rule covers all seven sites.
    - `.t-signature` (the flagship kicker word) takes the mono treatment it needs as a kicker, not a serif italic.
-3. `lib/schematic.ts`: drop `"serif"` from `TextMark.variant` and change `:352`'s `variant: "serif"` to `variant: "note"`.
-4. `components/ProjectSchematic.tsx:122`: the mapping loses the serif branch.
-5. `lib/schematic.test.ts`: the filters at `:95` lose their serif exclusion.
+3. `components/morph/morph.css:39-46`: `.mx-line` loses the serif and takes the display face.
+4. `components/host/HostBubble.tsx:122`: the inline `fontFamily` becomes the display face.
+5. `lib/og.tsx:49,55,130-133`: the OG card no longer names Instrument Serif. Drop the `googleFont("Instrument+Serif:ital@1")` fetch, the `Instrument Serif` font entry, and set the card's second line in the grotesque.
+6. `lib/schematic.ts`: drop `"serif"` from `TextMark.variant` (`:108`) and change the `"serif"` variant at `:551` to `variant: "note"`.
+7. `components/ProjectSchematic.tsx:122`: the mapping loses the serif branch.
+8. `lib/schematic.house.ts:73`: **this** is where the `variant !== "serif"` filter lives — `lib/schematic.test.ts:95` is an unrelated comment, and editing the named file would leave the exclusion in place silently. The filter loses its serif exclusion.
+9. **The two font credits are now false, and are re-set.** `components/SiteFooter.tsx:79` says *"Set in Archivo, Instrument Serif & JetBrains Mono"*, and `components/terminal/commands.ts:138` has `["Type", "Archivo, Instrument Serif, JetBrains Mono"]`. Both name a font the site no longer loads. Re-set them to the fonts the site actually uses — **this is the one place where a string on the site changes, and the plan's appendix records it as an exception.**
+10. **Re-run the sheet's own rules.** The "×N" mark changes from `variant: "serif"` to `"note"`, and it was previously *exempt* from the sheet-clearance and same-baseline rules — `expectTextClear` filters on `variant !== "serif"` (`lib/schematic.house.ts:73`), so the mark was never checked. Now it is, and it may not fit. Re-run `expectTextClear` (`lib/schematic.house.ts:72`, used at `lib/schematic.test.ts:414,495` and `lib/config.test.ts:75`) against the `stack` diagram (`lib/config.ts:218-231` — "shadow", four layers) and fix the mark's placement if it does not fit.
 
 - [ ] **Step 4: Verify the font is really gone**
 
-Run: `grep -rn "Instrument\|font-serif\|sch-serif\|t-signature" --include=*.ts --include=*.tsx --include=*.css .`
+Run: `grep -rn "Instrument\|font-serif\|sch-serif\|t-signature" --include=*.ts --include=*.tsx --include=*.css --exclude-dir=node_modules --exclude-dir=.next .`
 Expected: no font-family references to the serif remain. (`.t-signature` as a *class name* may stay if it is re-set in the grotesque — but it must no longer reference a serif family.)
 
 Then: `npm run build`, and check `.next/static` for the serif's woff2. Expected: absent.
+
+**And the runtime fetch.** The bundle check alone is not enough — `lib/og.tsx` fetched the serif from Google Fonts at runtime, so a build without it would still show a serif card. Confirm the grep above finds no `Instrument` in `lib/og.tsx`, and that the generated OG card's second line is set in the grotesque.
 
 - [ ] **Step 5: Run the tests, lint and commit**
 
 ```bash
 npx vitest run
 npm run lint
-git add app/layout.tsx app/globals.css lib/schematic.ts lib/schematic.test.ts components/ProjectSchematic.tsx
+git add app/layout.tsx app/globals.css lib/schematic.ts lib/schematic.house.ts lib/og.tsx components/ProjectSchematic.tsx components/morph/morph.css components/host/HostBubble.tsx components/SiteFooter.tsx components/terminal/commands.ts
 git commit -m "feat(type): the serif leaves; the accent is misregistered instead"
 ```
 
@@ -1332,12 +1650,21 @@ git commit -m "feat(type): the serif leaves; the accent is misregistered instead
 ## Task 15: Links look like links
 
 **Files:**
-- Modify: `app/globals.css` — the link styles
-- Modify: `components/print/MagneticButton.tsx` — only if the pressed-ink treatment lives there
+- Modify: `app/globals.css` — the link styles: `.link-rule` (`:313-325`), `.ending-link` (`:2027`), `.idx-link` (`:1681-1690`, `:1843-1851`)
 
 **Interfaces:**
-- Consumes: `components/print/MagneticButton.tsx` (already exported), `components/print/Misregister.tsx`.
+- Consumes: nothing.
 - Produces: no new exported names.
+
+**The scope is the site's content links**: `.link-rule` (used at
+`components/chapters/Flagship.tsx:171`, `components/chapters/RoleFoot.tsx:35`,
+`components/checkin/CheckIn.tsx:533`, `components/ending/DmForm.tsx:211`,
+`components/ending/Ending.tsx:36,42`,
+`components/morph/MorphExperience.tsx:203,271,300,303`,
+`components/SiteFooter.tsx:27,41,63`), `.ending-link`, and **`.idx-link`** —
+which today sets `text-decoration: none` (`app/globals.css:1684`) and draws an
+overlay `::after` instead (`:1847-1851`). `.idx-link` is the one link that
+currently does not look like a link, and it is in scope.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1351,36 +1678,56 @@ import { join } from "node:path";
 const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
 
 describe("links", () => {
-  test("a link has a visible underline rule", () => {
-    expect(css).toMatch(/text-decoration:\s*underline/);
+  test("a link's underline is drawn, not a background hack", () => {
+    // the underline is a real underline on the link rule itself
+    expect(css).toMatch(/\.link-rule[^{]*\{[^}]*text-decoration:\s*underline/);
+    // and it is not faked with a background image
+    expect(css).not.toMatch(/\.link-rule[^{]*\{[^}]*background-image/);
   });
 
-  test("a link's underline is drawn, not a background hack", () => {
-    expect(css).toContain("--link-underline");
+  test("the underline has one size, and the link rules use it", () => {
+    expect(css).toMatch(/--link-underline:\s*[\d.]+[a-z]*;/);
+    // used, not merely declared
+    expect(css).toContain("var(--link-underline)");
   });
 });
 ```
 
+**There is no "a link has a visible underline rule" assertion.** `text-decoration:
+underline` already appears six times in `globals.css` today — `.link-rule`
+(`:314`), `button.checkin-key` (`:1235`), `.checkin-more` (`:1285`),
+`.dm-again` (`:2306`), `.term-link` (`:2517`), `.foot-terminal-word` (`:2772`) —
+so that assertion passes today and cannot fail for the condition it names. Only
+the discriminating assertions are kept.
+
 - [ ] **Step 2: Run the test to verify it fails**
 
 Run: `npx vitest run components/print/linkStyle.test.ts`
-Expected: FAIL — `--link-underline` does not exist.
+Expected: FAIL — `--link-underline` does not exist, and `.link-rule` has no underline of its own.
 
 - [ ] **Step 3: Implement**
 
 A link looks like **type pressed into the sheet**:
 
-1. A real underline that draws on — `background-image: linear-gradient(...)` sized by `--link-underline`, animated with a transform, or `text-decoration` with a scale origin. The rule is visible at rest and deepens on hover.
+1. **A real underline.** `text-decoration: underline` on the link rule, with `text-decoration-thickness` and `text-underline-offset` so it reads as a pressed rule rather than a browser default. The rule is visible at rest and deepens on hover. **Not** a `background-image: linear-gradient(...)` fake — the test names what this is, and a background image is the hack it rules out.
 2. The ink darkens where the press is deepest — the underline is the riso blue, offset a pixel down from the text, so the link reads as *pressed* rather than *glowing*.
-3. Focus is visible: `:focus-visible` gets a 2 px blue outline (`:70` already sets `outline: 2px solid var(--color-blue)` — keep that).
-4. **No waveform, no ripple, no blob.** A link must look like a link before it does anything.
+3. `--link-underline` is declared once in `:root` and **used** by the link rules, so the underline has one size across the site.
+4. Focus is visible: `:focus-visible` gets a 2 px blue outline (`:70` already sets `outline: 2px solid var(--color-blue)` — keep that).
+5. **No waveform, no ripple, no blob.** A link must look like a link before it does anything.
+6. `.idx-link` stops hiding its underline: it sets `text-decoration: none` (`:1684`) and draws an overlay `::after` (`:1847-1851`) — it gets the same rule as every other content link.
+
+**What is not in scope.** `components/print/MagneticButton.tsx` styles `.btn-ink`
+**buttons** (`Flagship.tsx:157`, `CheckIn.tsx:407`, `DmForm.tsx:199`), not
+content links — the pressed-ink treatment it carries does not live there.
+`components/print/Misregister.tsx` is a React component, not a style helper: it
+cannot be "consumed" from CSS.
 
 - [ ] **Step 4: Run the tests, lint and commit**
 
 ```bash
 npx vitest run
 npm run lint
-git add app/globals.css components/print/
+git add app/globals.css components/print/linkStyle.test.ts
 git commit -m "feat(print): links look like type pressed into the sheet"
 ```
 
@@ -1389,55 +1736,99 @@ git commit -m "feat(print): links look like type pressed into the sheet"
 ## Task 16: The still frame and the case studies
 
 **Files:**
-- Modify: `lib/caseStudies.ts:110-115`, `:162-167`, `:221-226`, `:270-275` (the four alt strings)
+- Modify: `lib/caseStudies.ts:33` (the `image` field), `:110-115`, `:162-167`, `:221-226`, `:270-275` (the four `image` objects)
+- Modify: `lib/caseStudies.test.ts:35-40` (the test that asserts the deleted art exists)
+- Modify: `app/work/[slug]/page.tsx:55` (the `wide` derivation), `:84-99` (the hero figure and its caption)
+- Modify: `lib/seo.ts:124` (the Article JSON-LD's image)
 - Delete: `public/scenes/*.webp`
-- Modify: `components/case/` if it renders the old art
+- Modify: `components/case/` if it renders the old art — `components/case/CaseHeader.tsx` renders no art, so nothing there changes
 
 **Interfaces:**
 - Consumes: `components/ProjectSchematic.tsx` — the still **is** the 2D schematic.
-- Produces: no new exported names.
+- Produces: no new exported names. `CaseStudy` loses its `image` field.
+
+**One text alternative, chosen explicitly.** The schematic already carries one:
+`components/ProjectSchematic.tsx:180-181` renders `role="img"` and
+`aria-label={describe(diagram)}` — the generated sentence from
+`lib/schematic.ts:684-697`, describing the drawing that is actually shown. So
+the case study's own `alt` string is **retired with the webp**: keeping it would
+leave two competing alternatives for the same image, one of them about a plate
+that no longer exists. `image.alt` is dropped, and `image.src` /
+`image.width` / `image.height` go with it.
 
 - [ ] **Step 1: Write the failing test**
 
-Add to `lib/caseStudies.test.ts` (create it if it does not exist):
+**Rewrite `lib/caseStudies.test.ts:35-40`** — the file exists, and it carries
+this assertion:
+
+```ts
+it("prints a still that exists, with real alt text", () => {
+  for (const c of CASE_STUDIES) {
+    expect(existsSync(join(process.cwd(), "public", c.image.src)), c.image.src).toBe(true);
+    expect(c.image.alt.length).toBeGreaterThan(40);
+  }
+});
+```
+
+Deleting `public/scenes/*.webp` fails it, and `c.image` is going away entirely,
+so the assertion is **rewritten**, not left to rot:
 
 ```ts
 import { describe, expect, test } from "vitest";
-import { CASE_STUDIES } from "./caseStudies";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { CASE_STUDIES, diagramFor } from "./caseStudies";
+import { describe as describeDiagram } from "@/lib/schematic";
 
 describe("case studies", () => {
-  test("no alt text describes the deleted plates", () => {
+  test("the old plate art is gone", () => {
+    expect(existsSync(join(process.cwd(), "public", "scenes"))).toBe(false);
+  });
+
+  test("the still frame is the schematic, so a case study carries no plate image", () => {
     for (const cs of CASE_STUDIES) {
-      expect(cs.hero.alt).not.toMatch(/inbox|record|magnifier|phones|vinyl/i);
+      expect("image" in cs).toBe(false);
     }
   });
 
-  test("every alt text says what the diagram shows", () => {
+  test("the schematic's own sentence is the text alternative", () => {
     for (const cs of CASE_STUDIES) {
-      expect(cs.hero.alt.length).toBeGreaterThan(40);
+      const alt = describeDiagram(diagramFor(cs.slug));
+      expect(alt.length, cs.slug).toBeGreaterThan(40);
+      expect(alt, cs.slug).toMatch(/\w/);
     }
   });
 });
 ```
 
+**There is no "every alt text says what the diagram shows" assertion.** The old
+one asserted `length > 40`, which already holds for all four current alts
+(117–193 characters) and duplicated `lib/caseStudies.test.ts:39-40` — it could
+not fail for the condition it names.
+
 - [ ] **Step 2: Run the test to verify it fails**
 
 Run: `npx vitest run lib/caseStudies.test.ts`
-Expected: FAIL — the alt texts describe the old plate art.
+Expected: FAIL — `public/scenes/` still exists, and every case study still carries an `image`.
 
 - [ ] **Step 3: Implement**
 
 1. The still frame is the **server-rendered 2D `ProjectSchematic`**, which already exists and is already the work index's card. It doubles as the accessible text equivalent and the no-WebGL fallback. Use it as the case-study hero instead of the `.webp`.
-2. Rewrite the four alt strings to say what the diagram shows — for example, "Eightx's support platform: a planner briefs three coding agents in isolated worktrees, and each merge passes CI, a code review and a security scan."
-3. Delete `public/scenes/*.webp`.
-4. Check `components/case/` and `app/work/[slug]/opengraph-image.tsx` for references to the deleted art, and point them at the schematic.
+2. **The diagram for a case study**: `EIGHTX_DIAGRAM` for 8x, the project's own `diagram` for the other three. Add an exported `diagramFor(slug: string): Diagram` to `lib/caseStudies.ts` (it already reads `PROJECTS` and `EXPERIENCE_DATA` from `./config`; it will need `EIGHTX_DIAGRAM` too).
+3. **`CaseStudy.image` goes** (`:33`), and with it the four `image` objects (`:110-115`, `:162-167`, `:221-226`, `:270-275`). The alt string goes with the webp — the schematic's generated sentence is the alternative.
+4. **`app/work/[slug]/page.tsx`:**
+   - `:55` — `wide` came from `c.image.width > c.image.height`. It now comes from the schematic's own box: `layoutDiagram(diagram).w > layoutDiagram(diagram).h` — true for every diagram today, since the sheet is 360 × 210.
+   - `:84-99` — the `<figure>` renders `<ProjectSchematic diagram={diagramFor(c.slug)} />` instead of the `<Image src={c.image.src} …>`, and the `<figcaption>` stops saying *"Plate {no} · {c.name}, printed"* — the word "Plate" names art that no longer exists.
+5. **`lib/seo.ts:124`** — the Article JSON-LD's `image` was `${SITE_CONFIG.url}${c.image.src}`, and it would 404 once the webp is gone. It becomes the case study's own preview card: `${SITE_CONFIG.url}${caseStudyPath(c.slug)}/opengraph-image` — the route `app/work/[slug]/opengraph-image.tsx` already serves, and it uses `printedCard(c.card)`, not the webp. (If Next's hashed metadata URL is needed, use the same URL it writes into the page's `og:image` meta tag.)
+6. Delete `public/scenes/*.webp`.
+7. `app/work/[slug]/opengraph-image.tsx` renders no art from `public/scenes` — it uses `printedCard(c.card)` — so it needs no change. `components/case/CaseHeader.tsx` renders no art either.
 
 - [ ] **Step 4: Run the tests, lint and commit**
 
 ```bash
 npx vitest run
 npm run lint
-git add lib/caseStudies.ts lib/caseStudies.test.ts components/case/ public/scenes/ app/work/
+git add lib/caseStudies.ts lib/caseStudies.test.ts lib/seo.ts components/case/ public/scenes/ app/work/
 git commit -m "feat(case): the still is the schematic; the old art is gone"
 ```
 
@@ -1451,7 +1842,7 @@ git commit -m "feat(case): the still is the schematic; the old art is gone"
 - [ ] **Step 1: The full suite**
 
 Run: `npx vitest run`
-Expected: every test passes, none skipped, no count below 501.
+Expected: every test passes, none skipped, and **no count below the count at the start of Task 17**. Record that count first: the branch carries **542 tests across 36 files** today, so "no count below 501" is trivially satisfied and proves nothing.
 
 - [ ] **Step 2: Lint and build**
 
@@ -1470,24 +1861,61 @@ Run `npm run dev`. Check at 1440 px and at 390 px:
 - every case-study link still resolves, and `/work/8x` now has its "How it works" list;
 - the terminal still opens, still locks the scroll while it is open, and still closes.
 
+**And the five things this branch changed, that the checks above do not cover:**
+
+- **The serif (Task 14).** Instrument Serif is absent from the built CSS and from `.next/static` — *and* the runtime Google Fonts fetch in `lib/og.tsx` is gone, which the bundle check alone would not catch. And the accent, the flagship kicker and the schematic caption still read: the accent is a misregistered outline now, not a serif italic.
+- **The links (Task 15).** Every content link looks like a link — `.link-rule`, `.ending-link` and `.idx-link` all show a real underline. Task 15's own test only greps the CSS, so this has to be looked at.
+- **The copy (Task 13).** **A word count check.** The target is the spec's: the page lands around **450–500 words**, against roughly **2,600** today (spec:480-481, 560). Strip the tags from the home page's server HTML and count the words. And check that **no number changed**: diff `lib/config.ts` against the branch's base and confirm no figure moved.
+- **The still frame (Task 16).** The case-study hero *is* the schematic; `/scenes/*.webp` returns 404; the alt is the schematic's own sentence; and `lib/seo.ts`'s JSON-LD image still resolves.
+- **One context.** There is exactly **one WebGL context** on the page and exactly one swarm: the plates' lease pool is gone, and nothing else opens a context.
+
 - [ ] **Step 4: Reduced motion**
 
-Turn on the OS "reduce motion" setting and reload. Expected: the scene is a still, every claim and link is present, nothing flickers.
+DevTools → Rendering → *"Emulate CSS `prefers-reduced-motion`: reduce`"*, then reload — one click, and it drives the same media query the OS setting does. (The OS route works too: Windows Settings → Accessibility → Visual effects → Animation effects → off, then reload.)
+
+Expected: the scene is a still, every claim and link is present, nothing flickers.
 
 - [ ] **Step 5: No-WebGL**
 
-Block WebGL in the browser and reload. Expected: the 2D schematic stands in for each scene; no claim is missing.
+Two ways; either is enough:
+
+- launch Chrome with the flag — Chrome **is** installed at `C:\Program Files\Google\Chrome\Application\chrome.exe`, and needs the path and the flag:
+  ```powershell
+  & 'C:\Program Files\Google\Chrome\Application\chrome.exe' --disable-3d-apis http://localhost:3000
+  ```
+- or override `HTMLCanvasElement.prototype.getContext` before the page loads, so every `getContext("webgl2")` returns null.
+
+Expected: the 2D schematic stands in for each scene; no claim is missing.
 
 - [ ] **Step 6: Performance**
 
-Run Lighthouse against `npm run build && npm run start` on a mobile profile. Expected: performance ≥ 85, LCP < 2.5 s, CLS < 0.05.
+**Stop the dev server first.** The plan allows one server at a time, and the machine has roughly 1.6 GB of free RAM — a second heavy process will get the first reaped.
+
+```bash
+npm run build
+npm run start -- -p 3000
+```
+
+Then, in another shell:
+
+```bash
+npx lighthouse http://localhost:3000 --preset=perf --output=html --output-path=./lighthouse-mobile.html
+```
+
+`--preset=perf` is Lighthouse's **mobile** performance profile; `--form-factor=mobile --screenEmulation.mobile` is the explicit equivalent. `lighthouse` is **not** a project dependency and `node_modules/lighthouse` is absent, so `npx` downloads it on the first run — that needs a network.
+
+Expected: performance ≥ 85, LCP < 2.5 s, CLS < 0.05.
 
 - [ ] **Step 7: Commit**
 
+Only if a check found a problem:
+
 ```bash
 git add -A
-git commit -m "chore: whole-branch verification" --allow-empty
+git commit -m "chore: whole-branch verification"
 ```
+
+**No `--allow-empty`.** The Files line says "No source changes unless a check finds a problem", so when the checks pass there is nothing to commit, and an empty commit buys nothing.
 
 ---
 
@@ -1496,4 +1924,4 @@ git commit -m "chore: whole-branch verification" --allow-empty
 - It does not merge to `master` or deploy. PR #2 (`feat/portfolio-redesign`) is still a draft, and this branch is a new direction. Merging is Sarthak's call, after he has seen it.
 - It does not touch `public/audio/beyond-the-hours.mp3` or the beat map. The song stays in the repo and is not the site's spine.
 - It does not add a dependency, a CMS, a database, an account system or a route.
-- It does not change a single number, claim or link on the site.
+- It does not change a single number, claim or link on the site — with one exception: the two strings that name the site's fonts (`components/SiteFooter.tsx:79` and `components/terminal/commands.ts:138`) stop naming Instrument Serif, because the serif leaves (Task 14).
