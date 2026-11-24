@@ -16,7 +16,6 @@ import { createPortal } from "react-dom";
 import Host from "@/components/host/Host";
 import HostBubble from "@/components/host/HostBubble";
 import MagneticButton from "@/components/print/MagneticButton";
-import Misregister from "@/components/print/Misregister";
 import { prefersReducedMotion } from "@/components/print/useReducedMotion";
 import { useRole } from "@/components/role/RoleProvider";
 import { checkinReducer, initialCheckin, type Step } from "@/lib/checkin/flow";
@@ -25,7 +24,8 @@ import { saveVisitor } from "@/lib/checkin/visitor";
 import { SITE_CONFIG } from "@/lib/config";
 import { CHECKIN_PROMPTS, CHECKIN_TITLE, firstName } from "@/lib/copy";
 import CheckInPrefetch, { CHECKIN_HOST_SIZES } from "./CheckInPrefetch";
-import { inertOutside, settleFocus } from "./scrollLock";
+import CheckInShell from "./CheckInShell";
+import { settleFocus } from "./scrollLock";
 import {
     QUESTIONS,
     buildPayload,
@@ -46,16 +46,16 @@ import {
 // speech bubble; the visitor answers in theirs. The answers go to POST /api/checkin,
 // the visitor is remembered in this browser, and their role picks their path.
 //
-// A sheet laid over the page under the header (globals.css, "Check-in"), in the same
-// place as the opening's stage, with the host where the opening left him. The page
-// beneath is inert and held still (OpeningFlow locks the scroll) until they're in.
-// No skip: it is the door. Enter answers, Esc goes back, focus follows the question.
+// Offered as a dismissible corner card (globals.css, "Check-in") that never blocks or
+// locks the page beneath: the visitor can scroll past it, dismiss it with the close
+// button or Escape, or answer whenever they want. It leaves on its own when #contact
+// enters the viewport.
 
 type Props = {
     /** Called as the visitor is let in, together with `admit`: the opening then greets
      *  them as just met, not as back. */
     onCheckedIn: () => void;
-    /** Called once the sheet has lifted away. */
+    /** Called once the card has lifted away. */
     onClose: () => void;
 };
 
@@ -97,6 +97,7 @@ export default function CheckIn({ onCheckedIn, onClose }: Props) {
 
     const rootRef = useRef<HTMLDivElement>(null);
     const trapRef = useRef<HTMLInputElement>(null);
+    const hadFocusRef = useRef(false);
     const startedAt = useRef(0);
     const live = useRef(true);
     const leavingRef = useRef(false);
@@ -109,21 +110,21 @@ export default function CheckIn({ onCheckedIn, onClose }: Props) {
         timers.current.push(window.setTimeout(fn, ms));
     }, []);
 
-    // While open: the clock for the bot check runs, and everything else on the page is
-    // inert (no tabbing or clicking into it, and screen readers stay in here). Closed,
-    // focus goes back where it was, or into the page: never left on <body>.
+    // While open: the clock for the bot check runs, and the rest of the page stays free
+    // to read, scroll, and tab through. When closed, restore focus only if it was inside
+    // this card so auto-dismissing on scroll never yanks focus or scroll position.
     useEffect(() => {
         startedAt.current = performance.now();
         live.current = true;
         const root = rootRef.current;
-        const releaseInert = root ? inertOutside(root) : () => {};
         const pending = timers.current;
         return () => {
             live.current = false;
             abortRef.current?.abort();
             for (const t of pending) window.clearTimeout(t);
-            releaseInert();
-            settleFocus(focusBefore);
+            if (root?.contains(document.activeElement) || hadFocusRef.current) {
+                settleFocus(focusBefore);
+            }
         };
     }, [focusBefore]);
 
@@ -204,12 +205,34 @@ export default function CheckIn({ onCheckedIn, onClose }: Props) {
     // same commit the step changes, before any effect of ours could note the step.)
     const onThanksSaid = useCallback(() => later(leave, DONE_HOLD_MS), [later, leave]);
 
-    const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-        // The reply handles its own Esc first (closing "Other"); anything left goes back.
-        if (e.key !== "Escape" || e.defaultPrevented) return;
-        e.preventDefault();
-        back();
-    };
+    // Escape dismisses the card whether focus is inside it or elsewhere on the page,
+    // unless a nested "Other" field already handled Escape or a modal overlay is open.
+    useEffect(() => {
+        const onWindowKeyDown = (e: globalThis.KeyboardEvent) => {
+            if (e.key !== "Escape" || e.defaultPrevented) return;
+            if (rootRef.current?.inert || document.querySelector("[aria-modal]")) return;
+            e.preventDefault();
+            leave();
+        };
+        window.addEventListener("keydown", onWindowKeyDown);
+        return () => window.removeEventListener("keydown", onWindowKeyDown);
+    }, [leave]);
+
+    // Auto-dismiss when the closing #contact section enters the viewport so the card
+    // never covers the contact links or DM form.
+    useEffect(() => {
+        if (typeof IntersectionObserver === "undefined") return;
+        const contact = document.getElementById("contact");
+        if (!contact) return;
+        const observer = new IntersectionObserver((entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) {
+                observer.disconnect();
+                leave();
+            }
+        });
+        observer.observe(contact);
+        return () => observer.disconnect();
+    }, [leave]);
 
     const onAnimationEnd = (e: AnimationEvent<HTMLDivElement>) => {
         if (e.target === e.currentTarget && e.animationName === "checkin-lift") onClose();
@@ -224,16 +247,20 @@ export default function CheckIn({ onCheckedIn, onClose }: Props) {
     return createPortal(
         <div
             ref={rootRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={titleId}
             className="checkin"
             data-leaving={leaving ? "" : undefined}
-            onKeyDown={onKeyDown}
+            onFocusCapture={() => {
+                hadFocusRef.current = true;
+            }}
+            onBlurCapture={(e) => {
+                if (!rootRef.current?.contains(e.relatedTarget as Node | null)) {
+                    hadFocusRef.current = false;
+                }
+            }}
             onAnimationEnd={onAnimationEnd}
         >
-            <div className="checkin-scroll" data-lenis-prevent>
-                <div className="wrap checkin-sheet">
+            <CheckInShell titleId={titleId} onClose={leave}>
+                <div className="checkin-sheet">
                     <div className="checkin-slug">
                         <p className="t-label t-label-ink">
                             <span className="tabular-nums">00</span>
@@ -247,17 +274,9 @@ export default function CheckIn({ onCheckedIn, onClose }: Props) {
                     </div>
 
                     <div className="checkin-body">
-                        {/* The sheet's headline (on a phone, for screen readers only: the
-                            question and the field need the room above the keyboard). */}
-                        {/* Reprinted with their name for the thank-you (a new key: the
-                            plates settle again). */}
                         <h2 key={title.lead} id={titleId} className="checkin-title">
-                            <Misregister className="block" delay={done ? 0.1 : 0.5}>
-                                {title.lead}
-                            </Misregister>
-                            <Misregister className="block" delay={done ? 0.2 : 0.6}>
-                                <em className="t-accent">{title.accent}</em>
-                            </Misregister>
+                            <span>{title.lead}</span>
+                            <em className="t-accent">{title.accent}</em>
                         </h2>
 
                         <div id={askId} className="checkin-ask">
@@ -288,7 +307,7 @@ export default function CheckIn({ onCheckedIn, onClose }: Props) {
                         />
                     </div>
                 </div>
-            </div>
+            </CheckInShell>
 
             {/* The honeypot: off-screen, unreachable by keyboard, unread by screen readers,
                 and outside every <form> so autofill never puts a real visitor's company in it. */}
@@ -349,20 +368,22 @@ function Reply({ step, answers, error, askId, first, onAnswer, onSkip, onBack, o
         return () => window.clearTimeout(t);
     }, []);
 
-    // Focus follows the conversation: to this question's reply as it opens, and into
-    // the "Other" field as that opens.
+    // Focus follows the conversation once the visitor has engaged (later steps or
+    // opening "Other"), without stealing focus or opening a mobile keyboard uninvited
+    // when the non-blocking card first arrives.
     useEffect(() => {
         const firstRun = !mounted.current;
         mounted.current = true;
+        if (firstRun && first) return;
         if (!firstRun && !otherOpen) return;
-        if (inputRef.current) return inputRef.current.focus();
+        if (inputRef.current) return inputRef.current.focus({ preventScroll: true });
         const chips = chipsRef.current;
         if (chips) {
             const picked = chips.querySelector<HTMLElement>('[aria-pressed="true"]');
-            return (picked ?? chips.querySelector<HTMLElement>("button"))?.focus();
+            return (picked ?? chips.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
         }
-        rootRef.current?.querySelector<HTMLElement>("button, [tabindex]")?.focus();
-    }, [otherOpen]);
+        rootRef.current?.querySelector<HTMLElement>("button, [tabindex]")?.focus({ preventScroll: true });
+    }, [first, otherOpen]);
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -379,12 +400,12 @@ function Reply({ step, answers, error, askId, first, onAnswer, onSkip, onBack, o
     const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
         // A held Enter mustn't answer the next question too.
         if (e.key === "Enter" && e.repeat) return e.preventDefault();
-        if (e.key !== "Escape") return;
-        e.preventDefault();
-        if (choices && otherOpen) {
+        if (e.key === "Escape" && choices && otherOpen) {
+            e.preventDefault();
+            e.stopPropagation();
             setOtherOpen(false);
-            otherChipRef.current?.focus();
-        } else onBack();
+            otherChipRef.current?.focus({ preventScroll: true });
+        }
     };
 
     // Arrow keys walk the replies, as in any list of options.
@@ -493,10 +514,8 @@ function Reply({ step, answers, error, askId, first, onAnswer, onSkip, onBack, o
 
                 <div className="checkin-keys">
                     {canBack && (
-                        <button type="button" className="checkin-key" onClick={onBack} aria-keyshortcuts="Escape">
-                            <kbd className="checkin-kbd" aria-hidden="true">
-                                Esc
-                            </kbd>
+                        <button type="button" className="checkin-key" onClick={onBack}>
+                            <span aria-hidden="true">←</span>
                             Back
                         </button>
                     )}

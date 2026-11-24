@@ -754,14 +754,10 @@
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   Check-in (components/checkin). A fresh sheet laid over the page, under the
-   header, once the opening is done: the same frame as the opening's stage, with
-   the host standing where it left him. He asks in his bubble (orange shadow),
-   the visitor answers in theirs (blue shadow, tail towards them).
-     Phone: his question across the top; the reply beside him, so with the
-            keyboard up the question and the field both stay in view.
-     Desktop: his bubble over his head, as in the opening; the reply beside
-            him at head height.
+   Check-in (components/checkin). A dismissible riso-printed corner card offered
+   after the opening, never locking or blocking the page beneath. He asks in his
+   bubble (orange shadow), the visitor answers in theirs (blue shadow, tail
+   towards them), and the card leaves on its own when #contact enters the view.
    He's held in a box as wide as his widest pose, art at its left, so his head
    stays put (and the bubble's tail on it) whichever pose he's in.
    ───────────────────────────────────────────────────────────────────────────── */
@@ -769,73 +765,142 @@
 @layer components {
   .checkin {
     position: fixed;
-    inset: var(--header-h) 0 0 0;
-    z-index: 50; /* over the page, under the paper grain (60) */
-    background: var(--color-paper);
+    z-index: 50; /* over the page and header (40), under the paper grain (60) and terminal (60) */
+    right: clamp(16px, 2.2vw, 32px);
+    bottom: clamp(16px, 2.2vw, 28px);
+    width: min(440px, calc(100vw - 32px));
+    max-height: calc(100svh - var(--header-h) - 32px);
     color: var(--color-ink);
   }
 
+  .checkin-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    max-height: inherit;
+    background: var(--color-sheet);
+    color: var(--color-ink);
+    border: 2px solid var(--color-ink);
+    border-radius: 16px;
+    box-shadow: 6px 6px 0 var(--color-ink);
+    overflow: hidden;
+  }
+
+  .checkin-close {
+    position: absolute;
+    top: 5px;
+    right: 6px;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    border: 1.5px solid transparent;
+    background: transparent;
+    color: var(--color-ink);
+    cursor: pointer;
+    transition:
+      color 0.2s,
+      background-color 0.2s,
+      border-color 0.2s;
+  }
+
+  .checkin-close:hover {
+    color: var(--color-blue);
+    background: var(--color-sheet);
+    border-color: var(--color-ink);
+  }
+
+  .checkin-close:focus-visible {
+    outline: 2px solid var(--color-blue);
+    outline-offset: 2px;
+  }
+
   .checkin-scroll {
-    height: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-ink) transparent;
   }
 
   .checkin-sheet {
-    min-height: 100%;
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    padding-top: clamp(18px, 3.6svh, 40px);
+    display: flex;
+    flex-direction: column;
   }
 
   .checkin-slug {
+    position: sticky;
+    top: 0;
+    z-index: 2;
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 10px;
+    min-height: 46px;
+    padding: 0 50px 0 18px;
+    background: var(--color-paper);
+    border-bottom: 1.5px solid var(--color-ink);
   }
 
   .checkin-slug-rule {
     flex: 1;
-    min-width: 24px;
+    min-width: 16px;
     height: 1px;
     background: color-mix(in srgb, var(--color-ink) 30%, transparent);
   }
 
   .checkin-body {
-    --host-h: min(19svh, 150px);
+    --host-h: 92px;
     --fig-w: calc(var(--host-h) * 0.454); /* the widest pose's aspect (talk, celebrate) */
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--fig-w);
     grid-template-areas:
+      "title title"
       "ask ask"
       "reply figure";
     align-content: start;
-    column-gap: 14px;
-    padding-top: clamp(22px, 4svh, 48px);
-    padding-bottom: 32px;
+    column-gap: 12px;
+    padding: 14px 22px 16px 18px;
   }
 
-  /* The headline: on a phone it's only for screen readers (the question and the field
-     need the room above the keyboard); from desktop up it heads the sheet. */
   .checkin-title {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    grid-area: title;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.24em;
+    margin: 0 0 12px;
+    font-family: var(--font-display), sans-serif;
+    font-weight: 900;
+    font-stretch: 68%;
+    font-size: clamp(24px, 2.2vw, 30px);
+    line-height: 0.92;
+    letter-spacing: -0.02em;
+    text-transform: uppercase;
+    color: var(--color-ink);
+  }
+
+  .checkin-title .t-accent {
+    font-size: 0.92em;
+    /* "Hi, {name}.": a long name may wrap rather than clip the card. */
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .checkin-ask {
     grid-area: ask;
-    justify-self: end;
-    width: fit-content;
-    max-width: min(420px, 100%);
-    margin-bottom: 26px; /* the tail */
+    justify-self: stretch;
+    width: 100%;
+    max-width: 100%;
+    margin-bottom: 22px; /* clears the bubble's tail over his head */
   }
 
   .checkin-figure {
     grid-area: figure;
+    justify-self: end;
+    align-self: start;
     width: var(--fig-w);
     height: var(--host-h);
   }
@@ -845,61 +910,57 @@
     min-width: 0;
   }
 
-  @media (min-width: 1024px) {
-    /* Sized so headline, bubble and host fit one screen down to 1280×720. */
-    .checkin-body {
-      --host-h: min(42svh, 400px);
-      --ground: clamp(14px, 2.6svh, 28px);
-      grid-template-columns: minmax(0, 1fr) clamp(300px, 24vw, 380px);
-      grid-template-rows: auto minmax(0, 1fr) auto auto;
-      grid-template-areas:
-        "title ."
-        ". ."
-        "ask ask"
-        "reply figure";
-      align-content: stretch;
-      column-gap: clamp(24px, 3vw, 56px);
-      padding-top: clamp(16px, 3svh, 48px);
-      padding-bottom: var(--ground);
-    }
-
-    /* Where the opening's headline stood, smaller: a sheet heading, not a cover. */
-    .checkin-title {
-      grid-area: title;
-      position: static;
+  @media (max-width: 639px) {
+    .checkin {
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
       width: auto;
-      height: auto;
-      overflow: visible;
-      clip-path: none;
-      font-family: var(--font-display), sans-serif;
-      font-weight: 900;
-      font-stretch: 68%;
-      font-size: min(8.5vw, 12svh, 128px);
-      line-height: 0.84;
-      letter-spacing: -0.02em;
-      text-transform: uppercase;
-      color: var(--color-ink);
+      max-height: min(64svh, calc(100svh - var(--header-h) - 24px));
     }
 
-    .checkin-title .t-accent {
-      font-size: 0.84em;
-      /* "Hi, {name}.": a long name may wrap rather than run under him. */
-      white-space: normal;
-      overflow-wrap: anywhere;
+    .checkin-slug {
+      padding: 0 50px 0 14px;
     }
 
-    .checkin-ask {
-      max-width: min(400px, 100%);
+    .checkin-body {
+      --host-h: 72px;
+      column-gap: 10px;
+      padding: 12px 18px 14px 14px;
     }
 
-    .checkin-figure {
-      justify-self: end;
+    .checkin-title {
+      font-size: 22px;
+      margin-bottom: 10px;
+    }
+  }
+
+  /* On very short mobile viewports, keep the heading for screen readers so the host
+     bubble and input stay roomy above the keyboard. */
+  @media (max-width: 639px) and (max-height: 680px) {
+    .checkin-title {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .checkin-slug {
+      min-height: 48px;
+      padding-right: 52px;
     }
 
-    /* On the page's left edge, under the headline, level with his head. */
-    .checkin-reply {
-      justify-self: start;
-      width: min(600px, 100%);
+    .checkin-close {
+      top: 2px;
+      right: 2px;
+      width: 44px;
+      height: 44px;
+      outline-offset: -2px;
     }
   }
 
@@ -925,31 +986,31 @@
 
   .checkin-field + .checkin-keys,
   .checkin-fieldset + .checkin-keys {
-    margin-top: 20px; /* clears the reply's tail */
+    margin-top: 14px; /* clears the reply's tail */
   }
 
   .checkin-fieldset + .checkin-field {
-    margin-top: 22px;
+    margin-top: 14px;
   }
 
   .checkin-label {
     display: block;
-    margin: 0 0 12px;
+    margin: 0 0 8px;
     padding: 0;
   }
 
   .checkin-say {
     --say-shadow: var(--color-blue);
-    --say-off: 6px;
+    --say-off: 5px;
     position: relative;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     width: 100%;
-    padding: 6px 6px 6px 20px;
+    padding: 4px 4px 4px 14px;
     background: var(--color-sheet);
     border: 2px solid var(--color-ink);
-    border-radius: 18px;
+    border-radius: 15px;
     box-shadow: var(--say-off) var(--say-off) 0 var(--say-shadow);
     transition:
       box-shadow 0.25s,
@@ -961,10 +1022,10 @@
   }
 
   /* The field is the bubble's inside, so focus shows on the bubble: it lifts off the
-     sheet, its ink line thickens and its shadow deepens (no second ring next to the
+     card, its ink line thickens and its shadow deepens (no second ring next to the
      blue shadow). */
   .checkin-say:has(.checkin-input:focus-visible) {
-    --say-off: 8px;
+    --say-off: 7px;
     transform: translate(-2px, -2px);
     box-shadow:
       inset 0 0 0 1px var(--color-ink),
@@ -978,7 +1039,9 @@
   .checkin-say-tail {
     position: absolute;
     top: 100%;
-    left: 20px;
+    left: 16px;
+    width: 24px;
+    height: 22px;
     overflow: visible;
   }
 
@@ -993,14 +1056,14 @@
   .checkin-input {
     flex: 1;
     min-width: 0;
-    padding: 10px 0;
+    padding: 8px 0;
     border: 0;
     background: transparent;
     color: var(--color-ink);
     font-family: var(--font-display), sans-serif;
     font-weight: 600;
     font-stretch: 100%;
-    font-size: clamp(19px, 1.1vw + 11px, 27px); /* never under 16px: no zoom on iOS */
+    font-size: clamp(16px, 0.35vw + 13px, 18px); /* never under 16px: no zoom on iOS */
     line-height: 1.3;
     letter-spacing: -0.005em;
   }
@@ -1019,8 +1082,8 @@
     flex: none;
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: 38px;
+    height: 38px;
     border-radius: 50%;
     background: var(--color-ink);
     color: var(--color-paper);
@@ -1039,14 +1102,14 @@
   /* Replies to pick: quick answers in the same card language. */
   .checkin-choices {
     display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 8px;
   }
 
   .checkin-choice {
-    min-height: 48px;
-    padding: 11px 18px;
+    min-height: 40px;
+    padding: 8px 14px;
     border: 2px solid var(--color-ink);
     border-radius: 99px;
     background: var(--color-sheet);
@@ -1054,7 +1117,7 @@
     box-shadow: 3px 3px 0 var(--color-ink);
     font-family: var(--font-display), sans-serif;
     font-weight: 600;
-    font-size: 17px;
+    font-size: 14px;
     line-height: 1.2;
     text-align: left;
     cursor: pointer;
@@ -1078,16 +1141,16 @@
     box-shadow: 4px 4px 0 var(--color-blue);
   }
 
-  @media (min-width: 1024px) {
-    .checkin-choices {
-      flex-flow: row wrap;
-      align-items: center;
-      gap: 12px;
+  @media (pointer: coarse) {
+    .checkin-send {
+      width: 44px;
+      height: 44px;
     }
 
-    .checkin-choices[data-step="role"] .checkin-choice {
-      font-size: 19px;
-      padding: 13px 22px;
+    .checkin-choice {
+      min-height: 44px;
+      padding: 10px 15px;
+      font-size: 15px;
     }
   }
 
@@ -1096,18 +1159,19 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0 22px;
+    gap: 0 14px;
+    width: 100%;
   }
 
   .checkin-key {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    min-height: 44px;
+    gap: 6px;
+    min-height: 36px;
     font-family: var(--font-mono), monospace;
     font-weight: 600;
-    font-size: 12px;
-    letter-spacing: 0.1em;
+    font-size: 11px;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--color-muted);
   }
@@ -1132,34 +1196,38 @@
   }
 
   .checkin-kbd {
-    padding: 4px 6px 3px;
+    padding: 3px 5px 2px;
     border: 1.5px solid currentColor;
-    border-radius: 6px;
+    border-radius: 5px;
     font: inherit;
-    font-size: 10.5px;
+    font-size: 10px;
     line-height: 1;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.05em;
   }
 
-  /* Keyboard hints only where there's a keyboard. */
+  /* Keyboard hints only where there's a keyboard; generous tap height on touch. */
   @media (hover: none), (pointer: coarse) {
     .checkin-hint,
     .checkin-kbd {
       display: none;
     }
+
+    .checkin-key {
+      min-height: 44px;
+    }
   }
 
   .checkin-note {
     max-width: 44ch;
-    margin-top: 6px;
-    font-size: 15px;
-    line-height: 1.5;
+    margin-top: 4px;
+    font-size: 12.5px;
+    line-height: 1.45;
     color: var(--color-ink-soft);
     text-wrap: pretty;
   }
 
   .checkin-fieldset .checkin-note {
-    margin-top: 18px;
+    margin-top: 12px;
   }
 
   .checkin-more {
@@ -1177,8 +1245,9 @@
   }
 
   .checkin-detail {
-    margin-top: 8px;
-    font-size: 14px;
+    margin-top: 6px;
+    font-size: 12px;
+    line-height: 1.45;
   }
 
   .checkin-sending {
@@ -1199,24 +1268,24 @@
     overflow: hidden;
   }
 
-  /* Motion. The sheet is laid down from the header like a page fed through, and
-     lifted the same way; each reply rises in after its question. */
+  /* Motion. The card rises softly into its corner and lifts back away on close;
+     each reply settles in after its question. */
   @media (prefers-reduced-motion: no-preference) {
     .checkin {
-      animation: checkin-lay 620ms cubic-bezier(0.65, 0, 0.35, 1) both;
+      animation: checkin-lay 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
     .checkin[data-leaving] {
-      animation: checkin-lift 640ms cubic-bezier(0.65, 0, 0.35, 1) both;
+      animation: checkin-lift 280ms cubic-bezier(0.4, 0, 1, 1) both;
     }
 
     .checkin-reply {
-      animation: checkin-reply-in 460ms cubic-bezier(0.22, 1, 0.36, 1) 160ms both;
+      animation: checkin-reply-in 360ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
     }
 
-    /* The first reply waits for the sheet. */
+    /* The first reply waits briefly for the card to settle. */
     .checkin-reply[data-first] {
-      animation-delay: 520ms;
+      animation-delay: 220ms;
     }
 
     .checkin-say[data-nudge="a"] {
@@ -1241,26 +1310,30 @@
 
   @keyframes checkin-lay {
     from {
-      clip-path: inset(0 0 100% 0);
+      opacity: 0;
+      transform: translateY(18px) scale(0.98);
     }
     to {
-      clip-path: inset(0);
+      opacity: 1;
+      transform: none;
     }
   }
 
   @keyframes checkin-lift {
     from {
-      clip-path: inset(0);
+      opacity: 1;
+      transform: none;
     }
     to {
-      clip-path: inset(0 0 100% 0);
+      opacity: 0;
+      transform: translateY(18px) scale(0.98);
     }
   }
 
   @keyframes checkin-reply-in {
     from {
       opacity: 0;
-      transform: translateY(14px);
+      transform: translateY(10px);
     }
     to {
       opacity: 1;
