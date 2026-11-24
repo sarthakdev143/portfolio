@@ -19,7 +19,7 @@ These apply to every task. If a task seems to need an exception, it needs a deci
 - **Next.js 16.2.6 has breaking changes.** Read the relevant guide in `node_modules/next/dist/docs/` before writing framework code (`AGENTS.md` says this; it is not optional).
 - **No new runtime dependency.** The only packages available are `@studio-freight/lenis`, `clsx`, `gsap`, `next`, `react`, `react-dom`, `tailwind-merge`, `three`.
 - **TypeScript 5, `strict`.** No `any`, no `@ts-ignore`, no non-null assertions on values that can be null — use a guard.
-- **Tests are Vitest** (`npm test` = `vitest run`). Every task's new tests must pass before its commit, and the full suite must stay at **561 passing across 37 files** or better — the count after Task 5, re-measured on 2026-11-25. It only ever goes up; a task that deletes tests must say so in the plan, out loud.
+- **Tests are Vitest** (`npm test` = `vitest run`). Every task's new tests must pass before its commit, and the full suite must stay at **575 passing across 38 files** or better — the count after Task 6, re-measured on 2026-11-25. It only ever goes up; a task that deletes tests must say so in the plan, out loud.
 - **Lint must pass** before every commit: `npm run lint` (ESLint 9 + `eslint-config-next`).
 - **One WebGL context on the page.** The new stage replaces the plates' lease pool (`components/three/lease.ts`), which is deleted with the plates.
 - **Particle counts:** 30,000 desktop, 14,000 mobile (`stage.ts:241`). **DPR caps:** 1.75 desktop, 1.5 mobile (`stage.ts:245`).
@@ -563,7 +563,7 @@ The spike's hover was unsatisfying because the displacement is a pure function o
   ```
 
   **The field is read at the particle's current position, not at its rest place.**
-  The GPU has always done this (`forceAt(vBase.xy + state.zw, …)`), and it is what
+  The GPU has always done this (before the fix round it read `forceAt(vBase.xy + state.zw, …)`; it is now `forceTarget(vBase.xy, state.zw, …)`, and the function itself adds the offset to the base), and it is what
   makes the disturbance a field rather than a shove: the push weakens as the
   particle moves out of reach, and the direction turns with it, so the wake reads
   as a vortex. Measured, for a particle resting one unit from the cursor:
@@ -578,6 +578,31 @@ The spike's hover was unsatisfying because the displacement is a pure function o
   spring-damper carry it. The GLSL function's signature carries the same truth —
   `vec2 forceTarget(vec2 base, vec2 offset, …)` adds the offset to the base before
   it reads the field — and the force pass hands it `state.zw`.
+
+  **Which configuration those numbers describe.** The scene's scale is **1**, so
+  the field's radius is `FORCE.radius` — 1.3 world units — and the particle
+  under test rests **one world unit** from the cursor, which is 77% of the
+  field's radius, where the falloff has already thinned the push a long way.
+
+  The stage scales the radius with the scene (`radius = uRadius * vScale`), and
+  the hero runs at **0.82** while the close runs at **1.1** — so **these are not
+  the hero's numbers.** The same particle, at the three scales:
+
+  | scene scale | radius | shipped settles | "nearer" | turn |
+  |---|---|---|---|---|
+  | 0.82 — the hero | 1.066 | 0.006127 | 14.75% | 0.188° |
+  | 1.0 — the reference | 1.300 | 0.062172 | 29.45% | 1.913° |
+  | 1.1 — the close | 1.430 | 0.097568 | 30.99% | 3.003° |
+
+  The *direction* of the correction holds at every scale — the wake settles
+  nearer than a frozen target, overshoots, and turns — but the absolute figures
+  are the reference configuration's. Two things are scale-invariant and worth
+  knowing: **the field's shape** (a particle at half the radius is pushed the
+  same amount whatever the scene's scale, because the falloff depends only on
+  the ratio) and **the size of the push near the cursor** (about 0.64 world
+  units, which is 9.2% of the 6.94-unit viewport height — roughly 70 px on a
+  900 px screen). The second is the number that decides whether the effect is
+  seen at all, and it does not depend on the scene.
 
   **This is not a detail.** A module that documents the wrong loop is worse than no
   module: the tests were pinning a system the site never ran, and every number
@@ -636,7 +661,7 @@ In `components/morph/force.ts`:
 1. `repulsion(px, py, pz, mx, my, p)`:
    - `d = (px - mx, py - my)`, `dist = |d|`.
    - If `dist > p.radius`, return `{ dx: 0, dy: 0 }`.
-   - **Radial:** `falloff = 1 - dist / p.radius`, shaped smooth, scaled by `p.strength`.
+   - **Radial:** `falloff = 1 - smoothstep(0, p.radius, dist)`, scaled by `p.strength`. The cubic smoothstep — not the linear `1 - dist / p.radius` this bullet originally described. (GLSL leaves `smoothstep` undefined when `edge0 >= edge1`, so it is written the legal way round; `f(1 - u) == 1 - f(u)`, so it is the same curve either way.)
    - **Depth:** scale the radial amount by the particle's **distance from the camera**, so the disturbance covers the same *screen* distance at every depth. `pz` is the particle's z; the camera sits at `z = 11` looking at the origin, so the distance is `(11 - pz)` and the depth factor is `(11 - pz) / 11`. A particle further from the camera needs a **larger** world push to move the same number of pixels, because a world push `d` at distance `D` covers `f·d/D` on screen — so `d ∝ D`. *The brief's prose said "divide by the particle's distance from the camera plane" and "a particle nearer the camera is pushed further in world units"; both contradict the formula the brief itself gives and the test it pins. The formula and the test are the spec.*
    - **Tangential:** add the perpendicular of `d`, `(−dy, dx) / dist`, scaled by `p.swirl` and the same falloff.
    - **Momentum:** the displacement is the *target* offset; the spring and damping terms describe how the particle arrives there. Expose them as `p.spring` and `p.damping`, and integrate in the integrator: `velocity = (velocity + (target - offset) * spring) * damping; offset += velocity`.
@@ -1012,11 +1037,17 @@ Expected: FAIL — `shapeAttributes`, `sceneForBounds` and `orderFromScenes` are
 
 - [ ] **Step 3: Implement**
 
-1. **The shader holds the sequence.** Add `uniform int uOrder[6];` to the vertex shader, and make the two blended shapes `shapeAt(uOrder[seg])` and `shapeAt(uOrder[seg + 1])` instead of `shapeAt(seg)` and `shapeAt(seg + 1)`. `inkAt` follows the same order (`inkAt(uOrder[seg])`).
+1. **The shader holds the sequence.** Add `uniform int uOrder[6];` to the **shared `morph` chunk** (`stage.ts:14`), not to the vertex shader alone, and make the two blended shapes `shapeAt(uOrder[seg])` and `shapeAt(uOrder[seg + 1])` instead of `shapeAt(seg)` and `shapeAt(seg + 1)`. `inkAt` follows the same order (`inkAt(uOrder[seg])`).
+
+   **The uniform must be declared in `morph`, and the force pass must be given it.** `morph` is interpolated into *both* programs — the render vertex shader (`stage.ts:116`) and the force pass's vertex shader (`:178`) — and `morphPosition` → `shapeAt` is called from both. If `uOrder` were declared only in the render's shader, the force pass would compile without it, and `forceUniforms` (`:325-343`) mirrors the shared uniforms **by reference** (`uOffset` at `:331`, `uScale` at `:332`) — so it must gain `uOrder: uniforms.uOrder` as well.
+
+   **What happens if this is missed:** three.js uploads only the uniforms a program actually declares. A declared-but-never-uploaded `uniform int uOrder[6]` keeps the GL default of **0**, so the force pass would compute every particle's wake against **shape 0 — the name** — in all six scenes: the base would be the name's, the radius the name's, and the disturbance would land in the wrong place with the wrong size. It is silent: no console error, and nothing in the suite covers it. **This is the one thing in Task 7 that a reviewer must check by hand.**
 
    The per-shape `uScale[i]` and `uOffset[i]` arrays stay indexed by **shape**, not by position — they describe where a shape sits, and a shape does not move when the sequence re-orders.
 
    *The shader is GLSL ES 1.00 (`attribute` / `varying`, `stage.ts:23-31`), and `shapeAt(int i)` already indexes `uScale[i]` and `uOffset[i]` by `int` — which GLSL ES 1.00 allows for uniform arrays in a vertex shader. So the order array is `int`, not `float`.*
+
+   **The ink and spin keep their shape indices.** The per-shape `ink` and `spin` arrays are re-packed into the geometry's existing two attributes — `aInkA` and `aInkB`, packed from `shapes[i].ink` (`stage.ts:268-276`), with `aSpin` taken from one shape's `spin` (`:280`). `inkAt(int i)` stays the **six-way `if` chain over shape indices** it is today (`stage.ts:128-135`), because GLSL ES 1.00 forbids indexing an *attribute* array with a non-constant expression — only *uniform* arrays may be indexed dynamically. `inkAt(uOrder[seg])` therefore works because `uOrder` is a uniform and `inkAt` reads it as an argument; a reader who instead bound `aInk0..aInk5` and wrote `inkAt(uOrder[seg])` would not compile.
 
 2. **The per-index special cases go.** `shapeAt()`'s vinyl spin and galaxy rotation (`stage.ts:40-47`) were properties of the old icon shapes; the new shapes are the name and four diagrams, and they behave the same way.
 
@@ -1024,9 +1055,13 @@ Expected: FAIL — `shapeAttributes`, `sceneForBounds` and `orderFromScenes` are
 
 4. **No buffer is ever replaced.** There is no `setShapes` and no attribute swap, so there is nothing to dispose. (three 0.187's `BufferAttribute.dispose()` is documented "Available only in WebGPURenderer" — `node_modules/three/src/core/BufferAttribute.js:691-698` — and the WebGL path frees attribute buffers only through `geometry.dispose()`, so disposing an attribute would not have freed it anyway.)
 
-5. **The stage's API** — as in Interfaces above. `setSceneOrder(order)` writes the six entries into the `uOrder` uniform. `snapTo(p)` sets `uProgress` to `p` immediately, instead of easing toward it.
+5. **The stage's API** — as in Interfaces above. `setSceneOrder(order)` writes the six entries into the stage's `uOrder` uniform. `snapTo(p)` sets `uProgress` to `p` immediately, instead of easing toward it.
 
-6. **The project slots fit the architecture sheet.** The project slots' scale (written in `layout()`, `stage.ts:409-412`) is still sized for the old ~3.6 × 5.6 icon plates (`components/morph/shapes.ts:7-8`), but the architecture sheet is **3.6 × 2.1** world units (`components/morph/arch.ts:16-18`). At 1440 × 900 (`halfH = tan(17.5°) * 11 = 3.47`) the old scale is 0.99, so the sheet would render 3.57 × 2.08 world units ≈ **30% of the 6.94-unit viewport height**, where the plates filled ≈80%. A hero that is a third of the height is not a hero.
+   **`snapTo` must move the target as well as the progress.** The loop eases `uProgress` toward `target` every frame (`stage.ts:451-453`), so a `snapTo` that set only `uProgress` would be undone on the very next frame — the swarm would ease straight back to where it was. `snapTo(p)` sets **both**: `uProgress.value = p` *and* `target = p`.
+
+6. **One constant for the scene count.** The stage exports `SCENES = 6` (`stage.ts:10`) and Task 6 exports `SCENE_COUNT = 6` (`components/morph/scenes.ts`). **Two constants for one fact is how they drift.** The stage imports `SCENE_COUNT` from `./scenes` and uses it; `SCENES` goes.
+
+7. **The project slots fit the architecture sheet.** The project slots' scale (written in `layout()`, `stage.ts:409-412`) is still sized for the old ~3.6 × 5.6 icon plates (`components/morph/shapes.ts:7-8`), but the architecture sheet is **3.6 × 2.1** world units (`components/morph/arch.ts:16-18`). At 1440 × 900 (`halfH = tan(17.5°) * 11 = 3.47`) the old scale is 0.99, so the sheet would render 3.57 × 2.08 world units ≈ **30% of the 6.94-unit viewport height**, where the plates filled ≈80%. A hero that is a third of the height is not a hero.
 
    Replace it with the sheet's own box, preserving its aspect, and let it grow:
 
@@ -1035,11 +1070,20 @@ Expected: FAIL — `shapeAttributes`, `sceneForBounds` and `orderFromScenes` are
    sc[i] = Math.min((halfW * 0.92) / ARCH_WIDTH, (2 * halfH * 0.8) / ARCH_HEIGHT);
    ```
 
-   The `min(1, …)` cap goes: the sheet is vector-like content, and scaling it is just zooming the drawing. On a 16:9 desktop this is `min(1.577, 2.643) = 1.577`, so the sheet renders **5.68 × 3.31 world units — 46% of the screen's width and 48% of its height** — a wide band in the right half, beside the words, in place of the old tall plate. On a phone the width constraint binds and the sheet is 46% of the screen's width, as the old plate was.
+   The `min(1, …)` cap goes: the sheet is vector-like content, and scaling it is just zooming the drawing. On a 16:9 desktop this is `min(1.577, 2.643) = 1.577`, so the sheet renders **5.68 × 3.31 world units — 46% of the screen's width and 48% of its height** — a wide band in the right half, beside the words, in place of the old tall plate. On a phone the width constraint binds and the sheet is 46% of the screen's width. **The old plate on a phone was 92%** (`stage.ts:410`, `Math.min(1, (2 * halfW * 0.92) / 6.4, …)` — a 6.4-unit shape at 92% of the width), so on a phone the sheet is **half** the old plate's width, and on a desktop it is 46% where the old plate was 30% of the height.
 
    **The project slots' offsets are unchanged** — `off[i].set(halfW * 0.4, …)` — so the band sits where the plate sat. The composition is the same shape of composition; only the proportions change.
 
-7. **The close is the name shape again.** `sc[5]` was sized for the old galaxy (9 units wide); the close is now the name, so it fits the name's width. `off[5]` is unchanged.
+8. **The close is the name shape again.** `sc[5]` was sized for the old galaxy (9 units wide); the close is now the name, so **it is scaled exactly as the name is**:
+
+   ```ts
+   // The close is the name, so it is the name's scale.
+   sc[5] = sc[0];
+   ```
+
+   The name's scale is `sc[0] = Math.min(0.82, (2 * halfW * 0.86) / 9.2)` (`stage.ts:406`) — the fit-to-width rule that has been tuned for the name. **One expression, not two:** writing a third variant of "the name's width" here is how the close ends up a different size from the name it is. `off[5]` is unchanged (`stage.ts:414`), so the close still sits lower and further back and reads as *settling*.
+
+   A test must pin it: `sc[5] === sc[0]` for the same viewport, at two widths.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -1056,6 +1100,29 @@ Read the `[data-scene]` sections in document order and call
 re-order, `remeasureSoon()` re-measures
 (`components/chapters/HowItWorks.tsx:22`), and the order is recomputed
 **alongside** it. No data is rebuilt: the six shapes stay exactly as they were.
+
+**The sections are re-queried, not captured.** Today the component takes them
+once, at mount: `gsap.utils.toArray<HTMLElement>("[data-scene]", root)`
+(`MorphExperience.tsx:89`). That array is then *stale*: `PathOrder` re-orders the
+**same elements** on a role change (`components/chapters/PathOrder.tsx:30` →
+`remeasureSoon()`), so the array's order is the mount-time order while the
+elements themselves have moved — and `measure()` (`:94-96`) would build the
+bounds in that stale order. That is exactly the drift the spec forbids (spec:347-349,
+353-355): the swarm would show the chapter that *was* under the viewport.
+
+So the order is read from the **live** DOM, at the same moment the bounds are
+measured:
+
+```ts
+// The live DOM, every time: PathOrder re-orders the same elements on a role change.
+const scenes = Array.from(root.querySelectorAll<HTMLElement>("[data-scene]"));
+```
+
+and the order and the bounds are recomputed together, never one without the
+other. `orderFromScenes` then maps each `data-scene` value through
+`shapeIndexFor` — **which throws on a value it does not know**, so `data-scene`
+must land only on the six scene-bearing sections (the opening, the four
+flagships and the close) and never on `career`, `origins` or `index`.
 
 **Snap, don't fly.** A role change while the reader is mid-morph must not fly
 through an intermediate scene. After the order changes, compute the reader's
@@ -1085,6 +1152,7 @@ git commit -m "feat(morph): the swarm follows the reader's role"
 - Modify: `components/morph/MorphExperience.tsx`
 - Modify: `components/morph/morph.css`
 - Modify: `app/page.tsx:23-29` (mount the stage once, around the page's content)
+- Modify: `app/proto/page.tsx:11` (wrap the prototype in `RoleProvider` — see the note below)
 - Modify: `components/ending/Ending.tsx:17` (the `<section id="contact">` the close's `data-scene` marker goes on — the marker does not exist yet; this task adds it)
 - Modify: `lib/copy.ts` (the scene copy, moved out of the prototype)
 
@@ -1102,6 +1170,14 @@ git commit -m "feat(morph): the swarm follows the reader's role"
   buildable.)
 
   The component renders the canvas and the page's content inside one root, and observes every `[data-scene]` section inside that root. It reads the role itself from `useRole()` — it takes **no** `role` prop, because `RoleProvider` already wraps the page (`app/page.tsx:17`) and `chaptersFor` already treats a null role as `"explorer"` (`lib/roles.ts:19-21`). The swarm must use the same value `PathOrder` uses, so the two can never disagree.
+
+  **`/proto` has no `RoleProvider`, so `useRole()` throws there.** `RoleProvider.tsx:100-104` throws `"useRole() must be used inside <RoleProvider>"` when there is no provider, and only `app/page.tsx:17` wraps the page — `app/proto/page.tsx:11` renders `<MorphExperience />` bare. So from Task 8 until Task 11 deletes the proto page, **`/proto` would 500**. Task 8 wraps the proto page in `<RoleProvider>` (`app/proto/page.tsx`); that is the smaller change, and it leaves the prototype working. The alternative — making `MorphExperience` tolerate a missing provider — means the component can silently disagree with `PathOrder` about the role, which is the one thing this design must not allow.
+
+  **Task 8 keeps Task 7's mechanism.** Task 7 put the order wiring in this same component and this same effect: `setSceneOrder`, `snapTo`, `orderFromScenes`, and the re-measure on a role change. Task 8 rewrites the component, and a brief that does not mention them lets an implementer drop the mechanism **silently** — the swarm would keep the old order and the branch would still build and pass. So Task 8's rewrite carries all of it forward: the live re-query of the `[data-scene]` sections, `setSceneOrder(orderFromScenes(...))` on every order change, and `snapTo(p)` after one.
+
+  **The stage is configured with whatever scenes exist — and that may be fewer than six.** Task 8 adds only the ending's `data-scene="close"`; the opening's `"hero"` arrives in Task 9 and the four flagships' in Task 10. So at Task 8's own commit the page has **one** `[data-scene]` section, and at Task 9's, **two**. `setSceneOrder` must therefore accept a short order and **pad it to six with the identity order** (`[0, 1, 2, 3, 4, 5]`), so the stage is always configured with six entries and the positions the page has not filled yet show the shapes they would have had. Without that, `uOrder[1..5]` would keep the GL default of 0 and `shapeAt(uOrder[seg + 1])` would read out of bounds. The padding is the identity order rather than zeros, so an unfilled position shows its own shape and not the name.
+
+  A test must pin it: `setSceneOrder([5])` — one section — leaves the stage configured with six entries, `[5, 1, 2, 3, 4, 5]`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1162,7 +1238,29 @@ Expected: FAIL — the component takes no children and renders a custom cursor.
 2. **Delete the custom cursor** — the block at `:169-184`, the element at `:197` (`<div ref={cursorRef} className="mx-cursor" />`), the `cursorRef` at `:67`, and the `.mx-cursor` rules in `morph.css` (`:58-88`). The cursor is now the swarm's response to the pointer.
 3. **Delete the letter-by-letter reveal** — the `Letters` component at `:51-62` and the stagger at `:135`. The reveal is the Awwwards cliché the spec rejects.
 4. **Delete the running head and the scene nav.** The header at `:199-207` is a `fixed inset-x-0 top-0 z-30` head (the name and a "Let's talk" mailto), and `app/page.tsx:20` already renders `<SiteHeader />` — after the rewrite there would be two overlapping fixed z-30 heads. The "Where you are" nav at `:209-219` is built on `SCENES` and the `active` state, so it goes with them (and with the `active` state at `:68` and the `setActive` call at `:113`). Check `morph.css` for rules that belonged to them: it has none today — both are Tailwind utilities — while the `.mx-cursor` rules do go, with the cursor (above).
-5. **The component stops rendering the sections.** Today `MorphExperience` renders the canvas *and* the six `<section data-scene>` blocks (`:222`, `:248`, `:281`). In the new page the sections belong to `Path`/`PathOrder` (Task 10), the opening (Task 9) and the ending, because a role re-orders them in the DOM and the swarm has to follow. The component keeps the observer — `gsap.utils.toArray("[data-scene]", root)` at `:89` — and now reads the role with `useRole()`.
+
+   **`SITE_CONFIG` goes with the head.** The import at `:10` is used only by the header (`:203`, the name and the mailto) and by the hero's "Full-stack & AI engineer · Indore, India" line (`:226`). Once the head and the sections go, the import is unused — and `@typescript-eslint/no-unused-vars` is a **warning** in `eslint-config-next`'s TypeScript config, so `eslint .` still exits 0 and the stale import would survive the lint gate silently. Remove it.
+5. **The component stops rendering the sections.** Today `MorphExperience` renders the canvas *and* the six `<section data-scene>` blocks (`:222`, `:248`, `:281`). In the new page the sections belong to `Path`/`PathOrder` (Task 10), the opening (Task 9) and the ending, because a role re-orders them in the DOM and the swarm has to follow. The component keeps the observer — but **re-queries it**, as Task 7 requires: `gsap.utils.toArray("[data-scene]", root)` (`:89`) captures the sections once at mount, and `PathOrder` re-orders those same elements on a role change, so a captured array goes stale. It reads the role with `useRole()`.
+
+   **The hero's reveal goes with it, and it has to.** `:147` does
+   `const hero = root.querySelector<HTMLElement>("[data-scene='hero']")!;` and
+   `:148` then reads `hero.querySelectorAll(...)`. The opening's
+   `data-scene="hero"` arrives in **Task 9** — so at Task 8's own commit that
+   query returns `null`, the `!` lies, and `:148` throws a `TypeError` inside the
+   async IIFE (`:79-167`), which has **no `.catch()`**: `ScrollTrigger.refresh()`
+   (`:166`) never runs and the page's scroll never drives the swarm. It is also a
+   `!` on a nullable value, which plan:21 forbids.
+
+   So the whole hero block (`:146-154` — the words rising in and the hero copy
+   leaving on scroll) goes with the sections it animated. **The rewritten
+   component must not assume any `[data-scene]` section exists at all**: at Task
+   8's commit there is one (the ending's), at Task 9's there are two, and at
+   Task 10's there are six. Anything that assumes six is a bug in Task 8.
+
+   The same applies to the close's reveal (`:157-164`): it is driven by
+   `root.querySelector("[data-scene='close']")!` (`:157`), and the ending's marker
+   is added by **this** task, so it may or may not be there yet — query it, and
+   skip the block if it is not.
 6. `app/page.tsx` mounts it once, around the page's content:
    ```tsx
    <main tabIndex={-1}>
@@ -1202,7 +1300,7 @@ git commit -m "feat(morph): the scene is the claim, not a picture of one"
 - Modify: `components/opening/Opening.tsx` (the host goes, and its `rules` imports with it; the `greeting` prop goes with it)
 - Modify: `components/opening/OpeningFlow.tsx:7` (the `lockPageScroll` import), `:11` (the `greetingFor` import), `:44` (the `visitor` in the `useRole()` destructure), `:59` (the lock call), `:85` (the greeting)
 - Modify: `app/globals.css` — the opening's host rules and its two-column sheet (see Step 3.5)
-- Modify: `lib/copy.ts:65-71` (the `HOST_LINES` export) and `lib/copy.test.ts:78-104,301-304` (its tests)
+- Modify: `lib/copy.ts:65-71` (the `HOST_LINES` export) and `lib/copy.test.ts:78-90,301-306` (its tests)
 - Create: `components/opening/opening.test.ts`
 - Delete: `components/opening/rules.ts` and `components/opening/rules.test.ts`
 
@@ -1250,6 +1348,7 @@ Expected: FAIL — `OpeningFlow.tsx` still imports and calls `lockPageScroll`.
 3. The opening renders the name held by the swarm, with the site's headline beneath it.
 4. **The character host does not appear in the opening.** Remove it from `Opening.tsx` — it stays in the check-in and the ending (spec:198-200) — and take its `rules` imports with it (`Opening.tsx:14`). That import line goes entirely: `BUBBLE_AFTER_HOST_MS`, `bubbleLine`, `entranceClock` and the `Greeting` type are all the host's.
    `OpeningFlow.tsx:85` no longer computes a greeting: drop the `greetingFor` import at `:11` and the `greeting` prop.
+   **And rewrite the comment at `Opening.tsx:29`**, which names `rules.ts` and `greetingFor` — the module this task deletes. A comment that points at a file that no longer exists is how the next reader goes looking for it.
 5. **`OpeningFlow.tsx:44` destructures `visitor` only for `greetingFor`.** With that gone, `visitor` is unused — destructure `admitted` alone (`const { admitted } = useRole();`), or `npm run lint` reports an unused binding. (`@typescript-eslint/no-unused-vars` is a *warning* in `eslint-config-next`'s TypeScript config, so `eslint .` still exits 0 — which is exactly why it has to be caught here rather than by the lint step.)
 6. **The returning visitor's early finish goes with the greeting, and nothing is lost.** `Opening.tsx:98-101` fired `finish()` at once for a returning visitor. That branch was already unobservable, and the plan says why rather than dropping it quietly:
    - a returning visitor is `admitted` in the **same commit** that sets `visitor` (`RoleProvider.tsx:67` sets `{ visitor: v, admitted: true }` together), so `OpeningFlow.tsx:57`'s `open` was already false for them, with or without the early `finish()`;
@@ -1264,20 +1363,29 @@ Expected: FAIL — `OpeningFlow.tsx` still imports and calls `lockPageScroll`.
    **Every other copy in `lib/copy.ts` stays**, including `CHECKIN_PROMPTS` and `ENDING_LINES`.
 8. **`app/globals.css` loses the host's rules, and the sheet loses its second column.** With the host gone, `.opening-body` has one child, and the grid that seated him beside the copy now reserves a column for nobody. The changes:
    - **Delete** `.opening-host` (`:612-619`, and its two overrides at `:670-672` and `:700-702`), `.opening-figure` (`:622-627`, `:715-717`, `:721-723`, `:785-787`), `.opening-bubble` (`:630-637`, `:674-676`), `.opening-bubble-in` (`:789-792`), `@keyframes opening-host-in` (`:828-841`) and `@keyframes opening-bubble-in` (`:842-852`).
-   - **Keep** `--ground` on `.opening-body` (`:538`) — the scroll cue shares it (`.opening-cue`'s `bottom` is the same `clamp`, and `.opening-copy`'s landscape padding at `:705-707` is `calc(var(--ground) + 18px)`). The cue stays.
+   - **Keep** `--ground` on `.opening-body` (`:538`) — the scroll cue shares it (`.opening-cue`'s `bottom` is the same `clamp`, and `.opening-copy`'s landscape padding at `:705-707` is `calc(var(--ground) + 18px)`). The cue stays. **But rewrite its comment**: it reads *"he stands this far up, level with the scroll cue"*, and there is no longer a he. The value stays; the sentence does not.
    - **Keep** `.opening-host`'s comment above it? No — it goes with the rule.
    - **The intro/scrub comment at `:503-504` changes**: `intro: .mask-line-inner, .opening-in, .opening-figure, .opening-bubble-in` becomes `intro: .mask-line-inner, .opening-in`. Those two entries named the host's two CSS entrances, and both entrances are gone.
    - **`.opening-body`'s grid becomes one column.** The `@media (min-width: 1024px)` block (`:658-677`) sets `grid-template-columns: minmax(0, 1fr) clamp(300px, 24vw, 380px)` — two columns for copy and host. Delete that `grid-template-columns` (and `column-gap`, which only separated them); the copy then spans the sheet. The headline's size does not change: `.opening-title`'s `font-size` is `min(19.2cqi, 19.5svh, 210px)`, and the `svh` term already bound on a desktop (210px), so a wider `cqi` changes nothing there. The same goes for the landscape block at `:692-708`: drop its `grid-template-columns` and `column-gap`, keep `.opening-copy`'s `padding-bottom`.
-   - **`.opening-body` keeps its two rows?** No — with one child, `grid-template-rows: auto minmax(0, 1fr)` would put the copy in the `auto` row and leave the `1fr` row empty. Make it `grid-template-rows: minmax(0, 1fr)` with `align-content: end`, so the copy sits at the foot of the sheet, under the swarm's name, with the cue below it. **The copy needs room for the cue**: give `.opening-copy` a `padding-bottom` that clears the cue at every width (`clamp(44px, 7svh, 64px)`), because the cue is `position: absolute` at the sheet's bottom-left and the copy is now above it.
+   - **`.opening-body` keeps its two rows?** No — with one child, `grid-template-rows: auto minmax(0, 1fr)` would put the copy in the `auto` row and leave the `1fr` row empty. Make it `grid-template-rows: minmax(0, 1fr)` **with `align-items: end`**, so the copy sits at the foot of the sheet, under the swarm's name, with the cue below it.
+
+     **`align-items`, not `align-content`.** With a single `minmax(0, 1fr)` row the row already fills the container, so `align-content` has nothing to distribute and is a **no-op** — the copy would stretch to the top of the sheet, which is the opposite of what this task wants. `align-items` is the property that aligns the item *within* its row, and it is what the desktop block (`:663`) and the landscape block (`:697`) already use. The base rule at `:537-545` has **no `align-items` at all**, so it must gain one.
+
+     **The copy needs room for the cue**: give `.opening-copy` a `padding-bottom` that clears the cue at every width (`clamp(44px, 7svh, 64px)`), because the cue is `position: absolute` at the sheet's bottom-left and the copy is now above it.
 
    **This layout is a decision, and this is the decision:** the swarm's name takes the upper half of the sheet, the DOM headline and proof sit at its foot, and the scroll cue stays at the bottom-left under them. Nothing else about the opening moves.
 
-**`rules.ts` goes with the host.** `greetingFor`, `bubbleLine` and `entranceClock` are used only by the opening's host (`OpeningFlow.tsx:11,85` and `Opening.tsx:14,117,253`), and `BUBBLE_AFTER_HOST_MS` and `HOST_IN_DELAY_MS` only by that host's entrance. With the host gone, `components/opening/rules.ts` has **no production consumer at all**, so both `rules.ts` and `rules.test.ts` are deleted — the eight tests go with the code they test, out loud, not silently.
+**`rules.ts` goes with the host.** `greetingFor`, `bubbleLine` and `entranceClock` are used only by the opening's host (`OpeningFlow.tsx:11,85` and `Opening.tsx:14,117,253`), and `BUBBLE_AFTER_HOST_MS` and `HOST_IN_DELAY_MS` only by that host's entrance. With the host gone, `components/opening/rules.ts` has **no production consumer at all**, so both `rules.ts` and `rules.test.ts` are deleted — **the ten tests** go with the code they test, out loud, not silently.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `npx vitest run components/opening/` then `npx vitest run`
-Expected: PASS. **The count falls by twelve, and only by twelve:** `rules.test.ts`'s eight tests and `HOST_LINES`'s four (three in `describe("HOST_LINES")` and one in `describe("HOST_LINES and the 8x number")`). 561 → 549. If the count falls by more, something else was deleted by accident — find it before committing.
+Expected: PASS. **The count falls by thirteen, and only by thirteen.** The branch carries **575 tests across 38 files** after Task 6; this task removes `rules.test.ts`'s **ten** tests and `HOST_LINES`'s **four**, and adds `opening.test.ts`'s **one**:
+
+- `components/opening/rules.test.ts` — **ten** `it(` blocks, all of which test the host's greeting, its bubble and its entrance. They go with the code they test.
+- `lib/copy.test.ts` — `describe("HOST_LINES")` (`:78-90`, three tests) and `describe("HOST_LINES and the 8x number")` (`:301-306`, one test). Four tests, six assertions. The second assertion of the OPENING_COPY test at `:104` goes too, but that test stays.
+
+575 − 10 − 4 + 1 = **562 across 38 files**. If the count falls by more, something else was deleted by accident — find it before committing.
 
 - [ ] **Step 5: Lint and commit**
 
@@ -1981,7 +2089,7 @@ git commit -m "feat(case): the still is the schematic; the old art is gone"
 - [ ] **Step 1: The full suite**
 
 Run: `npx vitest run`
-Expected: every test passes, none skipped, and **no count below the count at the start of Task 17**, minus the tests the plan says it deletes. Record that count first: the branch carried **561 tests across 37 files** after Task 5 (re-measured), so "no count below 501" is trivially satisfied and proves nothing. Two tasks delete tests on purpose, and both say so: **Task 9** removes `rules.test.ts`'s eight and `HOST_LINES`'s four (twelve in all), and **Task 11** removes the plates' 116, across eight files. 561 − 12 − 116 = **433** is the count the branch should carry at the end — check the arithmetic against what the suite actually says, and if it differs, find which task took a test nobody declared.
+Expected: every test passes, none skipped, and **no count below the count at the start of Task 17**, minus the tests the plan says it deletes. Record that count first: the branch carried **575 tests across 38 files** after Task 6 (re-measured), so "no count below 501" is trivially satisfied and proves nothing. Two tasks delete tests on purpose, and both say so: **Task 9** removes `rules.test.ts`'s ten and `HOST_LINES`'s four, and adds one — thirteen in all — and **Task 11** removes the plates' 116, across eight files. 575 − 13 − 116 = **446** is the count the branch should carry at the end — check the arithmetic against what the suite actually says, and if it differs, find which task took a test nobody declared.
 
 - [ ] **Step 2: Lint and build**
 

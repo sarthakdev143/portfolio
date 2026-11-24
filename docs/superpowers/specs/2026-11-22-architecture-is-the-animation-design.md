@@ -159,7 +159,7 @@ sticky run, not four pins: the canvas holds the swarm while the four
 sections scroll past it, and the morph fires as each takes over. The
 remaining chapters are ordinary printed sections with no canvas, which is how
 the plates behave today. The stage's scene count stays at six
-(`stage.ts:9`): the name, four architectures, and the closing shape.
+(`stage.ts:10`): the name, four architectures, and the closing shape.
 
 ### 0 · The name
 
