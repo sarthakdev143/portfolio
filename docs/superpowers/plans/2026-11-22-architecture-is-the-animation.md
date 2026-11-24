@@ -1484,6 +1484,23 @@ takes, one per scene"* and describes shapes "drawn about 6 wide and 5 tall" —
 the old plates' proportions. The file now holds the name's shape and the
 primitives it is built from. Say what the file actually is.
 
+**One house-rule violation in this file, fixed here because this task already
+edits it.** `shapes.ts:119` reads
+`const ctx = canvas.getContext("2d", { willReadFrequently: true })!;` — a
+non-null assertion on a value that can be null, which plan:21 forbids.
+`getContext` returns `null` when the context cannot be created, and the caller
+would then fail with "cannot read properties of null" instead of saying what
+went wrong. Replace it with a guard that throws a message naming the problem:
+
+```ts
+const ctx = canvas.getContext("2d", { willReadFrequently: true });
+if (!ctx) throw new Error("textShape: no 2d context — the canvas could not give one");
+```
+
+(`textShape` is the only thing that needs a canvas, and it is the only caller.
+Task 6's test stubs a canvas with `vi.stubGlobal("document", …)`; the stub
+always returns a context, so the guard never fires in the suite.)
+
 - [ ] **Step 5: Run the tests and the build**
 
 Run: `npx vitest run` then `npm run build`
