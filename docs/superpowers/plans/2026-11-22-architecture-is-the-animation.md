@@ -22,8 +22,8 @@ These apply to every task. If a task seems to need an exception, it needs a deci
 - **Tests are Vitest** (`npm test` = `vitest run`). Every task's new tests must pass before its commit, and the full suite must stay at **575 passing across 38 files** or better — the count after Task 6, re-measured on 2026-11-25. It only ever goes up; a task that deletes tests must say so in the plan, out loud.
 - **Lint must pass** before every commit: `npm run lint` (ESLint 9 + `eslint-config-next`).
 - **One WebGL context on the page.** The new stage replaces the plates' lease pool (`components/three/lease.ts`), which is deleted with the plates.
-- **Particle counts:** 30,000 desktop, 14,000 mobile (`stage.ts:252`). **DPR caps:** 1.75 desktop, 1.5 mobile (`stage.ts:256`).
-- **Line numbers in this plan are locators, not contracts.** Every `file.ts:NN` was checked against the source on **2026-11-25**, at commit `8236bb7` — but a task that edits a file moves every line below it, and Task 5 moved `stage.ts` by about a hundred lines. So: **find the thing by what it is, not by where it was.** A line number here is a starting hint; if the hint no longer lands on the right code, trust the description. Where a task *depends* on a line, it names the symbol or the statement, not just the number.
+- **Particle counts:** 30,000 desktop, 14,000 mobile (`stage.ts:392`). **DPR caps:** 1.75 desktop, 1.5 mobile (`stage.ts:396`).
+- **Line numbers in this plan are locators, not contracts.** Every `file.ts:NN` was checked against the source on **2026-11-25**, at commit `974b808` — but a task that edits a file moves every line below it, and Task 5 moved `stage.ts` by about a hundred lines and Task 7 by two hundred and sixty. So: **find the thing by what it is, not by where it was.** A line number here is a starting hint; if the hint no longer lands on the right code, trust the description. Where a task *depends* on a line, it names the symbol or the statement, not just the number.
 - **Performance targets:** Lighthouse performance ≥ 85 on mobile, LCP < 2.5 s, CLS < 0.05.
 - **`prefers-reduced-motion` must still deliver the page.** The scene degrades to a still; it never vanishes, and no claim or link is only ever in the canvas.
 - **Nothing is hidden from crawlers.** The full site stays server-rendered. The explorer's path is the server HTML.
@@ -678,8 +678,8 @@ In `components/morph/stage.ts`:
 
 1. Replace the block at `:91-93` with the GLSL equivalent of `repulsion`, using `FORCE`'s values as the constants (either as GLSL `const` literals or as uniforms fed from `FORCE` — uniforms are better, so there is one source of truth).
 2. Add the momentum: a per-particle velocity needs somewhere to live. **Use a second ping-pong render target** carrying `(velocity, offset)` per particle; each frame the offset is integrated toward the repulsion target with the spring and damping above.
-3. Fix the mouse: compute it in **camera space**, exactly. The camera leans (`camera.position.x = cam.x`, `camera.lookAt(0, 0, 0)`, `:469-477`), and it **translates and rotates** to keep looking at the origin — so the untilted frame's `pointer.x * halfW` no longer lands under the cursor. Subtract the camera's x and y and it is *still* wrong: that is only a first-order correction for a translation, and the camera also rotates, so the error stays of the order of `cam.x / halfW` (≈ 15% of the half-width, several percent of the screen). **Unproject the pointer through the actual camera instead** — `THREE.Raycaster` is already available through the file's `import * as THREE`: `raycaster.setFromCamera(new THREE.Vector2(pointer.x, pointer.y), camera)` and then `raycaster.ray.intersectPlane(planeZ0, target)`, where `planeZ0` is a `THREE.Plane` with normal `(0, 0, 1)` at `z = 0`. Feed that world position to `uMouse`. It is exact for any camera state, including the lean, and it costs one raycast per frame.
-4. Make the radius proportional to the scene's scale: pass `radius = sceneScale * FORCE.radius` rather than a fixed 1.3. `sceneScale` is the stage's existing per-scene scale uniform, `uScale` — declared as a GLSL uniform at `stage.ts:21` and as a TypeScript uniform at `:330` — whose six values are written by `layout()` at `:415-425`, where the name's fit-to-width scale already sits at `:417`.
+3. Fix the mouse: compute it in **camera space**, exactly. The camera leans (`camera.position.x = cam.x`, `camera.lookAt(0, 0, 0)`, `stage.ts:616-620`), and it **translates and rotates** to keep looking at the origin — so the untilted frame's `pointer.x * halfW` no longer lands under the cursor. Subtract the camera's x and y and it is *still* wrong: that is only a first-order correction for a translation, and the camera also rotates, so the error stays of the order of `cam.x / halfW` (≈ 15% of the half-width, several percent of the screen). **Unproject the pointer through the actual camera instead** — `THREE.Raycaster` is already available through the file's `import * as THREE`: `raycaster.setFromCamera(new THREE.Vector2(pointer.x, pointer.y), camera)` and then `raycaster.ray.intersectPlane(planeZ0, target)`, where `planeZ0` is a `THREE.Plane` with normal `(0, 0, 1)` at `z = 0`. Feed that world position to `uMouse`. It is exact for any camera state, including the lean, and it costs one raycast per frame.
+4. Make the radius proportional to the scene's scale: pass `radius = sceneScale * FORCE.radius` rather than a fixed 1.3. `sceneScale` is the stage's existing per-scene scale uniform, `uScale` — declared as a GLSL uniform at `stage.ts:139` and as a TypeScript uniform at `:470` — whose six values are written by `layout()` at `:551-573`, where the name's fit-to-width scale already sits at `:119`.
 
 - [ ] **Step 5: Run the tests to verify they pass**
 
@@ -1037,21 +1037,21 @@ Expected: FAIL — `shapeAttributes`, `sceneForBounds` and `orderFromScenes` are
 
 - [ ] **Step 3: Implement**
 
-1. **The shader holds the sequence.** Add `uniform int uOrder[6];` to the **shared `morph` chunk** (`stage.ts:14`), not to the vertex shader alone, and make the two blended shapes `shapeAt(uOrder[seg])` and `shapeAt(uOrder[seg + 1])` instead of `shapeAt(seg)` and `shapeAt(seg + 1)`. `inkAt` follows the same order (`inkAt(uOrder[seg])`).
+1. **The shader holds the sequence.** Add `uniform int uOrder[6];` to the **shared `morph` chunk** (`stage.ts:132`, the declaration at `:142`), not to the vertex shader alone, and make the two blended shapes `shapeAt(uOrder[seg])` and `shapeAt(uOrder[seg + 1])` instead of `shapeAt(seg)` and `shapeAt(seg + 1)`. `inkAt` follows the same order (`inkAt(uOrder[seg])`).
 
-   **The uniform must be declared in `morph`, and the force pass must be given it.** `morph` is interpolated into *both* programs — the render vertex shader (`stage.ts:116`) and the force pass's vertex shader (`:178`) — and `morphPosition` → `shapeAt` is called from both. If `uOrder` were declared only in the render's shader, the force pass would compile without it, and `forceUniforms` (`:325-343`) mirrors the shared uniforms **by reference** (`uOffset` at `:331`, `uScale` at `:332`) — so it must gain `uOrder: uniforms.uOrder` as well.
+   **The uniform must be declared in `morph`, and the force pass must be given it.** `morph` is interpolated into *both* programs — the render vertex shader (`stage.ts:258`) and the force pass's vertex shader (`:321`) — and `morphPosition` → `shapeAt` is called from both. If `uOrder` were declared only in the render's shader, the force pass would compile without it, and `forceUniforms` (`:479-494`) mirrors the shared uniforms **by reference** (`uOffset` at `:485`, `uScale` at `:486`) — so it must gain `uOrder: uniforms.uOrder` as well.
 
    **What happens if this is missed:** three.js uploads only the uniforms a program actually declares. A declared-but-never-uploaded `uniform int uOrder[6]` keeps the GL default of **0**, so the force pass would compute every particle's wake against **shape 0 — the name** — in all six scenes: the base would be the name's, the radius the name's, and the disturbance would land in the wrong place with the wrong size. It is silent: no console error, and nothing in the suite covers it. **This is the one thing in Task 7 that a reviewer must check by hand.**
 
    The per-shape `uScale[i]` and `uOffset[i]` arrays stay indexed by **shape**, not by position — they describe where a shape sits, and a shape does not move when the sequence re-orders.
 
-   *The shader is GLSL ES 1.00 (`attribute` / `varying`, `stage.ts:24-32`), and `shapeAt(int i)` already indexes `uScale[i]` and `uOffset[i]` by `int` — which GLSL ES 1.00 allows for uniform arrays in a vertex shader. So the order array is `int`, not `float`.*
+   *The shader is GLSL ES 1.00 (`attribute` / `varying`, `stage.ts:264-268`), and `shapeAt(int i)` already indexes `uScale[i]` and `uOffset[i]` by `int` — which GLSL ES 1.00 allows for uniform arrays in a vertex shader. So the order array is `int`, not `float`.*
 
-   **The ink and spin keep their shape indices.** The per-shape `ink` and `spin` arrays are re-packed into the geometry's existing two attributes — `aInkA` and `aInkB`, packed from `shapes[i].ink` (`stage.ts:268-276`), with `aSpin` taken from one shape's `spin` (`:280`). `inkAt(int i)` stays the **six-way `if` chain over shape indices** it is today (`stage.ts:128-135`), because GLSL ES 1.00 forbids indexing an *attribute* array with a non-constant expression — only *uniform* arrays may be indexed dynamically. `inkAt(uOrder[seg])` therefore works because `uOrder` is a uniform and `inkAt` reads it as an argument; a reader who instead bound `aInk0..aInk5` and wrote `inkAt(uOrder[seg])` would not compile.
+   **The ink and spin keep their shape indices.** The per-shape `ink` and `spin` arrays are re-packed into the geometry's existing two attributes — `aInkA` and `aInkB`, packed from `shapes[i].ink` (`stage.ts:421`), with `aSpin` taken from one shape's `spin` (`:431`). `inkAt(int i)` stays the **six-way `if` chain over shape indices** it is today (`stage.ts:274-280`), because GLSL ES 1.00 forbids indexing an *attribute* array with a non-constant expression — only *uniform* arrays may be indexed dynamically. `inkAt(uOrder[seg])` therefore works because `uOrder` is a uniform and `inkAt` reads it as an argument; a reader who instead bound `aInk0..aInk5` and wrote `inkAt(uOrder[seg])` would not compile.
 
-2. **The per-index special cases go.** `shapeAt()`'s vinyl spin and galaxy rotation (`stage.ts:51-58`) were properties of the old icon shapes; the new shapes are the name and four diagrams, and they behave the same way.
+2. **The per-index special cases go.** `shapeAt()`'s vinyl spin and galaxy rotation (`stage.ts:172`) were properties of the old icon shapes; the new shapes are the name and four diagrams, and they behave the same way.
 
-3. **`createStage` builds the six shapes once.** `n` is computed inside `createStage` (`stage.ts:252`, `small ? 14000 : 30000`) and is not exported. The stage calls `sceneShapes(n, fontFamily)` itself, so `n` is already in scope — **the shapes must carry exactly that particle count**, the count the geometry draws: the draw count comes from the `position` attribute (`stage.ts:275`), so a mismatch would draw fewer particles than the buffers hold.
+3. **`createStage` builds the six shapes once.** `n` is computed inside `createStage` (`stage.ts:392`, `small ? 14000 : 30000`) and is not exported. The stage calls `sceneShapes(n, fontFamily)` itself, so `n` is already in scope — **the shapes must carry exactly that particle count**, the count the geometry draws: the draw count comes from the `position` attribute (`stage.ts:417`), so a mismatch would draw fewer particles than the buffers hold.
 
 4. **No buffer is ever replaced.** There is no `setShapes` and no attribute swap, so there is nothing to dispose. (three 0.187's `BufferAttribute.dispose()` is documented "Available only in WebGPURenderer" — `node_modules/three/src/core/BufferAttribute.js:691-698` — and the WebGL path frees attribute buffers only through `geometry.dispose()`, so disposing an attribute would not have freed it anyway.)
 
@@ -1070,7 +1070,7 @@ Expected: FAIL — `shapeAttributes`, `sceneForBounds` and `orderFromScenes` are
    sc[i] = Math.min((halfW * 0.92) / ARCH_WIDTH, (2 * halfH * 0.8) / ARCH_HEIGHT);
    ```
 
-   The `min(1, …)` cap goes: the sheet is vector-like content, and scaling it is just zooming the drawing. On a 16:9 desktop this is `min(1.577, 2.643) = 1.577`, so the sheet renders **5.68 × 3.31 world units — 46% of the screen's width and 48% of its height** — a wide band in the right half, beside the words, in place of the old tall plate. On a phone the width constraint binds and the sheet is 46% of the screen's width. **The old plate on a phone was 92%** (`stage.ts:410`, `Math.min(1, (2 * halfW * 0.92) / 6.4, …)` — a 6.4-unit shape at 92% of the width), so on a phone the sheet is **half** the old plate's width, and on a desktop it is 46% where the old plate was 30% of the height.
+   The `min(1, …)` cap goes: the sheet is vector-like content, and scaling it is just zooming the drawing. On a 16:9 desktop this is `min(1.577, 2.643) = 1.577`, so the sheet renders **5.68 × 3.31 world units — 46% of the screen's width and 48% of its height** — a wide band in the right half, beside the words, in place of the old tall plate. On a phone the width constraint binds and the sheet is 46% of the screen's width. **The old plate on a phone was 92%** (`stage.ts` before `974b808`: `Math.min(1, (2 * halfW * 0.92) / 6.4, …)` — a 6.4-unit shape at 92% of the width; that line is gone now), so on a phone the sheet is **half** the old plate's width, and on a desktop it is 46% where the old plate was 30% of the height.
 
    **The project slots' offsets are unchanged** — `off[i].set(halfW * 0.4, …)` — so the band sits where the plate sat. The composition is the same shape of composition; only the proportions change.
 
@@ -2119,10 +2119,38 @@ Run `npm run dev`. Check at 1440 px and at 390 px:
 - **The copy (Task 13).** **A word count check.** The target is the spec's: the page lands around **450–500 words**, against roughly **2,600** today (spec:480-481, 560). Strip the tags from the home page's server HTML and count the words. And check that **no number changed**: diff `lib/config.ts` against the branch's base and confirm no figure moved.
 - **The still frame (Task 16).** The case-study hero *is* the schematic; `/scenes/*.webp` returns 404; the alt is the schematic's own sentence; and `lib/seo.ts`'s JSON-LD image still resolves.
 - **One context.** There is exactly **one WebGL context** on the page and exactly one swarm: the plates' lease pool is gone, and nothing else opens a context.
-- **The cursor's force (Task 5) — the one thing the maths cannot settle.** Everything about the field is pinned by tests, and **none of it has been seen.** Move the pointer across the name and across a diagram, slowly, and check three things:
+- **The cursor's force (Task 5) — the one thing the maths cannot settle.** Everything about the field is pinned by tests, and **none of it had been seen** — until 2026-11-24, when the swarm's shader turned out not to compile at all (Task 7's `textureLod` fix), and this check was run for the first time. Move the pointer across the name and across a diagram, slowly, and check three things:
   1. **The disturbance reads as a vortex, not as a wobble.** The wake should trail the pointer and curl around it — the direction turns because the field is read where the particle *is*, not where it rests. A wake that merely pushes sideways is the field reading at the rest place.
   2. **It is the right size.** A particle beside the cursor is pushed about 0.64 world units, which is 9.2% of the viewport's height — roughly 70 px on a 900 px screen. If the disturbance is invisible, the push is too small; if it tears the shape apart, the falloff is too wide.
   3. **It settles.** Move the pointer away and the shape comes back, without ringing.
+
+   **Checked on 2026-11-24, at commit `974b808`** — headless Chrome on a
+   software rasteriser; the frames and the scripts that made them are in the
+   ledger's folder.
+
+   1. **A vortex, not a wobble — yes.** With the pointer parked on the name, the
+      ink opens a hole exactly at the pointer and the letter's arms are dragged
+      *around* it: the top arm of the "E" curls up and left, the middle arm is
+      carried round the hole's right side as a thin arc. During a sweep the wake
+      trails the pointer, and the swept line smears while the untouched line
+      above stays crisp.
+   2. **The right size — yes, and the number is settled.** The measured radial
+      push was 34 px on a 749 px viewport, which looked too small. The reason is
+      the renderer: the page was drawing at **4.8 fps**, and the force's spring
+      is a per-frame recurrence with no `dt` in it, so its response is measured
+      in *frames*, not seconds. Driven from the shipped `force.ts`, the system
+      settles at **0.512–0.517 world units** at the name's scale — **66–67 px on
+      a 900 px screen**, which is this plan's "roughly 70 px". The 34 px was the
+      transient, about five frames after the pointer parked. On a real GPU at
+      60 fps the same sixty frames are one second.
+   3. **It settles.** After the pointer leaves, the measured radial displacement
+      is −2 px at 1.6 s and 0 px at 4.6 s, and the letters read crisp again.
+
+   **What is still open:** the GLSL has never been compiled by a hardware
+   driver — this machine has none — so the settled push is computed from the
+   shipped constants rather than photographed. And the settle time is
+   frame-rate dependent by construction: a slow device shows a slower
+   disturbance.
 - **The sheet's new proportions (Task 7).** The architecture is 46% of the screen's width and 48% of its height on a desktop — a wide band in the right half, beside the words. If it reads as a small drawing floating in the middle, the scale is wrong. And the four diagrams must be legible at 390 px: the sheet is 46% of the width on a phone, which is half the old plate's width.
 - **The opening's one-column sheet (Task 9).** With the host gone, the opening is: the swarm's name in the upper half, the site's headline and proof at its foot, the scroll cue at the bottom-left under them. The copy must not collide with the cue, and the name must not sit behind the headline.
 
