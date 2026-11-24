@@ -19,7 +19,7 @@ These apply to every task. If a task seems to need an exception, it needs a deci
 - **Next.js 16.2.6 has breaking changes.** Read the relevant guide in `node_modules/next/dist/docs/` before writing framework code (`AGENTS.md` says this; it is not optional).
 - **No new runtime dependency.** The only packages available are `@studio-freight/lenis`, `clsx`, `gsap`, `next`, `react`, `react-dom`, `tailwind-merge`, `three`.
 - **TypeScript 5, `strict`.** No `any`, no `@ts-ignore`, no non-null assertions on values that can be null — use a guard.
-- **Tests are Vitest** (`npm test` = `vitest run`). Every task's new tests must pass before its commit, and the full suite must stay at **501 passing across 35 files** or better.
+- **Tests are Vitest** (`npm test` = `vitest run`). Every task's new tests must pass before its commit, and the full suite must stay at **561 passing across 37 files** or better — the count after Task 5, re-measured on 2026-11-25. It only ever goes up; a task that deletes tests must say so in the plan, out loud.
 - **Lint must pass** before every commit: `npm run lint` (ESLint 9 + `eslint-config-next`).
 - **One WebGL context on the page.** The new stage replaces the plates' lease pool (`components/three/lease.ts`), which is deleted with the plates.
 - **Particle counts:** 30,000 desktop, 14,000 mobile (`stage.ts:138`). **DPR caps:** 1.75 desktop, 1.5 mobile (`stage.ts:142`).
@@ -546,6 +546,42 @@ The spike's hover was unsatisfying because the displacement is a pure function o
   ```
   The GLSL in `stage.ts` must implement exactly this function. `components/morph/force.ts` is the reference implementation the tests pin, and its numbers are the source for the shader's constants.
 
+  **Correction (fix round, 2026-11-25).** The module gained two more exports, because
+  the reference must describe the system the site *runs*:
+
+  ```ts
+  export type ForceState = { vx: number; vy: number; ox: number; oy: number };
+  export function integrate(state: ForceState, target: ForceOffset, p: ForceParams): ForceState;
+  /** One frame of the shipped system: the field is read where the particle *is*. */
+  export function step(
+    state: ForceState,
+    baseX: number, baseY: number, pz: number,
+    mx: number, my: number,
+    p: ForceParams,
+  ): ForceState;
+  ```
+
+  **The field is read at the particle's current position, not at its rest place.**
+  The GPU has always done this (`forceAt(vBase.xy + state.zw, …)`), and it is what
+  makes the disturbance a field rather than a shove: the push weakens as the
+  particle moves out of reach, and the direction turns with it, so the wake reads
+  as a vortex. Measured, for a particle resting one unit from the cursor:
+
+  | | settles at | overshoot | direction |
+  |---|---|---|---|
+  | the shipped system (field read at the particle) | 0.062172381 | 48.45% of its own settled magnitude | turns 1.913° |
+  | a target frozen at the rest place | 0.088129409 | 41.84% of its target | never turns |
+
+  The shipped wake settles **29.45% nearer** than a frozen target would carry it.
+  `step` is that loop, in order: sample the field at `base + offset`, then let the
+  spring-damper carry it. The GLSL function's signature carries the same truth —
+  `vec2 forceTarget(vec2 base, vec2 offset, …)` adds the offset to the base before
+  it reads the field — and the force pass hands it `state.zw`.
+
+  **This is not a detail.** A module that documents the wrong loop is worse than no
+  module: the tests were pinning a system the site never ran, and every number
+  measured against it was 29% wrong.
+
 - [ ] **Step 1: Write the failing tests**
 
 Create `components/morph/force.test.ts`:
@@ -602,7 +638,11 @@ In `components/morph/force.ts`:
    - **Radial:** `falloff = 1 - dist / p.radius`, shaped smooth, scaled by `p.strength`.
    - **Depth:** scale the radial amount by the particle's **distance from the camera**, so the disturbance covers the same *screen* distance at every depth. `pz` is the particle's z; the camera sits at `z = 11` looking at the origin, so the distance is `(11 - pz)` and the depth factor is `(11 - pz) / 11`. A particle further from the camera needs a **larger** world push to move the same number of pixels, because a world push `d` at distance `D` covers `f·d/D` on screen — so `d ∝ D`. *The brief's prose said "divide by the particle's distance from the camera plane" and "a particle nearer the camera is pushed further in world units"; both contradict the formula the brief itself gives and the test it pins. The formula and the test are the spec.*
    - **Tangential:** add the perpendicular of `d`, `(−dy, dx) / dist`, scaled by `p.swirl` and the same falloff.
-   - **Momentum:** the displacement is the *target* offset; the spring and damping terms describe how the particle arrives there. Expose them as `p.spring` and `p.damping` and use them to compute a velocity-carrying term: the returned offset is `target * spring`, and the caller integrates `velocity = (velocity + (offset - current) * spring) * damping`.
+   - **Momentum:** the displacement is the *target* offset; the spring and damping terms describe how the particle arrives there. Expose them as `p.spring` and `p.damping`, and integrate in the integrator: `velocity = (velocity + (target - offset) * spring) * damping; offset += velocity`.
+
+     **Correction (fix round, 2026-11-25).** This bullet originally read *"the returned offset is `target * spring`, and the caller integrates `velocity = (velocity + (offset - current) * spring) * damping`"* — which applies the spring **twice**, once in the returned offset and once in the integrator. It is wrong, and the implementer was right to ignore it: the spring appears **exactly once**, in the integrator. `repulsion` returns the **target alone**; `integrate` does the rest.
+
+     The reasoning behind the correction, so it is not re-broken later: in a linear system, applying the spring twice does *not* slow the settling (both forms settle at frame 101) — it divides the wake's **amplitude** by `spring`, so the disturbance would have been sixteen times too small. The spring is not "how hard the particle returns to rest"; it is how much of the gap to the target is closed each frame, and `damping` does the settling.
 
 2. `FORCE` — the tuned constants: `radius: 1.3`, `strength: 0.55`, `swirl: 0.35`, `damping: 0.88`, `spring: 0.06`.
 
@@ -704,8 +744,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const diagramFor = (slug: string) =>
-  slug === "8x" ? EIGHTX_DIAGRAM : PROJECTS.find((x) => x.slug === slug)!.diagram;
+// "8x" is not a project — it is an experience entry, so its diagram lives
+// beside `PROJECTS`, not in it (lib/config.ts:353-357). The other three
+// flagships are projects, found by slug.
+//
+// A guard, not a non-null assertion: the house rule (plan:21) forbids `!` on
+// a value that can be null, and `PROJECTS.find` returns `undefined` when the
+// slug is wrong — which is exactly when a test wants to hear about it.
+const diagramFor = (slug: string) => {
+  if (slug === "8x") return EIGHTX_DIAGRAM;
+  const project = PROJECTS.find((x) => x.slug === slug);
+  if (!project) throw new Error(`no project with the slug "${slug}"`);
+  return project.diagram;
+};
 
 describe("sceneShapes", () => {
   test("there are six scenes: name, four flagships, close", () => {
@@ -1147,8 +1198,10 @@ git commit -m "feat(morph): the scene is the claim, not a picture of one"
 ## Task 9: The opening holds the name
 
 **Files:**
-- Modify: `components/opening/Opening.tsx` (the host goes, and its `rules` imports with it)
-- Modify: `components/opening/OpeningFlow.tsx:4` (the `lockPageScroll` import), `:11` (the `greetingFor` import), `:59` (the lock call), `:85` (the greeting)
+- Modify: `components/opening/Opening.tsx` (the host goes, and its `rules` imports with it; the `greeting` prop goes with it)
+- Modify: `components/opening/OpeningFlow.tsx:4` (the `lockPageScroll` import), `:7` (the `lockPageScroll` import — the line number is 7, not 4), `:11` (the `greetingFor` import), `:44` (the `visitor` in the `useRole()` destructure), `:59` (the lock call), `:85` (the greeting)
+- Modify: `app/globals.css` — the opening's host rules and its two-column sheet (see Step 3.5)
+- Modify: `lib/copy.ts:66-73` (the `HOST_LINES` export) and `lib/copy.test.ts:78-104,301-304` (its tests)
 - Create: `components/opening/opening.test.ts`
 - Delete: `components/opening/rules.ts` and `components/opening/rules.test.ts`
 
@@ -1191,25 +1244,49 @@ Expected: FAIL — `OpeningFlow.tsx` still imports and calls `lockPageScroll`.
 
 - [ ] **Step 3: Implement**
 
-1. `components/opening/OpeningFlow.tsx`: delete the `lockPageScroll` import at `:4` and the call at `:59` (`useEffect(() => (open ? lockPageScroll() : undefined), [open]);`). The page is scrollable from the first paint; the check-in is offered, not imposed.
+1. `components/opening/OpeningFlow.tsx`: delete the `lockPageScroll` import (`:7`) and the call at `:59` (`useEffect(() => (open ? lockPageScroll() : undefined), [open]);`). The page is scrollable from the first paint; the check-in is offered, not imposed.
 2. The opening's section carries `data-scene="hero"`, so the page's single swarm stage (Task 8) treats it as the name scene. **The opening does not mount a canvas** — the one stage lives in `app/page.tsx`.
 3. The opening renders the name held by the swarm, with the site's headline beneath it.
-4. **The character host does not appear in the opening.** Remove it from `Opening.tsx` — it stays in the check-in and the ending — and take its `rules` imports with it (`Opening.tsx:14`). `OpeningFlow.tsx:85` no longer computes a greeting: drop the `greetingFor` import at `:11` and the `greeting` prop.
+4. **The character host does not appear in the opening.** Remove it from `Opening.tsx` — it stays in the check-in and the ending (spec:198-200) — and take its `rules` imports with it (`Opening.tsx:14`). That import line goes entirely: `BUBBLE_AFTER_HOST_MS`, `bubbleLine`, `entranceClock` and the `Greeting` type are all the host's.
+   `OpeningFlow.tsx:85` no longer computes a greeting: drop the `greetingFor` import at `:11` and the `greeting` prop.
+5. **`OpeningFlow.tsx:44` destructures `visitor` only for `greetingFor`.** With that gone, `visitor` is unused — destructure `admitted` alone (`const { admitted } = useRole();`), or `npm run lint` reports an unused binding. (`@typescript-eslint/no-unused-vars` is a *warning* in `eslint-config-next`'s TypeScript config, so `eslint .` still exits 0 — which is exactly why it has to be caught here rather than by the lint step.)
+6. **The returning visitor's early finish goes with the greeting, and nothing is lost.** `Opening.tsx:98-101` fired `finish()` at once for a returning visitor. That branch was already unobservable, and the plan says why rather than dropping it quietly:
+   - a returning visitor is `admitted` in the **same commit** that sets `visitor` (`RoleProvider.tsx:67` sets `{ visitor: v, admitted: true }` together), so `OpeningFlow.tsx:57`'s `open` was already false for them, with or without the early `finish()`;
+   - the early `finish()`'s only other effect is `data-opening` (`Opening.tsx:229`), and **nothing reads `data-opening`** — the whole repository has exactly one occurrence of the string, the one that sets it.
+
+   So the branch, the `returning` variable and the `greeting.kind === "returning"` check all go, and the page behaves exactly as before.
+7. **`lib/copy.ts`'s `HOST_LINES` goes too.** Its only consumer was `bubbleLine` (`rules.ts:50-52`); the check-in speaks through `CHECKIN_PROMPTS` and the ending through `ENDING_LINES`, and both keep their host (spec:198-200). So `HOST_LINES` (`lib/copy.ts:66-73`) and its tests are deleted with it — **six assertions in five test cases**, naming the three strings that are removed: `"Hey, I'm Sarthak. Before the tour: who's visiting?"`, `"Welcome back, {name}."` and `"Good to meet you, {name}. The tour starts below."` (`HOST_LINES.returning` and `.met` are functions of the first name, so the strings are the two templates).
+   - `describe("HOST_LINES")` (`lib/copy.test.ts:78-90`) — **gone**, three tests.
+   - `describe("HOST_LINES and the 8x number")` (`lib/copy.test.ts:301-306`) — **gone**, one test. (Its claim still holds about the copy that remains: `OPENING_COPY`'s own "no 273" check at `:103` stays.)
+   - `lib/copy.test.ts:104` — the second assertion of the OPENING_COPY test *"keeps the 8x PR count out of the opening"* goes; the test and its first assertion (`:103`) stay. **Do not delete the test**: `OPENING_COPY` is still copy that must not carry 273.
+
+   **Every other copy in `lib/copy.ts` stays**, including `CHECKIN_PROMPTS` and `ENDING_LINES`.
+8. **`app/globals.css` loses the host's rules, and the sheet loses its second column.** With the host gone, `.opening-body` has one child, and the grid that seated him beside the copy now reserves a column for nobody. The changes:
+   - **Delete** `.opening-host` (`:612-619`, and its two overrides at `:670-672` and `:700-702`), `.opening-figure` (`:622-627`, `:715-717`, `:721-723`, `:785-787`), `.opening-bubble` (`:630-637`, `:674-676`), `.opening-bubble-in` (`:789-792`), `@keyframes opening-host-in` (`:828-841`) and `@keyframes opening-bubble-in` (`:842-852`).
+   - **Keep** `--ground` on `.opening-body` (`:538`) — the scroll cue shares it (`.opening-cue`'s `bottom` is the same `clamp`, and `.opening-copy`'s landscape padding at `:705-707` is `calc(var(--ground) + 18px)`). The cue stays.
+   - **Keep** `.opening-host`'s comment above it? No — it goes with the rule.
+   - **The intro/scrub comment at `:503-504` changes**: `intro: .mask-line-inner, .opening-in, .opening-figure, .opening-bubble-in` becomes `intro: .mask-line-inner, .opening-in`. Those two entries named the host's two CSS entrances, and both entrances are gone.
+   - **`.opening-body`'s grid becomes one column.** The `@media (min-width: 1024px)` block (`:658-677`) sets `grid-template-columns: minmax(0, 1fr) clamp(300px, 24vw, 380px)` — two columns for copy and host. Delete that `grid-template-columns` (and `column-gap`, which only separated them); the copy then spans the sheet. The headline's size does not change: `.opening-title`'s `font-size` is `min(19.2cqi, 19.5svh, 210px)`, and the `svh` term already bound on a desktop (210px), so a wider `cqi` changes nothing there. The same goes for the landscape block at `:692-708`: drop its `grid-template-columns` and `column-gap`, keep `.opening-copy`'s `padding-bottom`.
+   - **`.opening-body` keeps its two rows?** No — with one child, `grid-template-rows: auto minmax(0, 1fr)` would put the copy in the `auto` row and leave the `1fr` row empty. Make it `grid-template-rows: minmax(0, 1fr)` with `align-content: end`, so the copy sits at the foot of the sheet, under the swarm's name, with the cue below it. **The copy needs room for the cue**: give `.opening-copy` a `padding-bottom` that clears the cue at every width (`clamp(44px, 7svh, 64px)`), because the cue is `position: absolute` at the sheet's bottom-left and the copy is now above it.
+
+   **This layout is a decision, and this is the decision:** the swarm's name takes the upper half of the sheet, the DOM headline and proof sit at its foot, and the scroll cue stays at the bottom-left under them. Nothing else about the opening moves.
 
 **`rules.ts` goes with the host.** `greetingFor`, `bubbleLine` and `entranceClock` are used only by the opening's host (`OpeningFlow.tsx:11,85` and `Opening.tsx:14,117,253`), and `BUBBLE_AFTER_HOST_MS` and `HOST_IN_DELAY_MS` only by that host's entrance. With the host gone, `components/opening/rules.ts` has **no production consumer at all**, so both `rules.ts` and `rules.test.ts` are deleted — the eight tests go with the code they test, out loud, not silently.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `npx vitest run components/opening/` then `npx vitest run`
-Expected: PASS.
+Expected: PASS. **The count falls by twelve, and only by twelve:** `rules.test.ts`'s eight tests and `HOST_LINES`'s four (three in `describe("HOST_LINES")` and one in `describe("HOST_LINES and the 8x number")`). 561 → 549. If the count falls by more, something else was deleted by accident — find it before committing.
 
 - [ ] **Step 5: Lint and commit**
 
 ```bash
 npm run lint
-git add components/opening/
+git add components/opening/ app/globals.css lib/copy.ts lib/copy.test.ts
 git commit -m "feat(opening): the name, held by the swarm"
 ```
+
+**`git add` names every file the task touches.** `git add components/opening/` alone would leave `app/globals.css` and the two copy files behind, and the next task would find a half-applied opening.
 
 ---
 
@@ -1335,17 +1412,24 @@ git commit -m "feat(chapters): the flagship chapters are the swarm"
 ## Task 11: Delete the plates and their scaffolding
 
 **Files:**
-- Delete: `components/three/` in full — `SceneCanvas.tsx`, `pipeline.ts`, `handround.ts` (+ test), `lease.ts` (+ test), `webgl.ts` (+ test), `Plate.tsx`, and `components/three/scenes/` (18 files, 2,586 lines)
+- Delete: `components/three/` in full — 28 files: `SceneCanvas.tsx`, `pipeline.ts`, `handround.ts`, `lease.ts`, `webgl.ts`, `Plate.tsx`, and `components/three/scenes/` (18 files, 2,586 lines). **Eight of them are test files, carrying 116 tests** (measured 2026-11-25).
 - Delete: `app/proto/page.tsx`
 - Modify: `components/chapters/Path.tsx:5-8` (the four plate imports), `:26-42` (the `SCENES` map)
 - Modify: `app/globals.css` — the plate styles
-- Modify: `components/work-index/SchematicCard.tsx` if it referenced a plate
+- Modify: `components/morph/shapes.ts` — the five old icon shapes, and the helpers only they used
 
 **Prerequisite — Task 10.** Task 10 replaces `Path.tsx`'s `SCENES` map's plate
 components with the swarm, and removes the four plate imports at `Path.tsx:5-8`
 (`DoomscrollerPlate`, `DownbeatPlate`, `InboxPlate`, `OssScoutPlate`). **By the
 time this task runs, those imports must already be gone** — otherwise
 `git rm -r components/three` leaves a dangling import and the build breaks.
+
+**Prerequisite — Task 7.** Task 7 rewrites `stage.ts` to build its six shapes
+from `sceneShapes` (`components/morph/scenes.ts`) instead of importing the old
+icon shapes. **By the time this task runs, `stage.ts` must no longer import
+`inboxShape`, `vinylShape`, `magnifierShape`, `phonesShape` or `galaxyShape`** —
+they are the plates' own drawings, in particle form, and the swarm draws the
+*architectures* now. Step 4 deletes them.
 
 **Interfaces:**
 - Consumes: nothing.
@@ -1357,6 +1441,10 @@ Run: `grep -rn "components/three\|from \"@/components/three" --include=*.ts --in
 Expected: no hits outside `components/three/` itself. (The `--exclude-dir`
 flags matter: without them the grep scans the whole tree, `node_modules`
 included.)
+
+**The only production importer is `components/chapters/Path.tsx:5-8`** — verified
+2026-11-25. `components/work-index/SchematicCard.tsx` does **not** reference a
+plate, so it is not a file this task touches; do not edit it.
 
 - [ ] **Step 2: Delete the files**
 
@@ -1376,12 +1464,45 @@ live `components/chapters/Flagship.tsx:255,259`.
 
 **Keep** the type tokens, the colour tokens and the print styles.
 
-- [ ] **Step 4: Run the tests and the build**
+- [ ] **Step 4: Delete the old icon shapes**
+
+`components/morph/shapes.ts` still holds the five drawings that the plates
+were: `inboxShape` (8x), `vinylShape` (Downbeat), `magnifierShape` (OSS-Scout),
+`phonesShape` (Doomscroller) and `galaxyShape` (the close). Since Task 7, the
+stage builds its six shapes from `sceneShapes` — the name and the four
+*architectures* — and none of these five is called any more.
+
+Delete: `inboxShape`, `vinylShape`, `magnifierShape`, `phonesShape`,
+`galaxyShape`, and the module-private helpers only they used — `roundRectEdge`,
+`roundRectFill`, `rot2`, `tilt`, `turned` and `TAU`. (`TAU` is used only by
+`roundRectEdge` and the five shapes; `build`, `Part`, `Rng`, `seeded`, the
+`Shape` type and `textShape` all stay — `textShape` is the name's shape, and
+`arch.ts` imports `seeded` and the `Shape` type from here.)
+
+**Update the file's header comment.** It opens *"The forms the particle field
+takes, one per scene"* and describes shapes "drawn about 6 wide and 5 tall" —
+the old plates' proportions. The file now holds the name's shape and the
+primitives it is built from. Say what the file actually is.
+
+- [ ] **Step 5: Run the tests and the build**
 
 Run: `npx vitest run` then `npm run build`
 Expected: all tests pass; the build succeeds with no unresolved import.
 
-- [ ] **Step 5: Lint and commit**
+**The count falls by 116, and only by 116.** `components/three` carries eight
+test files — `handround.test.ts`, `lease.test.ts`, `webgl.test.ts`, and
+`scenes/{inbox,magnifier,math,phones,waveform}.layout.test.ts` — with 116 tests
+between them (measured 2026-11-25). They go with the code they test. This is a
+real loss of coverage, and the plan says so rather than letting the number
+move quietly: **every one of those 116 tests covers a plate's own drawing or a
+WebGL lease that the branch no longer has**, and their replacements are the
+swarm's own tests — `arch.test.ts` (Task 4) for the architectures and
+`force.test.ts` (Task 5) for the field.
+
+Nothing else changes the count. If it falls by more, find out why before
+committing.
+
+- [ ] **Step 6: Lint and commit**
 
 ```bash
 npm run lint
@@ -1842,7 +1963,7 @@ git commit -m "feat(case): the still is the schematic; the old art is gone"
 - [ ] **Step 1: The full suite**
 
 Run: `npx vitest run`
-Expected: every test passes, none skipped, and **no count below the count at the start of Task 17**. Record that count first: the branch carries **542 tests across 36 files** today, so "no count below 501" is trivially satisfied and proves nothing.
+Expected: every test passes, none skipped, and **no count below the count at the start of Task 17**, minus the tests the plan says it deletes. Record that count first: the branch carried **561 tests across 37 files** after Task 5 (re-measured), so "no count below 501" is trivially satisfied and proves nothing. Two tasks delete tests on purpose, and both say so: **Task 9** removes `rules.test.ts`'s eight and `HOST_LINES`'s four (twelve in all), and **Task 11** removes the plates' 116, across eight files. 561 − 12 − 116 = **433** is the count the branch should carry at the end — check the arithmetic against what the suite actually says, and if it differs, find which task took a test nobody declared.
 
 - [ ] **Step 2: Lint and build**
 
