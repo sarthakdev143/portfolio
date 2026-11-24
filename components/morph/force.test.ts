@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
-import { CAMERA_Z, FORCE, integrate, repulsion } from "./force";
+import { CAMERA_Z, FORCE, integrate, repulsion, step } from "./force";
 import type { ForceState } from "./force";
 
 const P = { ...FORCE };
@@ -104,11 +104,14 @@ describe("the wake", () => {
     expect(still.oy).toBe(0);
   });
 
-  test("the wake settles on the target instead of oscillating forever", () => {
+  test("a constant target is reached exactly: the integrator settles on the target it is given", () => {
     let s = rest;
     for (let i = 0; i < 400; i++) s = integrate(s, target, P);
     expect(Math.abs(s.ox - target.dx)).toBeLessThan(target.dx * 1e-3);
     expect(Math.abs(s.oy - target.dy)).toBeLessThan(target.dy * 1e-3);
+    // This is the integrator on its own. The site does not run it on its own — see
+    // "the shipped system" below, where the field is read at the particle and the
+    // wake therefore settles *short* of this target.
   });
 
   test("without damping the wake rings forever: the damping is what settles it", () => {
@@ -152,10 +155,11 @@ describe("the shader", () => {
   });
 
   test("the shader's force is the same function as the reference", () => {
-    const glsl = compile(extract(source, "vec2 forceAt"));
+    const glsl = compile(extract(source, "vec2 forceTarget"));
     for (const c of cases) {
       const g = glsl({
-        p: [c.px, c.py],
+        base: [c.px, c.py],
+        offset: [0, 0],
         pz: c.pz,
         m: [c.mx, c.my],
         radius: P.radius,
@@ -167,6 +171,35 @@ describe("the shader", () => {
       expect(g[0]).toBeCloseTo(r.dx, 12);
       expect(g[1]).toBeCloseTo(r.dy, 12);
     }
+  });
+
+  test("the shader reads the field where the particle is, not where it rests", () => {
+    const glsl = compile(extract(source, "vec2 forceTarget"));
+    const g = glsl({
+      base: [1, 0],
+      offset: [0.2, -0.1],
+      pz: 0,
+      m: [0, 0],
+      radius: P.radius,
+      strength: P.strength,
+      swirl: P.swirl,
+      cameraZ: CAMERA_Z,
+    }) as number[];
+    // The shader adds the offset to the base before it reads the field, so the force
+    // it reports is the force on the particle where it *has been carried to*.
+    const r = repulsion(1.2, -0.1, 0, 0, 0, P);
+    expect(g[0]).toBeCloseTo(r.dx, 12);
+    expect(g[1]).toBeCloseTo(r.dy, 12);
+    // ... and it is *not* the force on the particle where it rests.
+    const atRest = repulsion(1, 0, 0, 0, 0, P);
+    expect(g[0]).not.toBeCloseTo(atRest.dx, 6);
+  });
+
+  test("the force pass hands the shader the wake's offset, not the particle's rest place", () => {
+    // The one thing the GLSL function cannot say for itself: what `main` passes as
+    // the offset. `main` reads a texture, so the little evaluator above cannot
+    // compile it — this checks the call instead.
+    expect(source).toContain("forceTarget(vBase.xy, state.zw,");
   });
 
   test("the shader's integrator is the same equation as the reference", () => {
@@ -200,6 +233,79 @@ const cases = [
   { px: 0, py: 0, pz: 0, mx: 99, my: 99 },
   { px: -2.5, py: 1.1, pz: -0.6, mx: -2.2, my: 0.9 },
 ];
+
+// ── The shipped system ──────────────────────────────────────────────────────
+//
+// The site does not integrate towards a target frozen at the particle's rest
+// place. It reads the field where the particle *is*, every frame. These are the
+// numbers that describe what a reader actually sees.
+
+describe("the shipped system", () => {
+  // A particle resting a unit from the cursor, with the cursor at the origin.
+  const bx = 1;
+  const by = 0;
+  const pz = 0;
+  const mx = 0;
+  const my = 0;
+  const atRest = { vx: 0, vy: 0, ox: 0, oy: 0 };
+
+  const settle = (frames: number, mouseX = mx, mouseY = my) => {
+    let s = atRest;
+    for (let i = 0; i < frames; i++) s = step(s, bx, by, pz, mouseX, mouseY, P);
+    return s;
+  };
+
+  test("the wake settles short of the target the rest place would have given", () => {
+    const shipped = Math.hypot(settle(600).ox, settle(600).oy);
+    const frozen = repulsion(bx, by, pz, mx, my, P);
+    const frozenMag = Math.hypot(frozen.dx, frozen.dy);
+    // The shove weakens as the particle moves out of the cursor's reach, so it
+    // settles 29.5% nearer than a frozen target would have carried it.
+    expect(shipped).toBeCloseTo(0.062172381, 6);
+    expect(shipped / frozenMag).toBeCloseTo(0.705467, 5);
+    expect(shipped).toBeLessThan(frozenMag);
+  });
+
+  test("the direction turns: the disturbance is a vortex, not a shove", () => {
+    const first = step(atRest, bx, by, pz, mx, my, P);
+    const settled = settle(600);
+    const turn = Math.atan2(settled.oy, settled.ox) - Math.atan2(first.oy, first.ox);
+    // The particle has swung 1.9 degrees around the cursor, so the field's
+    // direction has turned with it. A frozen target never turns: it holds 32.471
+    // degrees for ever.
+    expect(Math.abs(turn)).toBeGreaterThan(0.01);
+    // and the frozen model, for contrast, turns not at all
+    const frozen = repulsion(bx, by, pz, mx, my, P);
+    expect(Math.abs(Math.atan2(frozen.dy, frozen.dx) - Math.atan2(first.oy, first.ox))).toBeLessThan(1e-9);
+  });
+
+  test("the wake overshoots, then settles", () => {
+    let peak = 0;
+    let s = atRest;
+    for (let i = 0; i < 600; i++) {
+      s = step(s, bx, by, pz, mx, my, P);
+      peak = Math.max(peak, Math.hypot(s.ox, s.oy));
+    }
+    const settled = Math.hypot(s.ox, s.oy);
+    expect(peak).toBeGreaterThan(settled * 1.4);
+    expect(peak).toBeCloseTo(0.092295, 6);
+  });
+
+  test("the wake returns to rest when the cursor leaves", () => {
+    expect(Math.hypot(settle(200).ox, settle(200).oy)).toBeGreaterThan(0);
+    const gone = settle(600, 99, 99);
+    expect(Math.hypot(gone.ox, gone.oy)).toBeLessThan(1e-6);
+  });
+
+  test("a particle resting under the cursor is not thrown across the screen", () => {
+    // The cursor can sit exactly on a particle. The direction is then undefined, and
+    // the guard makes it a displacement of nothing rather than a random one.
+    let s = atRest;
+    for (let i = 0; i < 300; i++) s = step(s, mx, my, pz, mx, my, P);
+    expect(Number.isFinite(s.ox)).toBe(true);
+    expect(Math.hypot(s.ox, s.oy)).toBe(0);
+  });
+});
 
 // ── A very small GLSL reader ───────────────────────────────────────────────
 // The force pass's GLSL is the shipped implementation of `repulsion`, so the

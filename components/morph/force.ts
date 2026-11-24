@@ -11,6 +11,13 @@
 // not where it is. A spring-damper carries it there, so the wake trails the cursor
 // and settles behind it instead of snapping to it every frame.
 //
+// **The field is read where the particle is, not where it rests.** That is what makes
+// it a field: the shove weakens as the particle moves out of the cursor's reach, and
+// the direction turns with it, so the disturbance reads as a vortex and not as a hole
+// punched in the shape. A target frozen at the rest position would be a shove — it
+// would carry the particle 29.5% further out and never turn at all. `step` is the
+// frame the site actually runs; `integrate` alone is not.
+//
 // The module is pure: no DOM, no WebGL, no clock, no randomness. `stage.ts` runs the
 // same function on the GPU; the numbers here are the shader's constants.
 
@@ -91,4 +98,29 @@ export function integrate(state: ForceState, target: ForceOffset, p: ForceParams
     const vx = (state.vx + (target.dx - state.ox) * p.spring) * p.damping;
     const vy = (state.vy + (target.dy - state.oy) * p.spring) * p.damping;
     return { vx, vy, ox: state.ox + vx, oy: state.oy + vy };
+}
+
+/**
+ * One frame of the system the site runs: the field is read where the particle *is*.
+ *
+ * `baseX`/`baseY` are the particle's place in its shape; `state.ox`/`state.oy` are
+ * how far the wake has already carried it, so the field is sampled at
+ * `base + offset` — the position on screen, not the position on the drawing.
+ *
+ * This is the GPU's loop, in order: sample the field at the particle's current
+ * position, then let the spring-damper carry it. (The shader does the same in
+ * `stage.ts`, where the force pass reads the wake's own offset out of the state
+ * texture.)
+ */
+export function step(
+    state: ForceState,
+    baseX: number,
+    baseY: number,
+    pz: number,
+    mx: number,
+    my: number,
+    p: ForceParams,
+): ForceState {
+    const target = repulsion(baseX + state.ox, baseY + state.oy, pz, mx, my, p);
+    return integrate(state, target, p);
 }

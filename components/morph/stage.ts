@@ -89,7 +89,12 @@ vec3 morphPosition(out float scale, out int seg, out float t, out float flight) 
  *  functions are the mirror of `repulsion` and `integrate` in ./force.ts — the same
  *  operations in the same order, so the test can run both and compare. */
 const force = /* glsl */ `
-vec2 forceAt(vec2 p, float pz, vec2 m, float radius, float strength, float swirl, float cameraZ) {
+/** The force on a particle that rests at base and has been carried to base + offset.
+ *  The field is read where the particle *is*, not where it rests: the shove weakens as
+ *  the particle moves out of the cursor's reach and the direction turns with it, so the
+ *  disturbance reads as a vortex and not as a hole punched in the shape. */
+vec2 forceTarget(vec2 base, vec2 offset, float pz, vec2 m, float radius, float strength, float swirl, float cameraZ) {
+    vec2 p = base + offset;
     vec2 d = p - m;
     float dist = max(length(d), 0.0001);
     if (dist > radius) return vec2(0.0, 0.0);
@@ -209,8 +214,9 @@ void main() {
     // The radius is relative to the scene the particle is in, so the disturbance is
     // the same size on the name as it is on a diagram.
     float radius = uRadius * vScale;
-    // The force acts on where the particle *is*, not on where it would rest.
-    vec2 target = forceAt(vBase.xy + state.zw, vBase.z, uMouse, radius, uStrength, uSwirl, uCameraZ) * uMouseOn;
+    // The force acts on where the particle *is*, not on where it would rest: the field
+    // is sampled at the base plus the wake's own offset.
+    vec2 target = forceTarget(vBase.xy, state.zw, vBase.z, uMouse, radius, uStrength, uSwirl, uCameraZ) * uMouseOn;
     gl_FragColor = stepForce(state, target, uSpring, uDamping);
 }
 `;
