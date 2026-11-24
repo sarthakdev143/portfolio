@@ -80,27 +80,40 @@ export default function MorphExperience() {
             await document.fonts.ready;
             const family = getComputedStyle(document.documentElement).getPropertyValue("--font-display").trim() || "sans-serif";
             await document.fonts.load(`900 100px ${family}`).catch(() => {});
-            const { createStage } = await import("./stage");
+            const { createStage, orderFromScenes, sceneForBounds } = await import("./stage");
             if (disposed) return;
             const snap = new URLSearchParams(window.location.search).has("snap");
             stage = createStage(canvas, { reducedMotion: reduced, fontFamily: family, snap });
             gsap.to(canvas, { opacity: 1, duration: 1.2, ease: "power2.out" });
 
-            const sections = gsap.utils.toArray<HTMLElement>("[data-scene]", root);
+            // The live DOM, every time: the scene sections are re-ordered for the
+            // reader's role, so an array captured at mount goes stale — the bounds
+            // would be built in the old order and the swarm would show the chapter
+            // that *was* under the viewport.
+            const sceneSections = (): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>("[data-scene]"));
+
             // Scene i holds while its section is pinned; the swarm flies to i + 1
             // across the hand-over, from just before the next section arrives until it
             // has settled in.
             let bounds: number[] = [];
+            let order: number[] = [];
             const measure = () => {
+                const sections = sceneSections();
+                // The order and the bounds are recomputed together, never one
+                // without the other: the position in the sequence means nothing
+                // without the shape that sits at it.
+                const next = orderFromScenes(sections.map((s) => s.dataset.scene ?? ""));
                 bounds = sections.slice(0, -1).map((s) => s.offsetTop + s.offsetHeight);
+                const changed = next.length !== order.length || next.some((v, i) => v !== order[i]);
+                order = next;
+                stage?.setSceneOrder(next);
+                // The order changed under the reader: hold their place in the new
+                // sequence rather than flying through the old one.
+                if (changed) stage?.snapTo(sceneForBounds(bounds, window.scrollY, window.innerHeight));
             };
             measure();
             ScrollTrigger.addEventListener("refresh", measure);
             const vh = () => window.innerHeight;
-            const smooth = (a: number, b: number, x: number) => {
-                const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-                return t * t * (3 - 2 * t);
-            };
             ctx.add(() => {
                 ScrollTrigger.create({
                     trigger: root,
@@ -108,7 +121,7 @@ export default function MorphExperience() {
                     end: "bottom bottom",
                     onUpdate: () => {
                         const y = window.scrollY;
-                        const p = bounds.reduce((sum, b) => sum + smooth(b - 1.25 * vh(), b + 0.3 * vh(), y), 0);
+                        const p = sceneForBounds(bounds, y, vh());
                         stage?.setTarget(p);
                         setActive(Math.round(p));
                     },
@@ -118,7 +131,7 @@ export default function MorphExperience() {
 
                 // Each project: the name flies in letter by letter, the line and the
                 // number follow, all leave upward before the swarm moves on.
-                sections.forEach((section) => {
+                sceneSections().forEach((section) => {
                     if (!section.dataset.scene || section.dataset.scene === "hero" || section.dataset.scene === "close") return;
                     const chars = section.querySelectorAll(".mx-char");
                     const no = section.querySelector(".mx-no");

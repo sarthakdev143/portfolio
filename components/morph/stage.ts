@@ -3,11 +3,129 @@
 // shape per scene and flies to the next between them. The look is the site's riso
 // print: round dots in blue and fluo orange, multiplied onto the paper so overlapping
 // inks darken the way overprinted ink does.
+//
+// The six shapes are fixed — the name, the four flagships' architectures, the close —
+// and the *sequence* is not: which shape sits at which scroll position is read from
+// the DOM's order of the [data-scene] sections and travels to the shaders as the
+// uOrder uniform. The architecture is bound to the chapter, not to a scroll index.
 import * as THREE from "three";
+import { ARCH_HEIGHT, ARCH_WIDTH } from "./arch";
 import { CAMERA_Z, FORCE } from "./force";
-import { galaxyShape, inboxShape, magnifierShape, phonesShape, textShape, vinylShape, type Shape } from "./shapes";
+import { SCENE_COUNT, shapeIndexFor, sceneShapes } from "./scenes";
+import { type Shape } from "./shapes";
 
-export const SCENES = 6; // name, 8x, Downbeat, OSS-Scout, Doomscroller, close
+// ── The pure parts ──────────────────────────────────────────────────────────
+// The stage needs WebGL, so the seams that can be tested without it are pure:
+// the shapes to attributes, the scroll position to a place in the sequence, and
+// the sequence itself, read from the DOM's scene values.
+
+/**
+ * The geometry's attributes: one position array and one ink array per shape.
+ *
+ * The position array is also the "position" attribute three needs to size the
+ * draw, so every shape must carry the same number of particles — the draw count
+ * comes from it.
+ */
+export function shapeAttributes(shapes: Shape[]): {
+    pos: Float32Array[];
+    ink: Float32Array[];
+    spin: Float32Array;
+} {
+    const pos: Float32Array[] = [];
+    const ink: Float32Array[] = [];
+    for (const s of shapes) {
+        pos.push(s.pos);
+        ink.push(s.ink);
+    }
+    // The spin the geometry carries: one shape's, the flag the old vinyl shape
+    // needed. Every shape keeps its own; the attribute holds one of them.
+    return { pos, ink, spin: shapes.at(0)?.spin ?? new Float32Array(0) };
+}
+
+/** GLSL's smoothstep, to the letter: t = clamp((x - e0) / (e1 - e0), 0, 1); t * t * (3 - 2t). */
+function smooth(a: number, b: number, x: number): number {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+}
+
+/**
+ * Which position in the sequence the reader is looking at, from the measured bounds.
+ *
+ * One smoothstep per section: a position moves from the section before the
+ * reader's towards the one under them as the section passes the viewport. The
+ * disagreement a role change creates lives in the *order*, not in this scalar —
+ * this is the scroll to position half of the mapping, and nothing else.
+ */
+export function sceneForBounds(bounds: number[], y: number, vh: number): number {
+    return bounds.reduce((sum, b) => sum + smooth(b - 1.25 * vh, b + 0.3 * vh, y), 0);
+}
+
+/**
+ * The shape index at each position of the sequence, read from the DOM's scene values.
+ *
+ * The order is the DOM's: the chapters are re-ordered for the reader's role, so
+ * the swarm follows by reading the order the chapters are in. A value the site
+ * does not know throws rather than shifting every position after it.
+ */
+export function orderFromScenes(scenes: readonly string[]): number[] {
+    return scenes.map((scene) => {
+        if (!scene) throw new Error("a scene section carries no data-scene value");
+        return shapeIndexFor(scene);
+    });
+}
+
+/**
+ * The six entries of the order uniform: the order given, padded with the identity order.
+ *
+ * The page may hold fewer scenes than the stage holds shapes — Task 8's page has
+ * one — so the padding is the identity order rather than zeros: a position the
+ * page has not filled yet shows its own shape, and not the name.
+ */
+export function paddedOrder(order: readonly number[]): number[] {
+    const full: number[] = [];
+    for (let i = 0; i < SCENE_COUNT; i++) {
+        const given = order[i];
+        full.push(given === undefined ? i : given);
+    }
+    return full;
+}
+
+/** The camera's field of view, in degrees: the visible world follows from it. */
+const FOV = 35;
+/** How wide the name is drawn, in world units: the rule its scale is fitted to. */
+const NAME_WIDTH = 9.2;
+
+/**
+ * The visible world at a viewport: the camera's half-height and half-width.
+ *
+ * The camera looks down the z axis from CAMERA_Z, so the height it sees at
+ * z = 0 is its tangent, and the width follows the aspect.
+ */
+export function viewportHalves(w: number, h: number): { halfW: number; halfH: number } {
+    const halfH = Math.tan((FOV * Math.PI) / 360) * CAMERA_Z;
+    return { halfW: halfH * (w / h), halfH };
+}
+
+/**
+ * The six shapes' scales at a viewport: the name fitted to the width, the four
+ * projects scaled to the architecture sheet's own box, and the close — which is
+ * the name again — at the name's scale.
+ */
+export function sceneScales(w: number, h: number): number[] {
+    const { halfW, halfH } = viewportHalves(w, h);
+    const sc: number[] = new Array<number>(SCENE_COUNT).fill(1);
+    // The name: fit to the width, the rule that has been tuned for it.
+    const name = Math.min(0.82, (2 * halfW * 0.86) / NAME_WIDTH);
+    sc[0] = name;
+    // The projects: the architecture sheet's own box, so the drawing fills the
+    // space the words leave.
+    for (let i = 1; i < SCENE_COUNT - 1; i++) {
+        sc[i] = Math.min((halfW * 0.92) / ARCH_WIDTH, (2 * halfH * 0.8) / ARCH_HEIGHT);
+    }
+    // The close is the name, so it is the name's scale.
+    sc[SCENE_COUNT - 1] = name;
+    return sc;
+}
 
 /** Where every particle is, before the cursor touches it. Shared by the render pass
  *  and the force pass, so the force acts on the position that is drawn. */
@@ -17,8 +135,11 @@ uniform float uTime;
 uniform float uSpin;
 uniform float uScatter;
 uniform vec2 uTurn;
-uniform vec3 uOffset[6];
-uniform float uScale[6];
+uniform vec3 uOffset[${SCENE_COUNT}];
+uniform float uScale[${SCENE_COUNT}];
+// The sequence: which shape sits at which place in it. Read from the DOM's order
+// of the scene sections, so it is a uniform and not a baked per-vertex index.
+uniform int uOrder[${SCENE_COUNT}];
 uniform vec2 uStateSize;
 
 attribute vec3 aP0;
@@ -44,33 +165,37 @@ vec2 stateUv(float index) {
 vec3 rotY(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }
 vec3 rotX(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }
 
+/** The shape at index i: the name, a flagship's architecture, or the close.
+ *  The index is a *shape*, not a place in the sequence — uOrder says which shape
+ *  sits at which place — so a shape does not move when the sequence re-orders,
+ *  and its scale and its offset stay its own. */
 vec3 shapeAt(int i) {
     vec3 p;
     if (i == 0) p = aP0;
     else if (i == 1) p = aP1;
-    else if (i == 2) {
-        p = aP2;
-        if (aSpin > 0.5) { float c = cos(uSpin), s = sin(uSpin); p.xy = vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
-        p = rotX(p, -1.0);
-    }
+    else if (i == 2) p = aP2;
     else if (i == 3) p = aP3;
     else if (i == 4) p = aP4;
-    else p = rotY(aP5, uTime * 0.05);
+    else p = aP5;
     return p * uScale[i] + uOffset[i];
 }
 
 /** The particle's place in the world: the morph, the flight, the breath, the turn.
  *  \`scale\` is the size of the scene it is in — the force's radius is relative to it. */
 vec3 morphPosition(out float scale, out int seg, out float t, out float flight) {
-    float pr = clamp(uProgress, 0.0, 5.0);
-    seg = int(min(floor(pr), 4.0));
+    float pr = clamp(uProgress, 0.0, ${SCENE_COUNT - 1}.0);
+    seg = int(min(floor(pr), ${SCENE_COUNT - 2}.0));
     float f = pr - float(seg);
     // Each particle leaves at its own moment, so the shape peels apart and re-forms.
     t = clamp((f - aRand * 0.35) / 0.65, 0.0, 1.0);
     t = t * t * (3.0 - 2.0 * t);
 
-    vec3 a = shapeAt(seg);
-    vec3 b = shapeAt(seg + 1);
+    // The two shapes this particle is between: the ones the order puts at this
+    // place in the sequence and the next.
+    int from = uOrder[seg];
+    int to = uOrder[seg + 1];
+    vec3 a = shapeAt(from);
+    vec3 b = shapeAt(to);
     vec3 p = mix(a, b, t);
 
     // In flight: thrown wide, swirled, then pulled into the next form.
@@ -91,7 +216,9 @@ vec3 morphPosition(out float scale, out int seg, out float t, out float flight) 
     p = rotY(p, uTurn.y);
     p = rotX(p, uTurn.x);
 
-    scale = mix(uScale[seg], uScale[seg + 1], t);
+    // The scale of the shapes themselves, so the force's radius follows the shape
+    // on screen and not the place it sits at in the sequence.
+    scale = mix(uScale[from], uScale[to], t);
     return p;
 }
 `;
@@ -140,6 +267,10 @@ attribute vec3 aInkB;
 varying float vInk;
 varying float vAlpha;
 
+/** The ink of the shape at index i: 0 is blue, 1 is orange.
+ *  A chain and not an indexed array, because GLSL ES 1.00 forbids indexing an
+ *  *attribute* array with a non-constant expression. The order is a uniform, so
+ *  inkAt(uOrder[seg]) is allowed — the index arrives as an argument. */
 float inkAt(int i) {
     if (i == 0) return aInkA.x;
     if (i == 1) return aInkA.y;
@@ -154,12 +285,17 @@ void main() {
     vec3 p = morphPosition(scale, seg, t, flight);
     // The cursor is a force on the system, not a push on a decoration: the wake was
     // integrated on the GPU, and here it is only read.
-    p.xy += texture2DLod(uState, stateUv(aIndex), 0.0).zw;
+    //
+    // textureLod, and not texture2DLod: three compiles every ShaderMaterial as
+    // GLSL ES 3.00, where texture2DLod does not exist and the vertex prefix
+    // defines no such name. (texture2D is fine — three defines it as texture.)
+    p.xy += textureLod(uState, stateUv(aIndex), 0.0).zw;
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = uSize * uPixelRatio * (0.55 + aRand * 0.9) / -mv.z;
 
-    vInk = mix(inkAt(seg), inkAt(seg + 1), t);
+    // The ink follows the order too: the shape on screen brings its own ink.
+    vInk = mix(inkAt(uOrder[seg]), inkAt(uOrder[seg + 1]), t);
     vAlpha = 0.72 - flight * 0.2;
 }
 `;
@@ -235,6 +371,10 @@ void main() {
 export type Stage = {
     /** Where the swarm should be: 0 = the name ... 5 = the close. Eased towards. */
     setTarget(p: number): void;
+    /** The shape index at each position of the sequence, in DOM order. */
+    setSceneOrder(order: number[]): void;
+    /** Jump to a position immediately, instead of easing toward it. */
+    snapTo(p: number): void;
     dispose(): void;
 };
 
@@ -257,38 +397,38 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
     renderer.setPixelRatio(dpr);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+    const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
     camera.position.set(0, 0, CAMERA_Z);
 
-    const shapes: Shape[] = [
-        textShape(n, ["SARTHAK", "PARULEKAR"], fontFamily, 9.2, 5),
-        inboxShape(n),
-        vinylShape(n),
-        magnifierShape(n),
-        phonesShape(n),
-        galaxyShape(n),
-    ];
+    // The six shapes, built once: the name, the four flagships' architectures, the
+    // close. What changes later is the sequence — which of them sits where — and
+    // that is read from the DOM, not from here.
+    const shapes = sceneShapes(n, fontFamily);
+    const attrs = shapeAttributes(shapes);
+    if (attrs.pos.length !== SCENE_COUNT) {
+        throw new Error(`the stage needs ${SCENE_COUNT} shapes, not ${attrs.pos.length}`);
+    }
 
     const geo = new THREE.BufferGeometry();
-    shapes.forEach((s, i) => geo.setAttribute(`aP${i}`, new THREE.BufferAttribute(s.pos, 3)));
+    attrs.pos.forEach((p, i) => geo.setAttribute(`aP${i}`, new THREE.BufferAttribute(p, 3)));
     // three needs a `position` to size the draw; the shader never reads it.
-    geo.setAttribute("position", new THREE.BufferAttribute(shapes[0].pos, 3));
+    const first = attrs.pos[0];
+    if (!first) throw new Error("the stage needs at least one shape");
+    geo.setAttribute("position", new THREE.BufferAttribute(first, 3));
+    // The ink: three shapes to an attribute, so the shader can name a shape's ink.
     const inkA = new Float32Array(n * 3);
     const inkB = new Float32Array(n * 3);
+    attrs.ink.forEach((shapeInk, s) => {
+        const target = s < 3 ? inkA : inkB;
+        const slot = s % 3;
+        for (let i = 0; i < n; i++) target[i * 3 + slot] = shapeInk[i];
+    });
     const rand = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-        inkA[i * 3] = shapes[0].ink[i];
-        inkA[i * 3 + 1] = shapes[1].ink[i];
-        inkA[i * 3 + 2] = shapes[2].ink[i];
-        inkB[i * 3] = shapes[3].ink[i];
-        inkB[i * 3 + 1] = shapes[4].ink[i];
-        inkB[i * 3 + 2] = shapes[5].ink[i];
-        rand[i] = Math.random();
-    }
+    for (let i = 0; i < n; i++) rand[i] = Math.random();
     geo.setAttribute("aInkA", new THREE.BufferAttribute(inkA, 3));
     geo.setAttribute("aInkB", new THREE.BufferAttribute(inkB, 3));
     geo.setAttribute("aRand", new THREE.BufferAttribute(rand, 1));
-    geo.setAttribute("aSpin", new THREE.BufferAttribute(shapes[2].spin, 1));
+    geo.setAttribute("aSpin", new THREE.BufferAttribute(attrs.spin, 1));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50); // never cull the swarm
 
     // ── The wake: one texel per particle, ping-ponged between two buffers ───────
@@ -326,8 +466,11 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
         uTurn: { value: new THREE.Vector2(0, 0) },
         uState: { value: stateWrite.texture },
         uStateSize: { value: stateSize },
-        uOffset: { value: Array.from({ length: SCENES }, () => new THREE.Vector3()) },
-        uScale: { value: new Array(SCENES).fill(1) },
+        uOffset: { value: Array.from({ length: SCENE_COUNT }, () => new THREE.Vector3()) },
+        uScale: { value: new Array<number>(SCENE_COUNT).fill(1) },
+        // The sequence: which shape sits at which place in it. The identity order
+        // until the DOM says otherwise.
+        uOrder: { value: paddedOrder([]) },
         uBlue: { value: new THREE.Color("#2a3cc0") },
         uOrange: { value: new THREE.Color("#ff5b2e") },
     };
@@ -341,6 +484,11 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
         uTurn: uniforms.uTurn,
         uOffset: uniforms.uOffset,
         uScale: uniforms.uScale,
+        // The order, by reference, like the offsets and the scales: the force pass
+        // draws the same swarm the render pass does, so it must read the same
+        // sequence. Without it the force would compute every particle's wake
+        // against shape 0 — the name — in all six scenes, and nothing would say so.
+        uOrder: uniforms.uOrder,
         uStateSize: uniforms.uStateSize,
         uMouse: { value: new THREE.Vector2(99, 99) },
         uMouseOn: { value: 0 },
@@ -400,29 +548,26 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
     });
 
     // ── Layout: where each scene sits, and how big, for this screen ──────────
-    let halfW = 1;
-    let halfH = 1;
     const layout = () => {
         const w = window.innerWidth;
         const h = window.innerHeight;
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        halfH = Math.tan((camera.fov * Math.PI) / 360) * camera.position.z;
-        halfW = halfH * camera.aspect;
+        const { halfW, halfH } = viewportHalves(w, h);
         const wide = w >= 900;
         const off = uniforms.uOffset.value;
-        const sc = uniforms.uScale.value;
+        // The scales: the name fitted to the width, the projects to the
+        // architecture sheet's own box, the close as the name.
+        uniforms.uScale.value = sceneScales(w, h);
         // The name: centred in the upper part, clear of the line under it.
-        sc[0] = Math.min(0.82, (2 * halfW * 0.86) / 9.2);
         off[0].set(0, wide ? 0.7 : 1.1, 0);
         // Projects: beside the words on a wide screen, above them on a phone.
-        for (let i = 1; i <= 4; i++) {
-            sc[i] = wide ? Math.min(1, (halfW * 0.92) / 3.6, (2 * halfH * 0.8) / 5.6) : Math.min(1, (2 * halfW * 0.92) / 6.4, (halfH * 0.95) / 2.9);
+        for (let i = 1; i < SCENE_COUNT - 1; i++) {
             off[i].set(wide ? halfW * 0.4 : 0, wide ? 0 : halfH * 0.36, 0);
         }
-        sc[5] = Math.min(1.1, (2 * halfW) / 9);
-        off[5].set(0, wide ? -0.3 : 0.2, -1.5);
+        // The close: the name again, sitting lower and further back.
+        off[SCENE_COUNT - 1].set(0, wide ? -0.3 : 0.2, -1.5);
         // Smaller dots on a small screen: the shapes are smaller, the swarm the same size.
         uniforms.uSize.value = (wide ? 30 : 21) * Math.max(0.75, Math.min(1.15, h / 900));
     };
@@ -511,7 +656,19 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
 
     return {
         setTarget(p) {
-            target = Math.max(0, Math.min(SCENES - 1, p));
+            target = Math.max(0, Math.min(SCENE_COUNT - 1, p));
+        },
+        setSceneOrder(order) {
+            // The uniform always holds six entries: the order given, padded.
+            uniforms.uOrder.value = paddedOrder(order);
+        },
+        snapTo(p) {
+            // Both the progress and the target: the loop eases the progress towards
+            // the target every frame, so a progress set on its own would be undone
+            // on the next frame and the swarm would ease back where it was.
+            const at = Math.max(0, Math.min(SCENE_COUNT - 1, p));
+            uniforms.uProgress.value = at;
+            target = at;
         },
         dispose() {
             cancelAnimationFrame(raf);
