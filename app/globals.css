@@ -765,7 +765,7 @@
 @layer components {
   .checkin {
     position: fixed;
-    z-index: 50; /* over the page and header (40), under the paper grain (60) and terminal (60) */
+    z-index: 35; /* over the page and index preview (30), under the header (40), paper grain (60), and terminal (60) */
     right: clamp(16px, 2.2vw, 32px);
     bottom: clamp(16px, 2.2vw, 28px);
     width: min(440px, calc(100vw - 32px));

@@ -65,7 +65,7 @@ type Answers = Partial<CheckinInput>;
 const SEND_TIMEOUT_MS = 8000;
 /** How long he celebrates a role pick before asking the next question. */
 const CHEER_MS = 1100;
-/** How long the thank-you stays up, once typed, before the sheet lifts. */
+/** How long the thank-you stays up, once typed, before the card lifts. */
 const DONE_HOLD_MS = 1800;
 /** Replies ignore clicks this soon after a question opens: a double-click on the last
  *  question's reply must not answer this one with whatever is under the pointer. */
@@ -91,13 +91,12 @@ export default function CheckIn({ onCheckedIn, onClose }: Props) {
     const [state, dispatch] = useReducer(checkinReducer, initialCheckin);
     const [cheering, setCheering] = useState(false);
     const [leaving, setLeaving] = useState(false);
-    // Where focus was before the sheet, read in render: effects run child-first, so by
-    // the time ours runs the first question has already taken focus.
-    const [focusBefore] = useState(() => (typeof document === "undefined" ? null : document.activeElement));
-
     const rootRef = useRef<HTMLDivElement>(null);
     const trapRef = useRef<HTMLInputElement>(null);
     const hadFocusRef = useRef(false);
+    // Element outside the card that held focus right before focus entered it, so
+    // dismissing returns focus where the visitor actually was rather than mount time.
+    const focusBeforeRef = useRef<Element | null>(null);
     const startedAt = useRef(0);
     const live = useRef(true);
     const leavingRef = useRef(false);
@@ -123,10 +122,10 @@ export default function CheckIn({ onCheckedIn, onClose }: Props) {
             abortRef.current?.abort();
             for (const t of pending) window.clearTimeout(t);
             if (root?.contains(document.activeElement) || hadFocusRef.current) {
-                settleFocus(focusBefore);
+                settleFocus(focusBeforeRef.current);
             }
         };
-    }, [focusBefore]);
+    }, []);
 
     const letIn = useCallback(
         (answers: Answers) => {
@@ -206,16 +205,36 @@ export default function CheckIn({ onCheckedIn, onClose }: Props) {
     const onThanksSaid = useCallback(() => later(leave, DONE_HOLD_MS), [later, leave]);
 
     // Escape dismisses the card whether focus is inside it or elsewhere on the page,
-    // unless a nested "Other" field already handled Escape or a modal overlay is open.
+    // unless an IME composition is active, a nested "Other" field already handled
+    // Escape, a modal overlay is open, or a header dropdown (RoleSwitch) is open.
+    // Record open overlays/menus in capture phase before document-level listeners
+    // (like RoleSwitch) close and flush their state on the same Escape keypress,
+    // then act in bubble phase after nested form handlers can call preventDefault.
     useEffect(() => {
+        let blockedEvent: globalThis.KeyboardEvent | null = null;
+        const hasBlockingOverlay = () =>
+            Boolean(
+                rootRef.current?.inert ||
+                    document.querySelector('[aria-modal="true"], header button[aria-expanded="true"]'),
+            );
+        const onWindowKeyDownCapture = (e: globalThis.KeyboardEvent) => {
+            if (e.key !== "Escape") return;
+            blockedEvent = hasBlockingOverlay() ? e : null;
+        };
         const onWindowKeyDown = (e: globalThis.KeyboardEvent) => {
-            if (e.key !== "Escape" || e.defaultPrevented) return;
-            if (rootRef.current?.inert || document.querySelector("[aria-modal]")) return;
+            const blocked = blockedEvent === e;
+            blockedEvent = null;
+            if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || blocked) return;
+            if (hasBlockingOverlay()) return;
             e.preventDefault();
             leave();
         };
+        window.addEventListener("keydown", onWindowKeyDownCapture, true);
         window.addEventListener("keydown", onWindowKeyDown);
-        return () => window.removeEventListener("keydown", onWindowKeyDown);
+        return () => {
+            window.removeEventListener("keydown", onWindowKeyDownCapture, true);
+            window.removeEventListener("keydown", onWindowKeyDown);
+        };
     }, [leave]);
 
     // Auto-dismiss when the closing #contact section enters the viewport so the card
@@ -249,11 +268,18 @@ export default function CheckIn({ onCheckedIn, onClose }: Props) {
             ref={rootRef}
             className="checkin"
             data-leaving={leaving ? "" : undefined}
-            onFocusCapture={() => {
+            onFocusCapture={(e) => {
+                if (
+                    !hadFocusRef.current &&
+                    e.relatedTarget instanceof Element &&
+                    !rootRef.current?.contains(e.relatedTarget)
+                ) {
+                    focusBeforeRef.current = e.relatedTarget;
+                }
                 hadFocusRef.current = true;
             }}
             onBlurCapture={(e) => {
-                if (!rootRef.current?.contains(e.relatedTarget as Node | null)) {
+                if (!(e.relatedTarget instanceof Node && rootRef.current?.contains(e.relatedTarget))) {
                     hadFocusRef.current = false;
                 }
             }}
@@ -333,7 +359,7 @@ type ReplyProps = {
     error: string | null;
     /** The host's bubble: what's being asked, so it describes every reply. */
     askId: string;
-    /** The very first question, as the sheet arrives: its reply waits for the sheet. */
+    /** The very first question, as the card arrives: its reply waits for the card. */
     first: boolean;
     onAnswer: (value: string) => boolean;
     onSkip: () => void;
