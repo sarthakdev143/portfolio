@@ -65,14 +65,6 @@ export const PRIVACY = {
     deletion: "To have any of it deleted, email",
 } as const;
 
-/** What the host says in the opening. */
-export const HOST_LINES = {
-    greeting: "Hey, I'm Sarthak. Before the tour: who's visiting?",
-    returning: (name: string) => `Welcome back, ${name}.`,
-    /** After a check-in on this visit, when the sheet lifts and the opening shows again. */
-    met: (name: string) => `Good to meet you, ${name}. The tour starts below.`,
-} as const;
-
 /** The check-in sheet's headline, set like the opening's: display line, serif accent.
  *  It picks up the host's opening question, and is reprinted with their name at the end. */
 export const CHECKIN_TITLE = {

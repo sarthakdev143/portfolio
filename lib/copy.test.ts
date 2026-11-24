@@ -4,7 +4,6 @@ import {
     CHECKIN_PROMPTS,
     ENDING_COPY,
     ENDING_LINES,
-    HOST_LINES,
     OPENING_COPY,
     PRIVACY,
     STORED_ANSWERS,
@@ -75,20 +74,6 @@ describe("firstName", () => {
     });
 });
 
-describe("HOST_LINES", () => {
-    it("greets a first-time visitor with the check-in question", () => {
-        expect(HOST_LINES.greeting).toBe("Hey, I'm Sarthak. Before the tour: who's visiting?");
-    });
-
-    it("welcomes a returning visitor by name", () => {
-        expect(HOST_LINES.returning("Asha")).toBe("Welcome back, Asha.");
-    });
-
-    it("sends someone just checked in on into the tour", () => {
-        expect(HOST_LINES.met("Asha")).toBe("Good to meet you, Asha. The tour starts below.");
-    });
-});
-
 describe("OPENING_COPY", () => {
     it("reads as the verbatim headline once its lines are joined", () => {
         const { lines, accent, end } = OPENING_COPY.headline;
@@ -101,7 +86,6 @@ describe("OPENING_COPY", () => {
 
     it("keeps the 8x PR count out of the opening", () => {
         expect(JSON.stringify(OPENING_COPY)).not.toMatch(/273/);
-        expect(HOST_LINES.greeting).not.toMatch(/273/);
     });
 });
 
@@ -295,12 +279,5 @@ describe("keepCaseParts", () => {
 
     it("leaves words that merely contain them alone", () => {
         expect(keepCaseParts("sections, 8xx, msg")).toEqual(["sections, 8xx, msg"]);
-    });
-});
-
-describe("HOST_LINES and the 8x number", () => {
-    it("never carries 273, in its strings or in what its lines say", () => {
-        expect(JSON.stringify(HOST_LINES)).not.toContain("273");
-        expect(HOST_LINES.returning("Asha") + HOST_LINES.met("Asha")).not.toContain("273");
     });
 });
