@@ -135,7 +135,7 @@ export const COLOPHON: [string, string][] = [
     ["Styled with", "Tailwind CSS 4"],
     ["Motion", "GSAP, Lenis"],
     ["3D", "three.js, through a halftone shader"],
-    ["Type", "Archivo, Instrument Serif, JetBrains Mono"],
+    ["Type", "Archivo, JetBrains Mono"],
     ["Inks", "paper, ink, riso blue, fluoro orange"],
     ["Hosted on", "Vercel"],
 ];

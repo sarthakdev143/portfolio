@@ -76,7 +76,7 @@ export default function SiteFooter() {
                     </p>
                     <TerminalLink />
                     <p className="t-label flex items-center gap-3 py-2">
-                        Set in Archivo, Instrument Serif &amp; JetBrains Mono
+                        Set in Archivo &amp; JetBrains Mono
                         <RegistrationMark size={14} className="shrink-0 text-ink/60" />
                     </p>
                 </div>

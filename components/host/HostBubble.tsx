@@ -119,9 +119,11 @@ export default function HostBubble({
             <p
                 style={{
                     margin: 0,
-                    fontFamily: "var(--font-serif)",
-                    fontSize: "clamp(1.0625rem, 0.95rem + 0.45vw, 1.25rem)",
-                    lineHeight: 1.3,
+                    fontFamily: "var(--font-display), sans-serif",
+                    fontWeight: 500,
+                    fontSize: "clamp(0.95rem, 0.9rem + 0.25vw, 1.0625rem)",
+                    lineHeight: 1.4,
+                    letterSpacing: "-0.005em",
                     textWrap: "pretty",
                 }}
             >

@@ -43,16 +43,14 @@ async function googleFont(family: string): Promise<ArrayBuffer | null> {
 }
 
 async function loadFonts(): Promise<Font[]> {
-    const [display, body, serif, mono] = await Promise.all([
+    const [display, body, mono] = await Promise.all([
         googleFont("Archivo:wdth,wght@68,900"),
         googleFont("Archivo:wght@400"),
-        googleFont("Instrument+Serif:ital@1"),
         googleFont("JetBrains+Mono:wght@600"),
     ]);
     const fonts: Font[] = [];
     if (display) fonts.push({ name: "Archivo Display", data: display, weight: 900, style: "normal" });
     if (body) fonts.push({ name: "Archivo", data: body, weight: 400, style: "normal" });
-    if (serif) fonts.push({ name: "Instrument Serif", data: serif, weight: 400, style: "italic" });
     if (mono) fonts.push({ name: "JetBrains Mono", data: mono, weight: 600, style: "normal" });
     return fonts;
 }
@@ -76,7 +74,7 @@ function fit(base: number, text: string, chars: number) {
 export type CardText = {
     /** Display capitals, set first. */
     line1: string;
-    /** The serif italic accent under it. */
+    /** The riso-blue accent line under it. */
     line2: string;
     /** The pill at the foot. */
     proof: string;
@@ -127,12 +125,13 @@ export async function printedCard({ line1, line2, proof }: CardText) {
                     </span>
                     <span
                         style={{
-                            fontFamily: "Instrument Serif",
-                            fontStyle: "italic",
-                            fontWeight: 400,
-                            fontSize: fit(146, line2, 15),
-                            lineHeight: 1,
-                            letterSpacing: -2,
+                            fontFamily: "Archivo Display",
+                            fontStyle: "normal",
+                            fontWeight: 900,
+                            fontSize: fit(124, line2, 18),
+                            lineHeight: 0.94,
+                            letterSpacing: -3,
+                            textTransform: "uppercase",
                             color: BLUE,
                         }}
                     >

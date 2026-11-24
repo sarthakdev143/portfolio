@@ -37,10 +37,13 @@
 }
 
 .mx-line {
-  font-family: var(--font-serif), serif;
-  font-style: italic;
-  font-size: clamp(22px, 2.4vw, 34px);
-  line-height: 1.15;
+  font-family: var(--font-display), sans-serif;
+  font-style: normal;
+  font-weight: 700;
+  font-stretch: 86%;
+  font-size: clamp(20px, 2.2vw, 30px);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
   color: var(--color-blue);
   text-wrap: balance;
 }

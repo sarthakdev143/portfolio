@@ -1,6 +1,6 @@
 // app/layout.tsx
 import type { Metadata, Viewport } from "next";
-import { Archivo, Instrument_Serif, JetBrains_Mono } from "next/font/google";
+import { Archivo, JetBrains_Mono } from "next/font/google";
 import Analytics from "@/components/Analytics";
 import SmoothScroll from "@/components/SmoothScroll";
 import Grain from "@/components/print/Grain";
@@ -13,13 +13,6 @@ import { serializeJsonLd, siteJsonLd } from "@/lib/seo";
 // Display and body. The width axis lets headlines squeeze to ~62–70% while body copy
 // stays at 100%, from one font file.
 const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-display" });
-// Accent words only. `subsets` is needed for next/font to preload it.
-const instrumentSerif = Instrument_Serif({
-  weight: "400",
-  style: ["normal", "italic"],
-  subsets: ["latin"],
-  variable: "--font-serif",
-});
 const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
@@ -82,7 +75,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // suppressHydrationWarning: the script above may add data-lazy-layout before hydration.
     <html
       lang="en"
-      className={cn(archivo.variable, instrumentSerif.variable, jetbrainsMono.variable)}
+      className={cn(archivo.variable, jetbrainsMono.variable)}
       suppressHydrationWarning
     >
       <head>

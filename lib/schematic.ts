@@ -105,7 +105,7 @@ export type TextMark = {
     y: number;
     text: string;
     anchor: "start" | "middle" | "end";
-    variant: "label" | "sub" | "note" | "serif";
+    variant: "label" | "sub" | "note";
     at: number;
 };
 export type FrameMark = { kind: "frame"; x: number; y: number; w: number; h: number; label: string; at: number; dur: number };
@@ -548,7 +548,7 @@ function layers(nodes: SchematicNode[]): Mark[] {
         const y2 = yOf(1) + h;
         const repeat = route([[bx, y1], [bx + 7, y1], [bx + 7, y2], [bx, y2]], 3);
         marks.push({ kind: "wire", d: repeat.d, geom: repeat.geom, tone: "blue", at: end, dur: 2 });
-        marks.push({ kind: "text", x: bx + 15, y: (y1 + y2) / 2 + 6, text: "×N", anchor: "start", variant: "serif", at: end + 1.5 });
+        marks.push({ kind: "text", x: bx + 15, y: (y1 + y2) / 2 + 4, text: "×N", anchor: "start", variant: "note", at: end + 1.5 });
     }
     return marks;
 }

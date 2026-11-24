@@ -70,7 +70,7 @@ export function expectNoOverlap(bs: BoxMark[]) {
 
 /** Loose text stays on the sheet and clear of its neighbours. */
 export function expectTextClear(diagram: Diagram) {
-    const ts = texts(diagram).filter((t) => t.variant !== "serif");
+    const ts = texts(diagram);
     for (const t of ts) {
         const { left, right } = textBox(t);
         expect(left).toBeGreaterThanOrEqual(0);

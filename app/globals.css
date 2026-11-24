@@ -23,12 +23,11 @@
 @custom-variant preview (@media (hover: hover) and (pointer: fine) and (min-width: 768px));
 @custom-variant tap (@media not all and (hover: hover) and (pointer: fine) and (min-width: 768px));
 
-/* next/font declares --font-display / --font-serif / --font-mono on <html> (unlayered,
+/* next/font declares --font-display / --font-mono on <html> (unlayered,
    so it outranks Tailwind's layered :root theme). `inline` resolves them at the use
    site and appends a sane fallback stack. */
 @theme inline {
   --font-display: var(--font-display), "Arial Narrow", "Helvetica Neue", sans-serif;
-  --font-serif: var(--font-serif), Georgia, "Times New Roman", serif;
   --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-sans: var(--font-display), system-ui, sans-serif;
 }
@@ -115,7 +114,8 @@
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Type. Display is Archivo at full weight, squeezed on its width axis; accents
-   are Instrument Serif italic in riso blue; labels are JetBrains Mono.
+   are misregistered ink outlines over a riso-blue plate; labels are JetBrains
+   Mono.
    ───────────────────────────────────────────────────────────────────────────── */
 
 @layer components {
@@ -171,28 +171,30 @@
     font-variant-numeric: lining-nums tabular-nums;
   }
 
-  /* The serif accent: one or two words per headline, never a whole line. */
+  /* The misregistered outline accent: one or two words per headline, hollow ink
+     keyline over an offset riso-blue plate. */
   .t-accent {
-    font-family: var(--font-serif), serif;
-    font-style: italic;
-    font-weight: 400;
-    font-stretch: 100%;
-    font-size: 0.8em;
-    line-height: 1;
-    letter-spacing: -0.01em;
-    text-transform: none;
-    color: var(--color-blue);
-    /* Accents are one or two words; never strand half of one on the next line. */
-    white-space: nowrap;
+    font-family: var(--font-display), sans-serif;
+    font-style: normal;
+    font-weight: 900;
+    font-stretch: inherit;
+    font-size: 1em;
+    line-height: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    color: transparent;
+    -webkit-text-stroke: clamp(1.2px, 0.032em, 3.6px) var(--color-ink);
+    paint-order: stroke fill;
+    text-shadow: 0.044em 0.032em 0 var(--color-blue);
   }
 
   .t-signature {
-    font-family: var(--font-serif), serif;
-    font-style: italic;
-    font-weight: 400;
-    font-size: clamp(34px, 4vw, 60px);
-    line-height: 1;
-    letter-spacing: -0.01em;
+    font-family: var(--font-mono), monospace;
+    font-style: normal;
+    font-weight: 700;
+    font-size: clamp(18px, 1.55vw, 22px);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
     color: var(--color-blue);
   }
 
@@ -564,7 +566,7 @@
   }
 
   .opening-title .t-accent {
-    font-size: 0.84em;
+    font-size: 0.72em;
   }
 
   /* The plates as in .misreg, plus a scrubbed --lift that slips them off register
@@ -883,7 +885,9 @@
   }
 
   .checkin-title .t-accent {
-    font-size: 0.92em;
+    font-size: 1em;
+    -webkit-text-stroke: 1.15px var(--color-ink);
+    text-shadow: 1.6px 1.2px 0 var(--color-blue);
     /* "Hi, {name}.": a long name may wrap rather than clip the card. */
     white-space: normal;
     overflow-wrap: anywhere;
@@ -1428,10 +1432,12 @@
   }
 
   .flagship-scene-line {
-    font-family: var(--font-serif), serif;
-    font-style: italic;
-    font-size: clamp(19px, 1.55vw, 24px);
-    line-height: 1.25;
+    font-family: var(--font-mono), monospace;
+    font-style: normal;
+    font-weight: 600;
+    font-size: clamp(13px, 1.05vw, 15px);
+    line-height: 1.45;
+    letter-spacing: 0.01em;
     color: var(--color-blue);
     text-wrap: balance;
   }
@@ -1677,13 +1683,6 @@
     font-weight: 700;
     letter-spacing: 1.2px;
     fill: var(--color-muted);
-  }
-
-  .sch-serif {
-    font-family: var(--font-serif), serif;
-    font-style: italic;
-    font-size: 24px;
-    fill: var(--color-blue);
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -2365,9 +2364,12 @@
 
   .dm-sent-line {
     max-width: 26ch;
-    font-family: var(--font-serif), serif;
-    font-size: clamp(23px, 2vw, 29px);
+    font-family: var(--font-display), sans-serif;
+    font-weight: 700;
+    font-stretch: 86%;
+    font-size: clamp(22px, 1.9vw, 27px);
     line-height: 1.22;
+    letter-spacing: -0.01em;
     color: var(--color-ink);
     text-wrap: pretty;
   }

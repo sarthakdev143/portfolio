@@ -119,7 +119,7 @@ function Draw({ m }: { m: Mark }) {
                     x={m.x}
                     y={m.y}
                     textAnchor={m.anchor}
-                    className={cn("sch-fade", m.variant === "serif" ? "sch-serif" : `sch-text sch-${m.variant}`)}
+                    className={cn("sch-fade", `sch-text sch-${m.variant}`)}
                     style={timing(m.at)}
                 >
                     {m.text}

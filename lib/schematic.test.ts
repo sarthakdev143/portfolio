@@ -538,3 +538,11 @@ test("the PDF schematic draws all six engines the caption counts", () => {
 test("capacity matches the mono advance", () => {
     expect(capacity(16 + TYPE.label.advance * 12)).toBe(12);
 });
+
+test("no text mark asks for the serif", () => {
+    for (const [, d] of all) {
+        for (const m of layoutDiagram(d).marks) {
+            if (m.kind === "text") expect(["label", "sub", "note"]).toContain(m.variant);
+        }
+    }
+});
