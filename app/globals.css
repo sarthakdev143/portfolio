@@ -1413,6 +1413,15 @@
     contain-intrinsic-block-size: auto 1500px;
   }
 
+  /* On phones/tablets there is no floating hover preview card (.idx-preview is
+     display: none), so #index can safely skip initial off-screen layout too. */
+  @media (max-width: 767px) {
+    :root[data-lazy-layout] #index {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 2000px;
+    }
+  }
+
   @media (min-width: 1024px) {
     :root[data-lazy-layout] :is([data-chapter]:not(#index), #skills, #contact) {
       contain-intrinsic-block-size: auto 1350px;
@@ -1449,6 +1458,47 @@
     letter-spacing: 0.01em;
     color: var(--color-blue);
     text-wrap: balance;
+  }
+
+  /* 2D schematic stand-in inside each flagship bay: hidden by default so normal
+     WebGL loads show zero SVG flicker behind particles, and revealed cleanly if
+     WebGL is unavailable ([data-swarm="fallback"]) or scripts are disabled. */
+  .flagship-fallback {
+    display: none;
+  }
+
+  [data-swarm="fallback"] .flagship-fallback {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: clamp(16px, 2.5vw, 24px);
+  }
+
+  [data-swarm="fallback"] .flagship-fallback .sch {
+    width: 100%;
+    height: auto;
+    max-height: 100%;
+  }
+
+  @media (scripting: none) {
+    .flagship-fallback {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      padding: clamp(16px, 2.5vw, 24px);
+    }
+
+    .flagship-fallback .sch {
+      width: 100%;
+      height: auto;
+      max-height: 100%;
+    }
   }
 
   @media (max-width: 1023px) {
@@ -2063,6 +2113,33 @@
    ───────────────────────────────────────────────────────────────────────────── */
 
 @layer components {
+  /* Solid warm-paper sheet holds the contact headline, addresses and DM form at full
+     AAA contrast; .ending-close-bay opens a transparent window right above SiteFooter
+     where the closing SARTHAK PARULEKAR particle signature bookends the page cleanly. */
+  .ending-sheet {
+    background: var(--color-paper);
+  }
+
+  .ending-close-bay {
+    height: clamp(190px, 30svh, 260px);
+  }
+
+  @media (min-width: 1024px) {
+    .ending-close-bay {
+      height: clamp(235px, 28svh, 280px);
+    }
+  }
+
+  [data-swarm="fallback"] .ending-close-bay {
+    display: none;
+  }
+
+  @media (scripting: none) {
+    .ending-close-bay {
+      display: none;
+    }
+  }
+
   .ending-body {
     display: grid;
     row-gap: clamp(40px, 4.5vw, 64px);

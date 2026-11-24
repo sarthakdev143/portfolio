@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -66,5 +68,16 @@ describe("MorphExperience", () => {
         // And nothing the role would have supplied reaches the page.
         expect(html).not.toContain("data-role");
         expect(html).not.toMatch(/\srole=/);
+    });
+
+    test("the root marks data-swarm live on startup and fallback when WebGL fails", () => {
+        // Server HTML stays neutral (no data-swarm attribute) so normal WebGL loads
+        // show zero 2D SVG flicker behind particles while the stage initializes.
+        expect(renderSwarm()).not.toContain("data-swarm");
+
+        const source = readFileSync(path.resolve(__dirname, "MorphExperience.tsx"), "utf8");
+        expect(source).toContain('root.setAttribute("data-swarm", "live")');
+        expect(source).toContain('root.setAttribute("data-swarm", "fallback")');
+        expect(source).toContain('root.removeAttribute("data-swarm")');
     });
 });

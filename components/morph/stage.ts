@@ -380,8 +380,8 @@ vec3 morphPosition(out float scale, out int seg, out float t, out float flight) 
     p = rotY(p, flight * (aRand - 0.5) * 1.6);
     p.z += flight * (aRand - 0.5) * 3.0;
 
-    // At rest, a breath.
-    p += 0.018 * vec3(sin(uTime * 1.3 + aRand * 40.0), cos(uTime * 1.1 + aRand * 30.0), 0.0);
+    // At rest, a breath (scaled by uScatter so reduced motion stays completely still).
+    p += 0.018 * uScatter * vec3(sin(uTime * 1.3 + aRand * 40.0), cos(uTime * 1.1 + aRand * 30.0), 0.0);
 
     // The record turns.
     p = rotY(p, uTurn.y);
@@ -554,17 +554,27 @@ type Options = {
     fontFamily: string;
     /** Jump straight to the target (screenshots in slow, headless browsers). */
     snap?: boolean;
+    /** Optional prebuilt shapes (e.g. from `sceneShapesAsync`) to avoid one long sync build. */
+    shapes?: Shape[];
 };
 
 const PAPER = new THREE.Color("#f8ecdf");
 
-export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFamily, snap = false }: Options): Stage {
+/** How many particles the stage draws for this viewport. */
+export function stageParticleCount(w: number, h: number): number {
+    return Math.min(w, h) < 700 ? 10000 : 30000;
+}
+
+export function createStage(
+    canvas: HTMLCanvasElement,
+    { reducedMotion, fontFamily, snap = false, shapes: prebuilt }: Options,
+): Stage {
     const small = Math.min(window.innerWidth, window.innerHeight) < 700;
-    const n = small ? 14000 : 30000;
+    const n = stageParticleCount(window.innerWidth, window.innerHeight);
 
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance" });
     renderer.setClearColor(PAPER, 1);
-    const dpr = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 1.75);
+    const dpr = Math.min(window.devicePixelRatio || 1, small ? 1.25 : 1.75);
     renderer.setPixelRatio(dpr);
 
     const scene = new THREE.Scene();
@@ -574,7 +584,7 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
     // The six shapes, built once: the name, the four flagships' architectures, the
     // close. What changes later is the sequence — which of them sits where — and
     // that is read from the DOM, not from here.
-    const shapes = sceneShapes(n, fontFamily);
+    const shapes = prebuilt ?? sceneShapes(n, fontFamily);
     const attrs = shapeAttributes(shapes);
     if (attrs.pos.length !== SCENE_COUNT) {
         throw new Error(`the stage needs ${SCENE_COUNT} shapes, not ${attrs.pos.length}`);
@@ -630,7 +640,7 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
     // swarm, at the same moment, as the render pass, so the two share the objects.
     const progress = createProgress();
     const { uniforms, forceUniforms } = stageUniforms(progress, {
-        size: small ? 34 : 30,
+        size: small ? 35 : 30,
         pixelRatio: dpr,
         reducedMotion,
         stateSize,
@@ -670,8 +680,9 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
     const points = new THREE.Points(geo, material);
     scene.add(points);
 
-    // The wake starts at rest: no velocity, no offset.
-    renderer.setClearColor(0x000000, 1);
+    // The wake starts at rest: zero velocity and zero offset in all four channels
+    // (alpha = 0, because state.w holds the vertical particle offset oy).
+    renderer.setClearColor(0x000000, 0);
     for (const target of [stateRead, stateWrite]) {
         renderer.setRenderTarget(target);
         renderer.clear();
@@ -705,8 +716,8 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
         for (let i = 1; i < SCENE_COUNT - 1; i++) {
             off[i].set(wide ? halfW * 0.4 : 0, wide ? 0 : halfH * 0.36, 0);
         }
-        // The close: the name again, sitting lower and further back.
-        off[SCENE_COUNT - 1].set(0, wide ? -0.3 : 0.2, -1.5);
+        // The close: the name again, framed cleanly inside .ending-close-bay above SiteFooter.
+        off[SCENE_COUNT - 1].set(0, wide ? halfH * 0.69 : halfH * 0.15, wide ? -4.3 : -1.8);
         // Smaller dots on a small screen: the shapes are smaller, the swarm the same size.
         uniforms.uSize.value = (wide ? 30 : 21) * Math.max(0.75, Math.min(1.15, h / 900));
     };
@@ -715,11 +726,16 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
 
     // ── Input ────────────────────────────────────────────────────────────────
     const pointer = { x: 0, y: 0, active: false };
+    // Run the GPU force ping-pong pass only while the pointer is active or its wake
+    // is still settling (~3 s after pointerleave). Mobile touch devices and idle
+    // loads skip both force shader compilation and the extra FBO render pass.
+    let wakeFrames = 0;
     const onMove = (e: PointerEvent) => {
         if (e.pointerType === "touch") return;
         pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
         pointer.y = -((e.clientY / window.innerHeight) * 2 - 1);
         pointer.active = true;
+        wakeFrames = 180;
     };
     const onLeave = () => (pointer.active = false);
     window.addEventListener("pointermove", onMove, { passive: true });
@@ -740,15 +756,16 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
         const dt = Math.min((now - last) / 1000, 0.05);
         last = now;
         const u = uniforms;
-        u.uTime.value += dt;
-        // Ease towards the scroll's target; a little looser under reduced motion (snappier).
-        const k = snap ? 1 : 1 - Math.exp(-dt * (reducedMotion ? 14 : 4.5));
+        // Under reduced motion the clock stops and scroll progress snaps directly to
+        // its target, so every rest state is a genuinely still frame with zero drift.
+        const k = snap || reducedMotion ? 1 : 1 - Math.exp(-dt * 4.5);
         // The progress's own uniform is the one three reads, so easing it is the
         // swarm moving: there is no second copy to fall out of step.
         progress.ease(k);
 
         // A slow drift, and the camera leans with the mouse: the shapes are 3D.
         if (!reducedMotion) {
+            u.uTime.value += dt;
             cam.x += ((pointer.active ? pointer.x : 0) * 0.9 - cam.x) * k * 0.6;
             cam.y += ((pointer.active ? pointer.y : 0) * 0.6 - cam.y) * k * 0.6;
             camera.position.x = cam.x;
@@ -759,7 +776,8 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
         camera.updateMatrixWorld();
 
         // The mouse, on the z = 0 plane, through the camera that is actually there.
-        if (pointer.active) {
+        // Disabled under reduced motion so the scene remains a calm still.
+        if (!reducedMotion && pointer.active) {
             ndc.set(pointer.x, pointer.y);
             raycaster.setFromCamera(ndc, camera);
             if (raycaster.ray.intersectPlane(planeZ0, onPlane)) forceUniforms.uMouse.value.set(onPlane.x, onPlane.y);
@@ -767,24 +785,33 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
         } else {
             forceUniforms.uMouse.value.set(99, 99);
         }
-        forceUniforms.uMouseOn.value += ((pointer.active ? 1 : 0) - forceUniforms.uMouseOn.value) * k;
+        forceUniforms.uMouseOn.value = reducedMotion
+            ? 0
+            : forceUniforms.uMouseOn.value + ((pointer.active ? 1 : 0) - forceUniforms.uMouseOn.value) * k;
 
         // The force: the wake is integrated on the GPU, one texel per particle, and
-        // the swarm is then drawn with it.
-        forceUniforms.uState.value = stateRead.texture;
-        uniforms.uState.value = stateWrite.texture;
-        renderer.autoClear = false;
-        renderer.setRenderTarget(stateWrite);
-        renderer.render(forceScene, forceCamera);
-        renderer.setRenderTarget(null);
-        renderer.autoClear = true;
+        // the swarm is then drawn with it. Under reduced motion or while the wake is
+        // completely at rest (including all touch devices), the force pass is skipped.
+        const runForce = !reducedMotion && (pointer.active || wakeFrames > 0);
+        if (runForce) {
+            if (!pointer.active) wakeFrames--;
+            forceUniforms.uState.value = stateRead.texture;
+            uniforms.uState.value = stateWrite.texture;
+            renderer.autoClear = false;
+            renderer.setRenderTarget(stateWrite);
+            renderer.render(forceScene, forceCamera);
+            renderer.setRenderTarget(null);
+            renderer.autoClear = true;
+        }
 
         renderer.render(scene, camera);
 
-        // Next frame reads what this one wrote.
-        const swap = stateRead;
-        stateRead = stateWrite;
-        stateWrite = swap;
+        if (runForce) {
+            // Next frame reads what this one wrote.
+            const swap = stateRead;
+            stateRead = stateWrite;
+            stateWrite = swap;
+        }
 
         raf = requestAnimationFrame(tick);
     };

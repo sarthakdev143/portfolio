@@ -78,6 +78,35 @@ describe("Flagship", () => {
         },
     );
 
+    test.each(FLAGSHIP_IDS)(
+        "%s renders its 2D ProjectSchematic fallback inside the bay and polishes its case-study link",
+        (id) => {
+            const html = renderFlagship(id);
+            const scene = sceneFor(id);
+
+            // 2D fallback schematic sits inside the bay (not hidden from AT by aria-hidden)
+            expect(html).toContain('class="flagship-fallback"');
+            expect(html).not.toMatch(/aria-hidden="true"[^>]*class="flagship-stage-aperture/);
+            expect(html).toMatch(/class="flagship-fallback"><svg[^>]*role="img"[^>]*class="sch"/);
+
+            // Case-study .link-rule drops utility text-ink (so hover shifts to --color-blue)
+            // and isolates the arrow in an un-underlined inline-block span.
+            const linkMatch = new RegExp(`<a href="${scene.href}"[^>]*>[\\s\\S]*?</a>`).exec(html);
+            expect(linkMatch).not.toBeNull();
+            const linkHtml = linkMatch?.[0] ?? "";
+            expect(linkHtml).toContain("link-rule");
+            expect(linkHtml).toContain("inline-block");
+            expect(linkHtml).not.toMatch(/\btext-ink\b/);
+            expect(linkHtml).toMatch(/<span[^>]*aria-hidden="true"[^>]*class="[^"]*inline-block[^"]*no-underline[^"]*"[^>]*>→<\/span>/);
+        },
+    );
+
+    test("fallback schematics stay hidden until [data-swarm='fallback'] reveals them", () => {
+        const globals = readFileSync(path.resolve(__dirname, "../../app/globals.css"), "utf8");
+        expect(globals).toMatch(/\.flagship-fallback\s*\{[^}]*display:\s*none\s*;/);
+        expect(globals).toMatch(/\[data-swarm="fallback"\]\s+\.flagship-fallback\s*\{[^}]*display:\s*flex\s*;/);
+    });
+
     test("WebGL swarm desktop breakpoint stays aligned with CSS flagship desktop and mobile queries", () => {
         expect(WIDE_MIN_PX).toBe(1024);
 

@@ -3,7 +3,7 @@ import { EIGHTX_DIAGRAM, PROJECTS } from "@/lib/config";
 import { layoutDiagram } from "@/lib/schematic";
 import { FLAGSHIP_IDS } from "@/lib/roles";
 import { archShape, seedFor } from "./arch";
-import { NAME_WIDTH, SCENE_COUNT, shapeIndexFor, sceneShapes } from "./scenes";
+import { NAME_WIDTH, SCENE_COUNT, shapeIndexFor, sceneShapes, sceneShapesAsync } from "./scenes";
 
 // The name is sampled from a canvas (`textShape`, components/morph/shapes.ts:118)
 // and the test environment has none: `vitest.config.ts:6` is `environment: "node"`,
@@ -71,13 +71,24 @@ describe("sceneShapes", () => {
 
   test("the name is the name", () => {
     // The name's lines are private to the module, so the text is pinned by
-    // behaviour: what the fake canvas was asked to write. The name is built
-    // twice — the name and the close (`scenes.ts:86` and `:93`) — so the list
-    // holds four entries and the set holds the two lines.
+    // behaviour: what the fake canvas was asked to write. The name is rasterized
+    // once and shared with the close, so the drawn lines hold the two lines.
     const drawn: string[] = [];
     fakeCanvas(drawn);
     sceneShapes(50, "Archivo");
     expect([...new Set(drawn)]).toEqual(["SARTHAK", "PARULEKAR"]);
+  });
+
+  test("sceneShapesAsync produces the exact same six shapes as sceneShapes", async () => {
+    fakeCanvas();
+    const sync = sceneShapes(200, "Archivo");
+    const asyncShapes = await sceneShapesAsync(200, "Archivo");
+    expect(asyncShapes).toHaveLength(sync.length);
+    for (let i = 0; i < sync.length; i++) {
+      expect(Array.from(asyncShapes[i].pos)).toEqual(Array.from(sync[i].pos));
+      expect(Array.from(asyncShapes[i].ink)).toEqual(Array.from(sync[i].ink));
+      expect(Array.from(asyncShapes[i].spin)).toEqual(Array.from(sync[i].spin));
+    }
   });
 
   test("the name is drawn in a box 9.2 world units wide", () => {

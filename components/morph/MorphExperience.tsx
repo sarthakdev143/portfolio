@@ -40,11 +40,24 @@ export default function MorphExperience({ children }: { children?: ReactNode }):
             await Promise.race([document.fonts.ready, after(4000)]);
             const family = getComputedStyle(document.documentElement).getPropertyValue("--font-display").trim() || "sans-serif";
             await Promise.race([document.fonts.load(`900 100px ${family}`).catch(() => undefined), after(2000)]);
-            const { createStage, orderFromScenes, sceneForBounds } = await import("./stage");
+            const [{ createStage, orderFromScenes, sceneForBounds, stageParticleCount }, { sceneShapesAsync }] =
+                await Promise.all([import("./stage"), import("./scenes")]);
+            if (disposed) return;
+            const n = stageParticleCount(window.innerWidth, window.innerHeight);
+            const shapes = await sceneShapesAsync(n, family);
+            await after(0);
             if (disposed) return;
             const snap = new URLSearchParams(window.location.search).has("snap");
-            stage = createStage(canvas, { reducedMotion: reduced, fontFamily: family, snap });
-            gsap.to(canvas, { opacity: 1, duration: 1.2, ease: "power2.out" });
+            stage = createStage(canvas, { reducedMotion: reduced, fontFamily: family, snap, shapes });
+            root.setAttribute("data-swarm", "live");
+            if (reduced) {
+                gsap.set(canvas, { opacity: 1 });
+            } else {
+                gsap.to(canvas, { opacity: 1, duration: 1.2, ease: "power2.out" });
+            }
+
+            await after(0);
+            if (disposed) return;
 
             // The swarm reads the page: the scene sections, their order, and
             // where the hand-overs fall. It does the reading itself, so the
@@ -86,15 +99,16 @@ export default function MorphExperience({ children }: { children?: ReactNode }):
                     scrollTrigger: { trigger: close, start: "top 70%", end: "top 10%", scrub: 0.8 },
                 });
             });
-            ScrollTrigger.refresh();
         })().catch((error: unknown) => {
             // The swarm is a layer over the page: a failure here must not take the
-            // page with it — but it must not be silent either.
+            // page with it — reveal the 2D schematics in its place, and stay loud in logs.
+            if (!disposed) root.setAttribute("data-swarm", "fallback");
             console.error("[morph] the swarm did not start", error);
         });
 
         return () => {
             disposed = true;
+            root.removeAttribute("data-swarm");
             // ScrollTrigger's refresh listener is global: gsap keeps it in a
             // module-level array and a context does not track it, so the swarm
             // takes its own listener off by hand. Left on, it holds a closure

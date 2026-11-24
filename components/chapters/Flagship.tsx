@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
+import { diagramFor } from "@/lib/caseStudies";
 import { EIGHTX_DIAGRAM, EXPERIENCE_DATA, PROJECTS } from "@/lib/config";
 import { SCENES, type SceneCopy, type SceneStat } from "@/lib/copy";
 import type { FlagshipId } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import MagneticButton from "@/components/print/MagneticButton";
+import ProjectSchematic from "@/components/ProjectSchematic";
 import ChapterLabel, { CHAPTER_NAMES } from "./ChapterLabel";
 import ChapterTitle from "./ChapterTitle";
 import ChapterFooter from "./ChapterFooter";
@@ -146,7 +148,7 @@ export default function Flagship({ id }: { id: FlagshipId }) {
                 </div>
 
                 <div className="flagship-stage">
-                    <Stage no={no} scene={scene} />
+                    <Stage id={id} no={no} scene={scene} />
                 </div>
 
                 <div className={cn("flagship-text flagship-sheet-lower", rowB)}>
@@ -226,8 +228,8 @@ function Metrics({ metrics }: { metrics: Metric[] }) {
 
 /** Open architectural bay for the live WebGL swarm behind the page.
  *  Zero opaque card fill so the particle architecture shines directly through on paper;
- *  the scene's verified number, architecture line and case-study link anchor at the foot. */
-function Stage({ no, scene }: { no: ReactNode; scene: SceneCopy }) {
+ *  when WebGL is unavailable ([data-swarm="fallback"]), the 2D schematic stands in here. */
+function Stage({ id, no, scene }: { id: FlagshipId; no: ReactNode; scene: SceneCopy }) {
     const keepCase = scene.name !== scene.name.toUpperCase() && scene.name === scene.name.toLowerCase();
     return (
         <figure className="flagship-stage-frame">
@@ -242,7 +244,11 @@ function Stage({ no, scene }: { no: ReactNode; scene: SceneCopy }) {
                         <span className="t-label">Architecture</span>
                     </div>
                 </div>
-                <div aria-hidden="true" className="flagship-stage-aperture flex-1" />
+                <div className="flagship-stage-aperture flex min-h-0 flex-1 flex-col">
+                    <div className="flagship-fallback">
+                        <ProjectSchematic diagram={diagramFor(id)} />
+                    </div>
+                </div>
                 <CropMarks />
             </div>
 
@@ -259,11 +265,13 @@ function Stage({ no, scene }: { no: ReactNode; scene: SceneCopy }) {
                         </div>
                         <a
                             href={scene.href}
-                            className="link-rule inline-flex shrink-0 items-center gap-1.5 pb-0.5 text-[15px] font-semibold text-ink"
+                            className="link-rule inline-block shrink-0 pb-0.5 text-[15px] font-semibold"
                         >
                             Read the full case study
                             <span className="sr-only"> for {scene.name}</span>
-                            <span aria-hidden="true"> →</span>
+                            <span aria-hidden="true" className="ml-1.5 inline-block no-underline">
+                                →
+                            </span>
                         </a>
                     </div>
                     <p className="flagship-scene-line mt-4">{scene.line}</p>

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { ARCH_HEIGHT, ARCH_WIDTH } from "./arch";
 import { NAME_WIDTH, SCENE_COUNT, shapeIndexFor, sceneShapes } from "./scenes";
@@ -196,6 +198,25 @@ describe("the shared shader chunk", () => {
         // order is declared, and the one place morphPosition reads it.
         expect(morph).toMatch(/uniform\s+int\s+uOrder\[\s*6\s*\]/);
         expect(morph).toMatch(/uOrder\[\s*seg\s*\]/);
+    });
+
+    test("reduced motion zeroes uScatter and silences the idle breath term", () => {
+        // When prefers-reduced-motion is set, uScatter is 0 and the idle breath
+        // term scales by uScatter so particles hold a calm still frame.
+        const normal = stageUniforms();
+        expect(normal.uniforms.uScatter.value).toBe(1);
+        expect(normal.forceUniforms.uScatter).toBe(normal.uniforms.uScatter);
+
+        const reduced = stageUniforms(createProgress(), { reducedMotion: true });
+        expect(reduced.uniforms.uScatter.value).toBe(0);
+        expect(reduced.forceUniforms.uScatter.value).toBe(0);
+
+        expect(morph).toMatch(/0\.018\s*\*\s*uScatter\s*\*\s*vec3/);
+
+        // The wake RGBA float texture holds (vx, vy, ox, oy), so its clear color must
+        // carry alpha 0 — otherwise every particle starts with oy = 1 and oscillates.
+        const source = readFileSync(path.resolve(__dirname, "stage.ts"), "utf8");
+        expect(source).toContain("renderer.setClearColor(0x000000, 0)");
     });
 });
 

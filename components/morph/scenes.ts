@@ -81,17 +81,36 @@ function isFlagship(scene: string): scene is FlagshipId {
  */
 export function sceneShapes(n: number, fontFamily: string): Shape[] {
     assertSceneCount();
-    const name = (): Shape => textShape(n, NAME_LINES, fontFamily, NAME_WIDTH, NAME_SEED);
+    // Build the name once and reuse the immutable buffers for the close (scene 5)
+    // so the 2D canvas rasterization and shuffle only run once per page load.
+    const name = textShape(n, NAME_LINES, fontFamily, NAME_WIDTH, NAME_SEED);
     return [
-        name(),
+        name,
         ...FLAGSHIP_IDS.map((id) => {
             const diagram = diagramFor(id);
             // The seed is the slug, never the slot: the same project draws the
             // same field wherever it sits.
             return archShape(n, diagram, layoutDiagram(diagram), seedFor(id));
         }),
-        name(),
+        name,
     ];
+}
+
+/**
+ * Same six shapes as `sceneShapes`, yielding a macrotask between each shape so
+ * mobile CPUs never block the main thread for one long task during WebGL warmup.
+ */
+export async function sceneShapesAsync(n: number, fontFamily: string): Promise<Shape[]> {
+    assertSceneCount();
+    const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    const name = textShape(n, NAME_LINES, fontFamily, NAME_WIDTH, NAME_SEED);
+    const flagships: Shape[] = [];
+    for (const id of FLAGSHIP_IDS) {
+        await tick();
+        const diagram = diagramFor(id);
+        flagships.push(archShape(n, diagram, layoutDiagram(diagram), seedFor(id)));
+    }
+    return [name, ...flagships, name];
 }
 
 // ── The mapping ──────────────────────────────────────────────────────────────
