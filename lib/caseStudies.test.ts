@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CASE_STUDIES, caseStudyFor, caseStudyPath, nextCaseStudy } from "./caseStudies";
+import { CASE_STUDIES, caseStudyFor, caseStudyPath, diagramFor, nextCaseStudy } from "./caseStudies";
+import { describe as describeDiagram } from "@/lib/schematic";
 import { FLAGSHIP_IDS } from "./roles";
 import { PERSON_ID, caseStudyJsonLd } from "./seo";
 import { SITE_CONFIG } from "./config";
@@ -32,10 +33,21 @@ describe("case studies", () => {
         }
     });
 
-    it("prints a still that exists, with real alt text", () => {
-        for (const c of CASE_STUDIES) {
-            expect(existsSync(join(process.cwd(), "public", c.image.src)), c.image.src).toBe(true);
-            expect(c.image.alt.length).toBeGreaterThan(40);
+    it("the old plate art is gone", () => {
+        expect(existsSync(join(process.cwd(), "public", "scenes"))).toBe(false);
+    });
+
+    it("the still frame is the schematic, so a case study carries no plate image", () => {
+        for (const cs of CASE_STUDIES) {
+            expect("image" in cs).toBe(false);
+        }
+    });
+
+    it("the schematic's own sentence is the text alternative", () => {
+        for (const cs of CASE_STUDIES) {
+            const alt = describeDiagram(diagramFor(cs.slug));
+            expect(alt.length, cs.slug).toBeGreaterThan(40);
+            expect(alt, cs.slug).toMatch(/\w/);
         }
     });
 
@@ -86,6 +98,7 @@ describe("case study JSON-LD", () => {
             const url = `${SITE_CONFIG.url}${caseStudyPath(c.slug)}`;
             expect(article["@type"]).toBe("Article");
             expect(article.url).toBe(url);
+            expect(article.image).toBe(`${SITE_CONFIG.url}${caseStudyPath(c.slug)}/opengraph-image`);
             expect(article.author).toEqual({ "@id": PERSON_ID });
             expect(crumbs.itemListElement).toEqual([
                 { "@type": "ListItem", position: 1, name: SITE_CONFIG.name, item: SITE_CONFIG.url },

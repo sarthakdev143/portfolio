@@ -4,8 +4,9 @@
 // a link someone shares) lands on, so they say plainly what each thing is and go one
 // level deeper. Every claim here comes from the verified facts behind the site copy:
 // no new numbers, dates or outcomes. Voice: Sarthak's, first person, as on the site.
-import { EXPERIENCE_DATA, PROJECTS } from "./config";
+import { EIGHTX_DIAGRAM, EXPERIENCE_DATA, PROJECTS } from "./config";
 import type { FlagshipId } from "./roles";
+import type { Diagram } from "./schematic";
 
 export type CaseSection = {
     heading: string;
@@ -24,13 +25,12 @@ export type CaseStudy = {
     description: string;
     /** The mono line over the headline. */
     kicker: string;
-    /** The page's <h1>, starting with the project's name; the *starred* phrase is the serif accent. */
+    /** The page's <h1>, starting with the project's name; the *starred* phrase is the accent. */
     headline: string;
     lede: string;
     facts: { label: string; value: string }[];
     sections: CaseSection[];
     stack: readonly string[];
-    image: { src: string; width: number; height: number; alt: string };
     links: { href: string; label: string }[];
     /** For the preview card (opengraph-image): two short lines and a proof line. */
     card: { line1: string; line2: string; proof: string };
@@ -107,12 +107,6 @@ export const CASE_STUDIES: CaseStudy[] = [
             },
         ],
         stack: job8x.techStack,
-        image: {
-            src: "/scenes/8x.webp",
-            width: 1323,
-            height: 992,
-            alt: "Chat bubbles printed in blue halftone, settled into a single inbox column, each ticket stamped with an orange category tag.",
-        },
         links: [],
         // Brand casing: "8x", never "8X", even in a capitals line.
         card: { line1: "8x: THE TRIAL BECAME", line2: "the job.", proof: "273 merged PRs in 23 days." },
@@ -159,12 +153,6 @@ export const CASE_STUDIES: CaseStudy[] = [
             },
         ],
         stack: project("downbeat").tech,
-        image: {
-            src: "/scenes/downbeat.webp",
-            width: 917,
-            height: 1104,
-            alt: 'A vinyl record printed in blue and orange halftone, ringed by the bars of a waveform: "Beyond the Hours", the song Downbeat was built around.',
-        },
         links: [{ href: project("downbeat").link, label: "Open the live app" }],
         card: { line1: "DOWNBEAT: SONG IN,", line2: "music video out.", proof: "Cuts on the beat, in your browser." },
     },
@@ -218,12 +206,6 @@ export const CASE_STUDIES: CaseStudy[] = [
             },
         ],
         stack: ["TypeScript", "Bun", "opencode", "Docker", "GitHub API", "GitHub Actions"],
-        image: {
-            src: "/scenes/oss-scout.webp",
-            width: 1323,
-            height: 992,
-            alt: "A magnifying glass printed in blue halftone over a page of abstract code: five fixed lines each carry an orange tick in the margin, and a pull request card with an orange check sits in the corner.",
-        },
         links: [{ href: project("oss-scout").link, label: "Read the source" }],
         card: { line1: "OSS-SCOUT: FIXES THAT", line2: "prove themselves.", proof: "Merged at OWASP: cve-lite-cli." },
     },
@@ -267,12 +249,6 @@ export const CASE_STUDIES: CaseStudy[] = [
             },
         ],
         stack: ["Python", "FastAPI", "APScheduler", "FFmpeg", "Deepgram", "YouTube Data & Analytics APIs", "SQLite"],
-        image: {
-            src: "/scenes/doomscroller.webp",
-            width: 923,
-            height: 1110,
-            alt: "Five phones printed in blue halftone, fanned out like a hand of cards. Each screen plays a generated Short: a soft orange shape, two lines of captions with the spoken word in orange, and a progress bar.",
-        },
         links: [{ href: project("doomscroller").link, label: "Read the source" }],
         // Wide capitals: "DOOMSCROLLER" alone already fills most of the line.
         card: { line1: "DOOMSCROLLER:", line2: "posts, then learns.", proof: "1,100+ tests. Several channels." },
@@ -283,6 +259,11 @@ export const caseStudyPath = (slug: string) => `/work/${slug}`;
 
 export function caseStudyFor(slug: string): CaseStudy | undefined {
     return CASE_STUDIES.find((c) => c.slug === slug);
+}
+
+/** The 2D schematic that stands as a case study's still frame. */
+export function diagramFor(slug: string): Diagram {
+    return slug === "8x" ? EIGHTX_DIAGRAM : project(slug).diagram;
 }
 
 /** The case study after this one, wrapping round, for the "next" link. */

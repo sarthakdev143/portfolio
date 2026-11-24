@@ -121,7 +121,7 @@ export function caseStudyJsonLd(c: CaseStudy) {
                 description: c.description,
                 url,
                 mainEntityOfPage: url,
-                image: `${SITE_CONFIG.url}${c.image.src}`,
+                image: `${SITE_CONFIG.url}${caseStudyPath(c.slug)}/opengraph-image`,
                 inLanguage: "en",
                 author: { "@id": PERSON_ID },
                 publisher: { "@id": PERSON_ID },

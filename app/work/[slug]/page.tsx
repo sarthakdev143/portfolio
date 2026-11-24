@@ -1,14 +1,15 @@
 // app/work/[slug]/page.tsx
 // A flagship's case study: the long version of its chapter, on a page of its own that
 // a search or a shared link can land on. Static, server-rendered, no scenes and no
-// check-in: the printed still stands in for the 3D plate, and the copy is
+// check-in: the 2D schematic stands as the still frame, and the copy is
 // lib/caseStudies (verified facts only).
 import type { Metadata } from "next";
-import Image from "next/image";
 import { notFound } from "next/navigation";
 import { SITE_CONFIG } from "@/lib/config";
-import { CASE_STUDIES, caseStudyFor, caseStudyPath, nextCaseStudy, type CaseSection } from "@/lib/caseStudies";
+import { CASE_STUDIES, caseStudyFor, caseStudyPath, diagramFor, nextCaseStudy, type CaseSection } from "@/lib/caseStudies";
+import { KIND_LABEL, layoutDiagram } from "@/lib/schematic";
 import { caseStudyJsonLd, serializeJsonLd } from "@/lib/seo";
+import ProjectSchematic from "@/components/ProjectSchematic";
 import ChapterLabel from "@/components/chapters/ChapterLabel";
 import { Caps, Headline, Kicker } from "@/components/chapters/Framing";
 import RegistrationMark from "@/components/print/RegistrationMark";
@@ -52,7 +53,9 @@ export default async function CaseStudyPage({ params }: Props) {
     if (!c) notFound();
     const no = String(CASE_STUDIES.indexOf(c) + 1).padStart(2, "0");
     const next = nextCaseStudy(c.slug);
-    const wide = c.image.width > c.image.height;
+    const diagram = diagramFor(c.slug);
+    const { w, h } = layoutDiagram(diagram);
+    const wide = w > h;
 
     return (
         <>
@@ -65,7 +68,7 @@ export default async function CaseStudyPage({ params }: Props) {
                     <div className="mt-10 grid grid-cols-1 gap-y-12 lg:mt-14 lg:grid-cols-12 lg:gap-x-12">
                         <header className={wide ? "lg:col-span-6" : "lg:col-span-7"}>
                             <Kicker text={c.kicker} />
-                            <h1 className="t-chapter mt-4">
+                            <h1 className="t-chapter mt-4 lg:text-[clamp(52px,6vw,92px)]">
                                 <Headline text={c.headline} />
                             </h1>
                             <p className="t-lede mt-8">{c.lede}</p>
@@ -81,21 +84,22 @@ export default async function CaseStudyPage({ params }: Props) {
                             )}
                         </header>
 
-                        <figure className={wide ? "lg:col-span-6" : "lg:col-span-5"}>
-                            <div className="relative overflow-hidden border-2 border-ink bg-sheet shadow-[8px_8px_0_var(--color-orange)]">
-                                <Image
-                                    src={c.image.src}
-                                    width={c.image.width}
-                                    height={c.image.height}
-                                    alt={c.image.alt}
-                                    priority
-                                    sizes="(min-width: 1024px) 45vw, 100vw"
-                                    className="h-auto w-full"
-                                />
-                                <RegistrationMark size={22} className="absolute bottom-4 right-4 text-ink/60" />
+                        <figure className={wide ? "lg:col-span-6 lg:self-start" : "lg:col-span-5 lg:self-start"}>
+                            <div className="overflow-hidden border-2 border-ink bg-sheet shadow-[8px_8px_0_var(--color-orange)]">
+                                <div className="flex items-center justify-between gap-4 border-b-[1.5px] border-ink px-4 py-3 sm:px-6">
+                                    <span className="t-label t-label-ink">
+                                        Architecture
+                                        <span className="t-slash" aria-hidden="true">/</span>
+                                        {KIND_LABEL[diagram.kind]}
+                                    </span>
+                                    <RegistrationMark size={16} className="shrink-0 text-ink/60" />
+                                </div>
+                                <div className="idx-card-body p-5 sm:p-7">
+                                    <ProjectSchematic diagram={diagram} draw />
+                                </div>
                             </div>
                             <figcaption className="t-label mt-4">
-                                <Caps text={`Plate ${no} · ${c.name}, printed`} />
+                                <Caps text={`Fig. ${no} · ${c.name} — ${diagram.caption}`} />
                             </figcaption>
                         </figure>
                     </div>
