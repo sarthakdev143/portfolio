@@ -14,7 +14,7 @@ const COPY = ENDING_COPY;
 
 export default function Ending() {
     return (
-        <section id="contact" aria-labelledby="contact-title" className="ending">
+        <section id="contact" data-scene="close" aria-labelledby="contact-title" className="ending">
             <div className="wrap py-[clamp(72px,11vw,168px)]">
                 <div className="flex items-center gap-4">
                     <p className="t-label t-label-ink shrink-0">

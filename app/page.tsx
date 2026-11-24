@@ -6,6 +6,7 @@ import Seam from "@/components/print/Seam";
 import Ending from "@/components/ending/Ending";
 import SiteFooter from "@/components/SiteFooter";
 import TerminalHost from "@/components/terminal/TerminalHost";
+import MorphExperience from "@/components/morph/MorphExperience";
 import { profilePageJsonLd, serializeJsonLd } from "@/lib/seo";
 
 // One page, server-rendered with every chapter in it. The opening is the same for
@@ -21,11 +22,16 @@ export default function Home() {
             {/* Focusable (not in the tab order) so focus lands here when the check-in
                 closes, not on <body> (components/checkin/scrollLock settleFocus). */}
             <main tabIndex={-1}>
-                <OpeningFlow />
-                <Seam />
-                <Path />
-                <Seam />
-                <Ending />
+                {/* The swarm: one field of particles behind the whole page. It reads
+                    the scene order from the DOM, so it follows the chapters a role
+                    re-orders. */}
+                <MorphExperience>
+                    <OpeningFlow />
+                    <Seam />
+                    <Path />
+                    <Seam />
+                    <Ending />
+                </MorphExperience>
             </main>
             <SiteFooter />
             {/* The terminal easter egg: nothing on the page until ` or the footer's link. */}

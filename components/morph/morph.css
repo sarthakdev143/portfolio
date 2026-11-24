@@ -1,4 +1,4 @@
-/* components/morph/morph.css: the prototype's own type and cursor. */
+/* components/morph/morph.css: the scene's own type. */
 
 .mx-title {
   font-family: var(--font-display), sans-serif;
@@ -52,39 +52,6 @@
   font-size: clamp(52px, 6.5vw, 104px);
   line-height: 0.85;
   color: var(--color-ink);
-}
-
-/* A dot that trails the pointer and opens into a ring over links. */
-.mx-cursor {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 60;
-  display: none;
-  width: 14px;
-  height: 14px;
-  margin: -7px 0 0 -7px;
-  border-radius: 999px;
-  background: var(--color-orange);
-  mix-blend-mode: multiply;
-  pointer-events: none;
-  opacity: 0;
-  transition:
-    opacity 0.3s,
-    width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
-    height 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
-    margin 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
-    background-color 0.3s;
-}
-.mx-cursor[data-on="1"] {
-  opacity: 1;
-}
-.mx-cursor[data-hot="1"] {
-  width: 64px;
-  height: 64px;
-  margin: -32px 0 0 -32px;
-  background: transparent;
-  border: 1.5px solid var(--color-ink);
 }
 
 /* "Keep going": a line that draws down, over and over. */

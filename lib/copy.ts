@@ -1,12 +1,15 @@
 import type { CheckinInput } from "@/lib/checkin/schema";
 import type { Step } from "@/lib/checkin/flow";
 import type { SheetRow } from "@/lib/checkin/sheet";
-import type { Role } from "@/lib/roles";
+import type { FlagshipId, Role } from "@/lib/roles";
+import { EIGHTX_DIAGRAM, PROJECTS } from "@/lib/config";
+import { CASE_STUDIES, caseStudyPath, type CaseStudy } from "@/lib/caseStudies";
 
 // The site's spoken copy, in one place so the words can be checked against the spec.
-// Opening (Task 6), check-in (Task 7), the role paths' chapter framing and closing
-// lines (Task 8), and the ending, its message form and the privacy note (Task 14).
-// Every claim traces to lib/config.ts or the verified fact sheet.
+// Opening (Task 6), check-in (Task 7), the swarm's scene copy (Task 8), the role
+// paths' chapter framing and closing lines (Task 8), and the ending, its message
+// form and the privacy note (Task 14). Every claim traces to lib/config.ts or the
+// verified fact sheet.
 
 /** The first word of a name: how the host addresses someone ("Priya Sharma" → "Priya"). */
 export function firstName(name: string | null | undefined): string {
@@ -161,6 +164,83 @@ export const OPENING_COPY = {
     headline: { lines: ["I build", "things that"], accent: "run themselves", end: "." },
     proof: ["Full-stack & AI engineer.", "Four startups in, still shipping."],
 } as const;
+
+// ── The scenes ───────────────────────────────────────────────────────────────
+//
+// The swarm holds six shapes: the name, one architecture per flagship, and the
+// close. The words that go with the four flagships live here, so the site has
+// one copy of them.
+//
+// The scene's one line is the diagram's own **caption** — the one line the site
+// already writes about that architecture, in the same object as the diagram the
+// swarm draws — so the scene's text and the swarm's geometry cannot drift apart.
+
+/** A scene's number: a count to count up to, or a word printed as it is. */
+export type SceneStat = { to: number; prefix?: string; suffix?: string; text?: string; label: string };
+
+/** One flagship's scene: the shape the swarm draws, and the words beside it. */
+export type SceneCopy = { id: FlagshipId; name: string; line: string; stat: SceneStat; href: string };
+
+/** A flagship's case study, by slug. It throws rather than guess a name. */
+function caseStudyOf(slug: FlagshipId): CaseStudy {
+    const found = CASE_STUDIES.find((c) => c.slug === slug);
+    if (!found) throw new Error(`no case study for the flagship "${slug}"`);
+    return found;
+}
+
+/**
+ * A flagship's diagram caption.
+ *
+ * "8x" is not a project — it is an experience entry — so its diagram lives
+ * beside PROJECTS, not in it (lib/config.ts:353-357). The other three are
+ * projects, found by slug.
+ */
+function captionOf(slug: FlagshipId): string {
+    if (slug === "8x") return EIGHTX_DIAGRAM.caption;
+    const project = PROJECTS.find((p) => p.slug === slug);
+    if (!project) throw new Error(`no project with the slug "${slug}"`);
+    return project.diagram.caption;
+}
+
+/**
+ * The four flagship scenes, in the order the swarm holds them.
+ *
+ * Every number is the site's own, and every one has a source:
+ * 8x — 273 merged PRs in 23 days (lib/config.ts:43-44; lib/caseStudies.ts:59);
+ * Downbeat — about 3 seconds to find the beats (lib/caseStudies.ts:139);
+ * OSS-Scout — the first PR merged at OWASP (lib/config.ts:178);
+ * Doomscroller — 1,100+ tests (lib/config.ts:156).
+ */
+export const SCENES: SceneCopy[] = [
+    {
+        id: "8x",
+        name: caseStudyOf("8x").name,
+        line: captionOf("8x"),
+        stat: { to: 273, label: "merged PRs in 23 days" },
+        href: caseStudyPath("8x"),
+    },
+    {
+        id: "downbeat",
+        name: caseStudyOf("downbeat").name,
+        line: captionOf("downbeat"),
+        stat: { to: 3, prefix: "~", suffix: " s", label: "to find every beat" },
+        href: caseStudyPath("downbeat"),
+    },
+    {
+        id: "oss-scout",
+        name: caseStudyOf("oss-scout").name,
+        line: captionOf("oss-scout"),
+        stat: { to: 0, text: "OWASP", label: "merged upstream" },
+        href: caseStudyPath("oss-scout"),
+    },
+    {
+        id: "doomscroller",
+        name: caseStudyOf("doomscroller").name,
+        line: captionOf("doomscroller"),
+        stat: { to: 1100, suffix: "+", label: "automated tests" },
+        href: caseStudyPath("doomscroller"),
+    },
+];
 
 // ── The role paths ────────────────────────────────────────────────────────────
 //
