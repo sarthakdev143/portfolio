@@ -1,0 +1,94 @@
+// components/morph/force.ts
+// The cursor is a force on a running system, not a push on a decoration.
+//
+// A particle near the cursor is not "moved away from the cursor" — it is pushed by a
+// field. The field has a radial part (the shove) and a tangential part (the swirl, so
+// the disturbance reads as a vortex and not as a hole punched in the shape), it falls
+// off smoothly with distance, and its size is scaled by the particle's depth so the
+// same disturbance covers the same distance *on screen* at every depth.
+//
+// What the field returns is a *target* displacement — where the particle wants to be,
+// not where it is. A spring-damper carries it there, so the wake trails the cursor
+// and settles behind it instead of snapping to it every frame.
+//
+// The module is pure: no DOM, no WebGL, no clock, no randomness. `stage.ts` runs the
+// same function on the GPU; the numbers here are the shader's constants.
+
+/** How the field behaves. */
+export type ForceParams = {
+    radius: number;    // world units, relative to the scene's scale
+    strength: number;  // how hard the flow is pushed
+    swirl: number;     // the tangential share of the push
+    damping: number;   // 0..1, how fast the wake settles
+    spring: number;    // how hard the particle returns to rest
+};
+
+/** The tuned constants. The shader's uniforms are fed from these. */
+export const FORCE: ForceParams = {
+    radius: 1.3,
+    strength: 0.55,
+    swirl: 0.35,
+    damping: 0.88,
+    spring: 0.06,
+};
+
+/** Where the camera sits, looking at the origin. The depth factor is relative to it. */
+export const CAMERA_Z = 11;
+
+/** A displacement, in world units. */
+export type ForceOffset = { dx: number; dy: number };
+
+/** A particle's wake: its velocity, and its offset from the shape it belongs to. */
+export type ForceState = { vx: number; vy: number; ox: number; oy: number };
+
+/** GLSL's smoothstep, to the letter: t = clamp((x - e0) / (e1 - e0), 0, 1); t * t * (3 - 2t). */
+function smoothstep(edge0: number, edge1: number, x: number): number {
+    const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+}
+
+/**
+ * The force the cursor exerts on a particle at (px, py, pz), with the cursor at
+ * (mx, my) on the z = 0 plane.
+ *
+ * The result is the *target* displacement. The spring and the damping carry the
+ * particle there; see `integrate`.
+ */
+export function repulsion(
+    px: number,
+    py: number,
+    pz: number,
+    mx: number,
+    my: number,
+    p: ForceParams,
+): ForceOffset {
+    const dx = px - mx;
+    const dy = py - my;
+    // The cursor can sit exactly on a particle; the guard keeps the direction finite.
+    const dist = Math.max(Math.sqrt(dx * dx + dy * dy), 1e-4);
+    if (dist > p.radius) return { dx: 0, dy: 0 };
+    const fall = smoothstep(p.radius, 0, dist);
+    // A particle further from the camera needs a bigger *world* push to move the same
+    // number of pixels: a push of d at distance D covers f * d / D on screen.
+    const depth = (CAMERA_Z - pz) / CAMERA_Z;
+    const radial = fall * p.strength * depth;
+    const swirl = fall * p.swirl * depth;
+    return {
+        dx: (dx / dist) * radial - (dy / dist) * swirl,
+        dy: (dy / dist) * radial + (dx / dist) * swirl,
+    };
+}
+
+/**
+ * One frame of the spring-damper that carries a particle to its target.
+ *
+ *     velocity = (velocity + (target - offset) * spring) * damping
+ *     offset  += velocity
+ *
+ * The spring appears exactly once, here: the field above returns the target alone.
+ */
+export function integrate(state: ForceState, target: ForceOffset, p: ForceParams): ForceState {
+    const vx = (state.vx + (target.dx - state.ox) * p.spring) * p.damping;
+    const vy = (state.vy + (target.dy - state.oy) * p.spring) * p.damping;
+    return { vx, vy, ox: state.ox + vx, oy: state.oy + vy };
+}

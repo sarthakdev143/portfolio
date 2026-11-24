@@ -4,19 +4,19 @@
 // print: round dots in blue and fluo orange, multiplied onto the paper so overlapping
 // inks darken the way overprinted ink does.
 import * as THREE from "three";
+import { CAMERA_Z, FORCE } from "./force";
 import { galaxyShape, inboxShape, magnifierShape, phonesShape, textShape, vinylShape, type Shape } from "./shapes";
 
 export const SCENES = 6; // name, 8x, Downbeat, OSS-Scout, Doomscroller, close
 
-const vertex = /* glsl */ `
+/** Where every particle is, before the cursor touches it. Shared by the render pass
+ *  and the force pass, so the force acts on the position that is drawn. */
+const morph = /* glsl */ `
 uniform float uProgress;
 uniform float uTime;
 uniform float uSpin;
-uniform float uSize;
-uniform float uPixelRatio;
 uniform float uScatter;
-uniform vec2 uMouse;
-uniform float uMouseOn;
+uniform vec2 uTurn;
 uniform vec3 uOffset[6];
 uniform float uScale[6];
 
@@ -26,13 +26,9 @@ attribute vec3 aP2;
 attribute vec3 aP3;
 attribute vec3 aP4;
 attribute vec3 aP5;
-attribute vec3 aInkA;
-attribute vec3 aInkB;
 attribute float aRand;
 attribute float aSpin;
-
-varying float vInk;
-varying float vAlpha;
+attribute float aIndex;
 
 vec3 rotY(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }
 vec3 rotX(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }
@@ -52,21 +48,14 @@ vec3 shapeAt(int i) {
     return p * uScale[i] + uOffset[i];
 }
 
-float inkAt(int i) {
-    if (i == 0) return aInkA.x;
-    if (i == 1) return aInkA.y;
-    if (i == 2) return aInkA.z;
-    if (i == 3) return aInkB.x;
-    if (i == 4) return aInkB.y;
-    return aInkB.z;
-}
-
-void main() {
+/** The particle's place in the world: the morph, the flight, the breath, the turn.
+ *  \`scale\` is the size of the scene it is in — the force's radius is relative to it. */
+vec3 morphPosition(out float scale, out int seg, out float t, out float flight) {
     float pr = clamp(uProgress, 0.0, 5.0);
-    int seg = int(min(floor(pr), 4.0));
+    seg = int(min(floor(pr), 4.0));
     float f = pr - float(seg);
     // Each particle leaves at its own moment, so the shape peels apart and re-forms.
-    float t = clamp((f - aRand * 0.35) / 0.65, 0.0, 1.0);
+    t = clamp((f - aRand * 0.35) / 0.65, 0.0, 1.0);
     t = t * t * (3.0 - 2.0 * t);
 
     vec3 a = shapeAt(seg);
@@ -74,7 +63,7 @@ void main() {
     vec3 p = mix(a, b, t);
 
     // In flight: thrown wide, swirled, then pulled into the next form.
-    float flight = sin(t * 3.14159) * uScatter;
+    flight = sin(t * 3.14159) * uScatter;
     vec3 n = vec3(
         sin(p.y * 1.3 + uTime * 0.7 + aRand * 6.0),
         sin(p.z * 1.7 + uTime * 0.5 + aRand * 4.0),
@@ -87,11 +76,72 @@ void main() {
     // At rest, a breath.
     p += 0.018 * vec3(sin(uTime * 1.3 + aRand * 40.0), cos(uTime * 1.1 + aRand * 30.0), 0.0);
 
-    // The cursor parts the swarm.
-    vec2 d = p.xy - uMouse;
-    float dist = length(d);
-    p.xy += (d / max(dist, 0.0001)) * smoothstep(1.3, 0.0, dist) * 0.55 * uMouseOn;
+    // The record turns.
+    p = rotY(p, uTurn.y);
+    p = rotX(p, uTurn.x);
 
+    scale = mix(uScale[seg], uScale[seg + 1], t);
+    return p;
+}
+`;
+
+/** The cursor's force, and the spring-damper that carries a particle to it. These two
+ *  functions are the mirror of `repulsion` and `integrate` in ./force.ts — the same
+ *  operations in the same order, so the test can run both and compare. */
+const force = /* glsl */ `
+vec2 forceAt(vec2 p, float pz, vec2 m, float radius, float strength, float swirl, float cameraZ) {
+    vec2 d = p - m;
+    float dist = max(length(d), 0.0001);
+    if (dist > radius) return vec2(0.0, 0.0);
+    float fall = smoothstep(radius, 0.0, dist);
+    float depth = (cameraZ - pz) / cameraZ;
+    vec2 radial = (d / dist) * (fall * strength * depth);
+    vec2 tangent = (vec2(-d.y, d.x) / dist) * (fall * swirl * depth);
+    return radial + tangent;
+}
+
+vec4 stepForce(vec4 state, vec2 target, float spring, float damping) {
+    vec2 velocity = (state.xy + (target - state.zw) * spring) * damping;
+    vec2 offset = state.zw + velocity;
+    return vec4(velocity, offset);
+}
+`;
+
+const vertex = /* glsl */ `
+${morph}
+uniform float uSize;
+uniform float uPixelRatio;
+uniform sampler2D uState;
+uniform vec2 uStateSize;
+
+attribute vec3 aInkA;
+attribute vec3 aInkB;
+
+varying float vInk;
+varying float vAlpha;
+
+float inkAt(int i) {
+    if (i == 0) return aInkA.x;
+    if (i == 1) return aInkA.y;
+    if (i == 2) return aInkA.z;
+    if (i == 3) return aInkB.x;
+    if (i == 4) return aInkB.y;
+    return aInkB.z;
+}
+
+/** Where a particle's wake lives: one texel per particle. */
+vec2 stateUv(float index) {
+    float x = mod(index, uStateSize.x);
+    float y = floor(index / uStateSize.x);
+    return (vec2(x, y) + 0.5) / uStateSize;
+}
+
+void main() {
+    float scale; int seg; float t; float flight;
+    vec3 p = morphPosition(scale, seg, t, flight);
+    // The cursor is a force on the system, not a push on a decoration: the wake was
+    // integrated on the GPU, and here it is only read.
+    p.xy += texture2DLod(uState, stateUv(aIndex), 0.0).zw;
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = uSize * uPixelRatio * (0.55 + aRand * 0.9) / -mv.z;
@@ -115,6 +165,53 @@ void main() {
     vec3 ink = mix(uBlue, uOrange, step(0.5, vInk));
     // Multiplied onto the paper: white is "no ink".
     gl_FragColor = vec4(mix(vec3(1.0), ink, a), 1.0);
+}
+`;
+
+/** The force pass: the same particle, drawn as a single texel of the wake buffer. */
+const forceVertex = /* glsl */ `
+${morph}
+uniform vec2 uStateSize;
+
+varying vec3 vBase;
+varying float vScale;
+
+void main() {
+    float scale; int seg; float t; float flight;
+    vec3 p = morphPosition(scale, seg, t, flight);
+    vBase = p;
+    vScale = scale;
+    // One particle per texel of the wake buffer.
+    vec2 cell = vec2(mod(aIndex, uStateSize.x), floor(aIndex / uStateSize.x));
+    gl_Position = vec4((cell + 0.5) / uStateSize * 2.0 - 1.0, 0.0, 1.0);
+    gl_PointSize = 1.0;
+}
+`;
+
+const forceFragment = /* glsl */ `
+${force}
+uniform sampler2D uState;
+uniform vec2 uStateSize;
+uniform vec2 uMouse;
+uniform float uMouseOn;
+uniform float uRadius;
+uniform float uStrength;
+uniform float uSwirl;
+uniform float uSpring;
+uniform float uDamping;
+uniform float uCameraZ;
+
+varying vec3 vBase;
+varying float vScale;
+
+void main() {
+    vec4 state = texture2D(uState, gl_FragCoord.xy / uStateSize);
+    // The radius is relative to the scene the particle is in, so the disturbance is
+    // the same size on the name as it is on a diagram.
+    float radius = uRadius * vScale;
+    // The force acts on where the particle *is*, not on where it would rest.
+    vec2 target = forceAt(vBase.xy + state.zw, vBase.z, uMouse, radius, uStrength, uSwirl, uCameraZ) * uMouseOn;
+    gl_FragColor = stepForce(state, target, uSpring, uDamping);
 }
 `;
 
@@ -144,7 +241,7 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
-    camera.position.set(0, 0, 11);
+    camera.position.set(0, 0, CAMERA_Z);
 
     const shapes: Shape[] = [
         textShape(n, ["SARTHAK", "PARULEKAR"], fontFamily, 9.2, 5),
@@ -177,6 +274,31 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
     geo.setAttribute("aSpin", new THREE.BufferAttribute(shapes[2].spin, 1));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50); // never cull the swarm
 
+    // ── The wake: one texel per particle, ping-ponged between two buffers ───────
+    // Each particle carries a velocity and an offset from the shape it belongs to.
+    // The force pass integrates them towards the cursor's field; the render pass
+    // reads the offset back and draws the particle where the wake has carried it.
+    const STATE_W = 256;
+    const STATE_H = Math.ceil(n / STATE_W);
+    const stateSize = new THREE.Vector2(STATE_W, STATE_H);
+    const makeState = () =>
+        new THREE.WebGLRenderTarget(STATE_W, STATE_H, {
+            type: THREE.FloatType,
+            format: THREE.RGBAFormat,
+            minFilter: THREE.NearestFilter,
+            magFilter: THREE.NearestFilter,
+            depthBuffer: false,
+            stencilBuffer: false,
+            generateMipmaps: false,
+        });
+    let stateRead = makeState();
+    let stateWrite = makeState();
+
+    // Each particle's number: the wake buffer is indexed by particle.
+    const index = new Float32Array(n);
+    for (let i = 0; i < n; i++) index[i] = i;
+    geo.setAttribute("aIndex", new THREE.BufferAttribute(index, 1));
+
     const uniforms = {
         uProgress: { value: 0 },
         uTime: { value: 0 },
@@ -184,13 +306,50 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
         uSize: { value: small ? 34 : 30 },
         uPixelRatio: { value: dpr },
         uScatter: { value: reducedMotion ? 0 : 1 },
-        uMouse: { value: new THREE.Vector2(99, 99) },
-        uMouseOn: { value: 0 },
+        uTurn: { value: new THREE.Vector2(0, 0) },
+        uState: { value: stateWrite.texture },
+        uStateSize: { value: stateSize },
         uOffset: { value: Array.from({ length: SCENES }, () => new THREE.Vector3()) },
         uScale: { value: new Array(SCENES).fill(1) },
         uBlue: { value: new THREE.Color("#2a3cc0") },
         uOrange: { value: new THREE.Color("#ff5b2e") },
     };
+
+    // The force pass reads the same swarm, at the same moment, as the render pass.
+    const forceUniforms = {
+        uProgress: uniforms.uProgress,
+        uTime: uniforms.uTime,
+        uSpin: uniforms.uSpin,
+        uScatter: uniforms.uScatter,
+        uTurn: uniforms.uTurn,
+        uOffset: uniforms.uOffset,
+        uScale: uniforms.uScale,
+        uStateSize: uniforms.uStateSize,
+        uMouse: { value: new THREE.Vector2(99, 99) },
+        uMouseOn: { value: 0 },
+        uState: { value: stateRead.texture },
+        uRadius: { value: FORCE.radius },
+        uStrength: { value: FORCE.strength },
+        uSwirl: { value: FORCE.swirl },
+        uSpring: { value: FORCE.spring },
+        uDamping: { value: FORCE.damping },
+        uCameraZ: { value: CAMERA_Z },
+    };
+    const forceMaterial = new THREE.ShaderMaterial({
+        vertexShader: forceVertex,
+        fragmentShader: forceFragment,
+        uniforms: forceUniforms,
+        transparent: false,
+        depthWrite: false,
+        depthTest: false,
+        blending: THREE.NoBlending,
+    });
+    const forceScene = new THREE.Scene();
+    const forcePoints = new THREE.Points(geo, forceMaterial);
+    forcePoints.frustumCulled = false; // the force pass places the particles by hand
+    forceScene.add(forcePoints);
+    const forceCamera = new THREE.Camera();
+
     const material = new THREE.ShaderMaterial({
         vertexShader: vertex,
         fragmentShader: fragment,
@@ -206,6 +365,22 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
     });
     const points = new THREE.Points(geo, material);
     scene.add(points);
+
+    // The wake starts at rest: no velocity, no offset.
+    renderer.setClearColor(0x000000, 1);
+    for (const target of [stateRead, stateWrite]) {
+        renderer.setRenderTarget(target);
+        renderer.clear();
+    }
+    renderer.setRenderTarget(null);
+    renderer.setClearColor(PAPER, 1);
+
+    // The force's GPU resources live and die with the swarm's geometry.
+    geo.addEventListener("dispose", () => {
+        stateRead.dispose();
+        stateWrite.dispose();
+        forceMaterial.dispose();
+    });
 
     // ── Layout: where each scene sits, and how big, for this screen ──────────
     let halfW = 1;
@@ -249,6 +424,13 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
     window.addEventListener("pointermove", onMove, { passive: true });
     document.addEventListener("pointerleave", onLeave);
 
+    // The cursor, in the world: the ray through the pointer, and the z = 0 plane the
+    // swarm lives on. The camera leans, so this has to be the camera that is there.
+    const raycaster = new THREE.Raycaster();
+    const planeZ0 = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+    const ndc = new THREE.Vector2();
+    const onPlane = new THREE.Vector3();
+
     // ── Loop ─────────────────────────────────────────────────────────────────
     let target = 0;
     let raf = 0;
@@ -267,12 +449,6 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
         // The record turns; scrolling gives it a push.
         u.uSpin.value -= dt * (0.55 + Math.min(speed * 6, 6));
 
-        // The mouse, on the z = 0 plane.
-        const mx = pointer.active ? pointer.x * halfW : 99;
-        const my = pointer.active ? pointer.y * halfH : 99;
-        u.uMouse.value.set(mx, my);
-        u.uMouseOn.value += ((pointer.active ? 1 : 0) - u.uMouseOn.value) * k;
-
         // A slow drift, and the camera leans with the mouse: the shapes are 3D.
         if (!reducedMotion) {
             cam.x += ((pointer.active ? pointer.x : 0) * 0.9 - cam.x) * k * 0.6;
@@ -280,10 +456,38 @@ export function createStage(canvas: HTMLCanvasElement, { reducedMotion, fontFami
             camera.position.x = cam.x;
             camera.position.y = cam.y;
             camera.lookAt(0, 0, 0);
-            points.rotation.y = Math.sin(u.uTime.value * 0.25) * 0.12;
-            points.rotation.x = Math.sin(u.uTime.value * 0.19) * 0.05;
+            u.uTurn.value.set(Math.sin(u.uTime.value * 0.25) * 0.12, Math.sin(u.uTime.value * 0.19) * 0.05);
         }
+        camera.updateMatrixWorld();
+
+        // The mouse, on the z = 0 plane, through the camera that is actually there.
+        if (pointer.active) {
+            ndc.set(pointer.x, pointer.y);
+            raycaster.setFromCamera(ndc, camera);
+            if (raycaster.ray.intersectPlane(planeZ0, onPlane)) forceUniforms.uMouse.value.set(onPlane.x, onPlane.y);
+            else forceUniforms.uMouse.value.set(99, 99);
+        } else {
+            forceUniforms.uMouse.value.set(99, 99);
+        }
+        forceUniforms.uMouseOn.value += ((pointer.active ? 1 : 0) - forceUniforms.uMouseOn.value) * k;
+
+        // The force: the wake is integrated on the GPU, one texel per particle, and
+        // the swarm is then drawn with it.
+        forceUniforms.uState.value = stateRead.texture;
+        uniforms.uState.value = stateWrite.texture;
+        renderer.autoClear = false;
+        renderer.setRenderTarget(stateWrite);
+        renderer.render(forceScene, forceCamera);
+        renderer.setRenderTarget(null);
+        renderer.autoClear = true;
+
         renderer.render(scene, camera);
+
+        // Next frame reads what this one wrote.
+        const swap = stateRead;
+        stateRead = stateWrite;
+        stateWrite = swap;
+
         raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
