@@ -2119,6 +2119,12 @@ Run `npm run dev`. Check at 1440 px and at 390 px:
 - **The copy (Task 13).** **A word count check.** The target is the spec's: the page lands around **450–500 words**, against roughly **2,600** today (spec:480-481, 560). Strip the tags from the home page's server HTML and count the words. And check that **no number changed**: diff `lib/config.ts` against the branch's base and confirm no figure moved.
 - **The still frame (Task 16).** The case-study hero *is* the schematic; `/scenes/*.webp` returns 404; the alt is the schematic's own sentence; and `lib/seo.ts`'s JSON-LD image still resolves.
 - **One context.** There is exactly **one WebGL context** on the page and exactly one swarm: the plates' lease pool is gone, and nothing else opens a context.
+- **The cursor's force (Task 5) — the one thing the maths cannot settle.** Everything about the field is pinned by tests, and **none of it has been seen.** Move the pointer across the name and across a diagram, slowly, and check three things:
+  1. **The disturbance reads as a vortex, not as a wobble.** The wake should trail the pointer and curl around it — the direction turns because the field is read where the particle *is*, not where it rests. A wake that merely pushes sideways is the field reading at the rest place.
+  2. **It is the right size.** A particle beside the cursor is pushed about 0.64 world units, which is 9.2% of the viewport's height — roughly 70 px on a 900 px screen. If the disturbance is invisible, the push is too small; if it tears the shape apart, the falloff is too wide.
+  3. **It settles.** Move the pointer away and the shape comes back, without ringing.
+- **The sheet's new proportions (Task 7).** The architecture is 46% of the screen's width and 48% of its height on a desktop — a wide band in the right half, beside the words. If it reads as a small drawing floating in the middle, the scale is wrong. And the four diagrams must be legible at 390 px: the sheet is 46% of the width on a phone, which is half the old plate's width.
+- **The opening's one-column sheet (Task 9).** With the host gone, the opening is: the swarm's name in the upper half, the site's headline and proof at its foot, the scroll cue at the bottom-left under them. The copy must not collide with the cue, and the name must not sit behind the headline.
 
 - [ ] **Step 4: Reduced motion**
 
