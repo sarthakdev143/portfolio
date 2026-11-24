@@ -1085,7 +1085,7 @@ git commit -m "feat(morph): the swarm follows the reader's role"
 - Modify: `components/morph/MorphExperience.tsx`
 - Modify: `components/morph/morph.css`
 - Modify: `app/page.tsx:23-29` (mount the stage once, around the page's content)
-- Modify: `components/ending/Ending.tsx:17` (the close's `data-scene` marker)
+- Modify: `components/ending/Ending.tsx:17` (the `<section id="contact">` the close's `data-scene` marker goes on — the marker does not exist yet; this task adds it)
 - Modify: `lib/copy.ts` (the scene copy, moved out of the prototype)
 
 **Interfaces:**
@@ -1200,9 +1200,9 @@ git commit -m "feat(morph): the scene is the claim, not a picture of one"
 
 **Files:**
 - Modify: `components/opening/Opening.tsx` (the host goes, and its `rules` imports with it; the `greeting` prop goes with it)
-- Modify: `components/opening/OpeningFlow.tsx:4` (the `lockPageScroll` import), `:7` (the `lockPageScroll` import — the line number is 7, not 4), `:11` (the `greetingFor` import), `:44` (the `visitor` in the `useRole()` destructure), `:59` (the lock call), `:85` (the greeting)
+- Modify: `components/opening/OpeningFlow.tsx:7` (the `lockPageScroll` import), `:11` (the `greetingFor` import), `:44` (the `visitor` in the `useRole()` destructure), `:59` (the lock call), `:85` (the greeting)
 - Modify: `app/globals.css` — the opening's host rules and its two-column sheet (see Step 3.5)
-- Modify: `lib/copy.ts:66-73` (the `HOST_LINES` export) and `lib/copy.test.ts:78-104,301-304` (its tests)
+- Modify: `lib/copy.ts:65-71` (the `HOST_LINES` export) and `lib/copy.test.ts:78-104,301-304` (its tests)
 - Create: `components/opening/opening.test.ts`
 - Delete: `components/opening/rules.ts` and `components/opening/rules.test.ts`
 
@@ -1256,7 +1256,7 @@ Expected: FAIL — `OpeningFlow.tsx` still imports and calls `lockPageScroll`.
    - the early `finish()`'s only other effect is `data-opening` (`Opening.tsx:229`), and **nothing reads `data-opening`** — the whole repository has exactly one occurrence of the string, the one that sets it.
 
    So the branch, the `returning` variable and the `greeting.kind === "returning"` check all go, and the page behaves exactly as before.
-7. **`lib/copy.ts`'s `HOST_LINES` goes too.** Its only consumer was `bubbleLine` (`rules.ts:50-52`); the check-in speaks through `CHECKIN_PROMPTS` and the ending through `ENDING_LINES`, and both keep their host (spec:198-200). So `HOST_LINES` (`lib/copy.ts:66-73`) and its tests are deleted with it — **six assertions in five test cases**, naming the three strings that are removed: `"Hey, I'm Sarthak. Before the tour: who's visiting?"`, `"Welcome back, {name}."` and `"Good to meet you, {name}. The tour starts below."` (`HOST_LINES.returning` and `.met` are functions of the first name, so the strings are the two templates).
+7. **`lib/copy.ts`'s `HOST_LINES` goes too.** Its only consumer was `bubbleLine` (`rules.ts:50-52`); the check-in speaks through `CHECKIN_PROMPTS` and the ending through `ENDING_LINES`, and both keep their host (spec:198-200). So `HOST_LINES` (`lib/copy.ts:65-71`) and its tests are deleted with it — **six assertions in five test cases**, naming the three strings that are removed: `"Hey, I'm Sarthak. Before the tour: who's visiting?"`, `"Welcome back, {name}."` and `"Good to meet you, {name}. The tour starts below."` (`HOST_LINES.returning` and `.met` are functions of the first name, so the strings are the two templates).
    - `describe("HOST_LINES")` (`lib/copy.test.ts:78-90`) — **gone**, three tests.
    - `describe("HOST_LINES and the 8x number")` (`lib/copy.test.ts:301-306`) — **gone**, one test. (Its claim still holds about the copy that remains: `OPENING_COPY`'s own "no 273" check at `:103` stays.)
    - `lib/copy.test.ts:104` — the second assertion of the OPENING_COPY test *"keeps the 8x PR count out of the opening"* goes; the test and its first assertion (`:103`) stay. **Do not delete the test**: `OPENING_COPY` is still copy that must not carry 273.
@@ -1458,10 +1458,10 @@ git rm -r components/three app/proto
 Delete the plate-specific rules from `app/globals.css`. **There are no plate
 classes in `globals.css`** — the plates styled themselves with Tailwind
 utilities, so there is nothing to delete by class name. **Do not touch
-`.preload-plate*` or `.halftone`**: `.preload-plate`, `.preload-plate-orange`
-and `.preload-plate-blue` (`app/globals.css:447-457`) are live styles of
-`components/print/Preload.tsx:18-19`, and `.halftone` (`:327`) is used by the
-live `components/chapters/Flagship.tsx:255,259`.
+`.preload-plate*` or `.halftone`**: `.preload-plate` (`app/globals.css:442-445`),
+`.preload-plate-orange` (`:447-451`) and `.preload-plate-blue` (`:453-457`) are
+live styles of `components/print/Preload.tsx:18-19`, and `.halftone` (`:327`) is
+used by the live `components/chapters/Flagship.tsx:255,259`.
 
 **Keep** the type tokens, the colour tokens and the print styles.
 
@@ -1713,7 +1713,7 @@ git commit -m "copy: one sentence per hook"
 **Files:**
 - Modify: `app/layout.tsx:17-22` (the `next/font` declarations)
 - Modify: `app/globals.css` — `:31` (`--font-serif`), `:175-181` (`.t-accent`), `:189-195` (`.t-signature`), `:1601-1605` (`.sch-serif`), `:2285-2290` (`.dm-sent-line`)
-- Modify: `lib/schematic.ts:95` (`TextMark.variant`) and `:352` (the `"serif"` variant)
+- Modify: `lib/schematic.ts:108` (`TextMark.variant`) and `:551` (the `"serif"` variant on the "×N" mark)
 - Modify: `components/ProjectSchematic.tsx:122` (the variant → class mapping)
 - Modify: `lib/schematic.house.ts:73` (the `variant !== "serif"` filter)
 - Modify: `components/morph/morph.css:39-46` (`.mx-line`)
