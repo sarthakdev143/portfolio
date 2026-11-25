@@ -1,19 +1,17 @@
 // app/layout.tsx
 import type { Metadata, Viewport } from "next";
-import { Archivo, JetBrains_Mono } from "next/font/google";
+import { Archivo, Geist_Mono } from "next/font/google";
 import Analytics from "@/components/Analytics";
 import SmoothScroll from "@/components/SmoothScroll";
-import Grain from "@/components/print/Grain";
-import { LAZY_LAYOUT_ATTR } from "@/components/chapters/lazyLayout";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { SITE_CONFIG } from "@/lib/config";
 import { serializeJsonLd, siteJsonLd } from "@/lib/seo";
 
-// Display and body. The width axis lets headlines squeeze to ~62–70% while body copy
-// stays at 100%, from one font file.
+// Display and body from one variable file: the width axis takes the standing words and
+// titles down to 62% (extra-condensed) while body copy stays at 100%. Geist Mono sets the HUD.
 const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-display" });
-const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
+const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
   // Required so relative OG/Twitter image URLs resolve to the real origin.
@@ -56,36 +54,22 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f8ecdf",
+  themeColor: "#d4d4d0",
   colorScheme: "light",
 };
 
-// Runs in <head>, before the page is parsed. A plain navigation that starts at the top
-// of the page (no #anchor; not a reload or back/forward, which restore a scroll offset
-// into the page) marks <html> data-lazy-layout, and globals.css then lays out the
-// chapters below the cover only as they come near (content-visibility), so the first
-// frame doesn't lay out the whole page. Anything else gets the whole page laid out at
-// once, so a restored or anchored scroll lands where it should.
-// The mark comes off again (components/chapters/lazyLayout) once anything could put an
-// unseen chapter above the reader.
-const LAZY_LAYOUT = `try{var n=performance.getEntriesByType("navigation")[0];if(!location.hash&&(!n||n.type==="navigate"))document.documentElement.setAttribute(${JSON.stringify(LAZY_LAYOUT_ATTR)},"")}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // suppressHydrationWarning: the script above may add data-lazy-layout before hydration.
-    <html
-      lang="en"
-      className={cn(archivo.variable, jetbrainsMono.variable)}
-      suppressHydrationWarning
-    >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: LAZY_LAYOUT }} />
-      </head>
-      <body className="antialiased">
+    // suppressHydrationWarning: the lake marks <html> (data-lake, data-ink) once it runs,
+    // and browser extensions add their own attributes.
+    <html lang="en" className={cn(archivo.variable, geistMono.variable)} suppressHydrationWarning>
+      <body>
         {/* Who this site is about, for search and answer engines (lib/seo). */}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(siteJsonLd()) }} />
         <SmoothScroll>{children}</SmoothScroll>
-        <Grain />
+        {/* Film grain at the screen's own resolution, over everything, under nothing. */}
+        <div className="grain" aria-hidden="true" />
         {/* Google tag (gtag.js), on first interaction or a few idle seconds after load. */}
         <Analytics />
       </body>

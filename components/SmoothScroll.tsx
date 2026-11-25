@@ -5,7 +5,7 @@ import Lenis from "@studio-freight/lenis";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { setLenis } from "@/lib/lenis";
-import { prefersReducedMotion, useReducedMotion } from "@/components/print/useReducedMotion";
+import { prefersReducedMotion, useReducedMotion } from "@/components/hooks/useReducedMotion";
 
 // One smooth-scroll instance for the page, driven by GSAP's ticker only, so Lenis and
 // ScrollTrigger advance on the same clock once per frame. (A second requestAnimationFrame

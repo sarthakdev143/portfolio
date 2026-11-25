@@ -1,0 +1,311 @@
+// components/world/engine.ts
+// Draws the lake: one full-screen triangle, one program, a handful of uniforms.
+// Raw WebGL2 rather than three.js, because there is nothing here but a fragment
+// shader. Time comes from performance.now() (no THREE.Clock anywhere).
+import { FRAGMENT, MAX_LIGHTS, MAX_RIPPLES, VERTEX } from "./shader";
+import { cameraBasis, hexToRgb, toLinear, type Basis, type Monument, type WorldState } from "./state";
+
+type WordTex = { tex: WebGLTexture; aspect: number; born: number };
+
+const UNIFORMS = [
+    "uRes", "uTime", "uCamPos", "uCamF", "uCamR", "uCamU", "uTanHalf",
+    "uMonTex0", "uMonTex1", "uMon0", "uMon1", "uMonAsp0", "uMonAsp1", "uMonOn0", "uMonOn1",
+    "uRip", "uRipN", "uDrop", "uLights", "uLightN", "uLampCol",
+    "uSkyTop", "uSkyHor", "uFog", "uSunDir", "uSunCol", "uDeep", "uInk",
+    "uFogA", "uFogD", "uStars", "uExposure", "uMist",
+] as const;
+type UniformName = (typeof UNIFORMS)[number];
+
+export type EngineOptions = {
+    /** Font-family list for the standing words (the display face). */
+    fontFamily: string;
+    /** Lowest and highest render scale, in device pixels per CSS pixel. */
+    minScale?: number;
+    maxScale?: number;
+};
+
+export class LakeEngine {
+    private gl: WebGL2RenderingContext;
+    private program: WebGLProgram | null = null;
+    private u = {} as Record<UniformName, WebGLUniformLocation | null>;
+    private words = new Map<string, WordTex>();
+    private blank: WebGLTexture | null = null;
+    private ripples = new Float32Array(MAX_RIPPLES * 4);
+    private rippleCount = 0;
+    private rippleHead = 0;
+    private lightBuf = new Float32Array(MAX_LIGHTS * 4);
+    private t0 = performance.now();
+    private state: WorldState | null = null;
+    private lost = false;
+    private fontsReady = false;
+    private opts: Required<EngineOptions>;
+    /** Render scale (device px per CSS px); adapts to keep the frame rate. */
+    scale: number;
+    private frameTimes: number[] = [];
+    private lastFrame = 0;
+    private lastAdapt = 0;
+    width = 1;
+    height = 1;
+    basis: Basis = cameraBasis([0, 1, 6], [0, 1, -20]);
+
+    private constructor(private canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, opts: EngineOptions) {
+        this.gl = gl;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.opts = { minScale: 0.62, maxScale: Math.min(dpr, 1.25), ...opts };
+        this.scale = Math.min(this.opts.maxScale, window.innerWidth < 760 ? 0.75 : 0.9);
+        canvas.addEventListener("webglcontextlost", this.onLost, false);
+        canvas.addEventListener("webglcontextrestored", this.onRestored, false);
+        this.setup();
+    }
+
+    /** Null when WebGL2 isn't there or the shader won't build: the page falls back to CSS. */
+    static create(canvas: HTMLCanvasElement, opts: EngineOptions): LakeEngine | null {
+        const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "high-performance", preserveDrawingBuffer: false });
+        if (!gl) return null;
+        const engine = new LakeEngine(canvas, gl, opts);
+        if (!engine.program) {
+            engine.dispose();
+            return null;
+        }
+        return engine;
+    }
+
+    private setup() {
+        const gl = this.gl;
+        const compile = (type: number, src: string) => {
+            const s = gl.createShader(type);
+            if (!s) return null;
+            gl.shaderSource(s, src);
+            gl.compileShader(s);
+            if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) {
+                gl.deleteShader(s);
+                return null;
+            }
+            return s;
+        };
+        const vs = compile(gl.VERTEX_SHADER, VERTEX);
+        const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT);
+        if (!vs || !fs) return;
+        const prog = gl.createProgram();
+        if (!prog) return;
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.bindAttribLocation(prog, 0, "aPos");
+        gl.linkProgram(prog);
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+            gl.deleteProgram(prog);
+            return;
+        }
+        this.program = prog;
+        gl.useProgram(prog);
+        for (const name of UNIFORMS) this.u[name] = gl.getUniformLocation(prog, name);
+
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+        this.blank = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, this.blank);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([0]));
+        gl.uniform1i(this.u.uMonTex0, 0);
+        gl.uniform1i(this.u.uMonTex1, 1);
+        this.words.clear();
+        this.resize();
+    }
+
+    private onLost = (e: Event) => {
+        e.preventDefault();
+        this.lost = true;
+    };
+    private onRestored = () => {
+        this.lost = false;
+        this.setup();
+    };
+
+    /** Seconds on the lake's clock (offset so ripples seeded at load have an age). */
+    now() {
+        return (performance.now() - this.t0) / 1000 + 30;
+    }
+
+    markFontsReady() {
+        this.fontsReady = true;
+    }
+
+    resize() {
+        const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+        this.width = w;
+        this.height = h;
+        const pw = Math.round(w * this.scale), ph = Math.round(h * this.scale);
+        if (this.canvas.width !== pw || this.canvas.height !== ph) {
+            this.canvas.width = pw;
+            this.canvas.height = ph;
+        }
+        this.gl.viewport(0, 0, pw, ph);
+        if (this.program) this.gl.uniform2f(this.u.uRes, pw, ph);
+    }
+
+    addRipple(x: number, z: number, amp: number) {
+        const i = this.rippleHead % MAX_RIPPLES;
+        this.ripples[i * 4] = x;
+        this.ripples[i * 4 + 1] = z;
+        this.ripples[i * 4 + 2] = this.now();
+        this.ripples[i * 4 + 3] = amp;
+        this.rippleHead++;
+        this.rippleCount = Math.min(MAX_RIPPLES, this.rippleCount + 1);
+    }
+
+    setState(s: WorldState) {
+        this.state = s;
+        this.basis = cameraBasis(s.camPos, s.camLook);
+    }
+
+    /** A canvas-drawn word, white on black, uploaded as a one-channel texture. */
+    private word(m: Monument): WordTex | null {
+        if (!this.fontsReady) return null;
+        const key = `${m.word}|${m.tracking.toFixed(3)}`;
+        const hit = this.words.get(key);
+        if (hit) return hit;
+        const gl = this.gl;
+        const H = 512, PAD = 0.06;
+        const c = document.createElement("canvas");
+        const ctx = c.getContext("2d");
+        if (!ctx) return null;
+        const fontAt = (size: number) => `extra-condensed 800 ${size}px ${this.opts.fontFamily}`;
+        ctx.font = fontAt(100);
+        const cap = ctx.measureText("H").actualBoundingBoxAscent || 72;
+        let size = (100 * H * 0.94) / cap;
+        const chars = [...m.word];
+        const advance = (s: number) => {
+            ctx.font = fontAt(s);
+            return chars.map((ch) => ctx.measureText(ch).width);
+        };
+        let widths = advance(size);
+        let total = widths.reduce((a, b) => a + b, 0) + m.tracking * size * (chars.length - 1);
+        const maxW = 4096 * (1 - PAD * 2);
+        if (total > maxW) {
+            size *= maxW / total;
+            widths = advance(size);
+            total = widths.reduce((a, b) => a + b, 0) + m.tracking * size * (chars.length - 1);
+        }
+        c.width = Math.ceil(total + H * PAD * 2);
+        c.height = H;
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.fillStyle = "#fff";
+        ctx.font = fontAt(size);
+        ctx.textBaseline = "alphabetic";
+        let x = H * PAD;
+        chars.forEach((ch, i) => {
+            ctx.fillText(ch, x, H - 6);
+            x += widths[i] + m.tracking * size;
+        });
+        const tex = gl.createTexture();
+        if (!tex) return null;
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, c);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        // Height/width of the word's cap height vs. the texture: the shader takes M.x as the
+        // texture's full height, so scale the cap height up to the texture.
+        const entry = { tex, aspect: c.width / c.height, born: performance.now() };
+        this.words.set(key, entry);
+        return entry;
+    }
+
+    render() {
+        const s = this.state;
+        const gl = this.gl;
+        if (!s || !this.program || this.lost) return;
+        const now = performance.now();
+        if (this.lastFrame) this.adapt(now - this.lastFrame, now);
+        this.lastFrame = now;
+
+        const u = this.u;
+        const p = s.palette;
+        const lin = (hex: string) => toLinear(hexToRgb(hex));
+        gl.uniform1f(u.uTime, this.now());
+        gl.uniform3fv(u.uCamPos, s.camPos);
+        gl.uniform3fv(u.uCamF, this.basis.f);
+        gl.uniform3fv(u.uCamR, this.basis.r);
+        gl.uniform3fv(u.uCamU, this.basis.u);
+        gl.uniform1f(u.uTanHalf, Math.tan((s.fov * Math.PI) / 360));
+        gl.uniform3fv(u.uSkyTop, lin(p.skyTop));
+        gl.uniform3fv(u.uSkyHor, lin(p.skyHor));
+        gl.uniform3fv(u.uFog, lin(p.fog));
+        gl.uniform3fv(u.uSunCol, lin(p.sun));
+        const sd = p.sunDir, l = Math.hypot(sd[0], sd[1], sd[2]) || 1;
+        gl.uniform3f(u.uSunDir, sd[0] / l, sd[1] / l, sd[2] / l);
+        gl.uniform3fv(u.uDeep, lin(p.deep));
+        gl.uniform3fv(u.uInk, lin(p.ink));
+        gl.uniform3fv(u.uLampCol, lin(p.lamp));
+        gl.uniform1f(u.uFogA, p.fogA);
+        gl.uniform1f(u.uFogD, p.fogD);
+        gl.uniform1f(u.uStars, p.stars);
+        gl.uniform1f(u.uExposure, p.exposure);
+        gl.uniform1f(u.uMist, p.mist);
+
+        for (let i = 0; i < 2; i++) {
+            const m = s.monuments[i];
+            const wt = m ? this.word(m) : null;
+            gl.activeTexture(i === 0 ? gl.TEXTURE0 : gl.TEXTURE1);
+            gl.bindTexture(gl.TEXTURE_2D, wt ? wt.tex : this.blank);
+            // The texture is 512 px tall with the cap height at 94% of it.
+            const texHeight = m ? m.height / 0.94 : 0;
+            gl.uniform4f(i === 0 ? u.uMon0 : u.uMon1, texHeight, m?.z ?? 100, m?.x ?? 0, m?.sink ?? 1);
+            gl.uniform1f(i === 0 ? u.uMonAsp0 : u.uMonAsp1, wt?.aspect ?? 1);
+            // A word that has just been drawn fades up through the fog instead of popping in.
+            const fadeIn = wt ? Math.min(1, (now - wt.born) / 1400) : 0;
+            gl.uniform1f(i === 0 ? u.uMonOn0 : u.uMonOn1, wt && m && m.sink < 0.999 ? fadeIn * fadeIn * (3 - 2 * fadeIn) : 0);
+        }
+
+        gl.uniform4f(u.uDrop, s.drop.pos[0], s.drop.pos[1], s.drop.pos[2], s.drop.pos[1] < -s.drop.r ? 0 : s.drop.r);
+        const n = Math.min(MAX_LIGHTS, s.lights.length);
+        for (let i = 0; i < n; i++) {
+            const L = s.lights[i];
+            this.lightBuf.set([L.pos[0], L.pos[1], L.pos[2], L.intensity], i * 4);
+        }
+        gl.uniform4fv(u.uLights, this.lightBuf);
+        gl.uniform1i(u.uLightN, n);
+        gl.uniform4fv(u.uRip, this.ripples);
+        gl.uniform1i(u.uRipN, this.rippleCount);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    /** Keep ~50 fps: drop resolution when frames run long, win it back when they don't. */
+    private adapt(dt: number, now: number) {
+        if (dt > 250) return; // a stall (tab switch), not a slow frame
+        this.frameTimes.push(dt);
+        if (this.frameTimes.length < 45 || now - this.lastAdapt < 1500) return;
+        const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
+        this.frameTimes = [];
+        this.lastAdapt = now;
+        const { minScale, maxScale } = this.opts;
+        let next = this.scale;
+        if (avg > 23 && this.scale > minScale) next = Math.max(minScale, this.scale - 0.1);
+        else if (avg < 14.5 && this.scale < maxScale) next = Math.min(maxScale, this.scale + 0.05);
+        if (next !== this.scale) {
+            this.scale = next;
+            this.resize();
+        }
+    }
+
+    dispose() {
+        this.canvas.removeEventListener("webglcontextlost", this.onLost);
+        this.canvas.removeEventListener("webglcontextrestored", this.onRestored);
+        const gl = this.gl;
+        for (const w of this.words.values()) gl.deleteTexture(w.tex);
+        this.words.clear();
+        if (this.blank) gl.deleteTexture(this.blank);
+        if (this.program) gl.deleteProgram(this.program);
+        this.program = null;
+    }
+}

@@ -15,9 +15,9 @@ import { SITE_CONFIG } from "@/lib/config";
 import { ENDING_COPY } from "@/lib/copy";
 import { DM_LIMITS, sendDm, validateDm, type DmField } from "@/lib/dm";
 import { TERMINAL_PROMPT_ATTR } from "@/lib/terminal";
-import { useRole } from "@/components/role/RoleProvider";
-import { prefersReducedMotion } from "@/components/print/useReducedMotion";
-import { inertOutside, lockPageScroll } from "@/components/checkin/scrollLock";
+import { useVisitor } from "@/components/hooks/useVisitor";
+import { prefersReducedMotion } from "@/components/hooks/useReducedMotion";
+import { inertOutside, lockPageScroll } from "@/components/hooks/scrollLock";
 import { WELCOME, complete, run, suggest, type Line } from "@/components/terminal/commands";
 
 // The terminal easter egg, printed: a sheet of continuous-feed paper with sprocket
@@ -49,7 +49,7 @@ export default function Terminal({
      *  (Close, the backdrop, Esc and the backtick alike): the visitor sees the outcome. */
     onSending: (sending: boolean) => void;
 }) {
-    const { visitor } = useRole();
+    const visitor = useVisitor();
     const titleId = useId();
 
     const [entries, setEntries] = useState<Entry[]>(() => WELCOME.map((line, i) => ({ id: -1 - i, kind: "line", line })));

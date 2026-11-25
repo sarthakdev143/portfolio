@@ -1,0 +1,279 @@
+"use client";
+// components/home/Contact.tsx
+// First light again. Two ways to reach out from the page: a message (lib/dm, straight
+// to Sarthak's inbox) or a line in the visitor log (/api/checkin, a private Sheet).
+import { useRef, useState } from "react";
+import { SITE_CONFIG } from "@/lib/config";
+import { DM_LIMITS, sendDm, type DmField } from "@/lib/dm";
+import { ENDING_COPY, VISITOR_LOG } from "@/lib/copy";
+import { ROLES, type Role } from "@/lib/roles";
+import { validateField, type CheckinField } from "@/lib/checkin/schema";
+import { saveVisitor } from "@/lib/checkin/visitor";
+import { VISITOR_EVENT } from "@/components/hooks/useVisitor";
+
+const F = ENDING_COPY.form;
+
+function Message() {
+    const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+    const [error, setError] = useState<{ field?: DmField; text: string } | null>(null);
+    const [sentTo, setSentTo] = useState<{ name: string; email: string } | null>(null);
+    const formRef = useRef<HTMLFormElement>(null);
+
+    const submit = async (e: React.FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        if (state === "sending") return;
+        const fd = new FormData(e.currentTarget);
+        const input = {
+            name: String(fd.get("name") ?? ""),
+            email: String(fd.get("email") ?? ""),
+            message: String(fd.get("message") ?? ""),
+            honeypot: String(fd.get("_gotcha") ?? ""),
+        };
+        setState("sending");
+        setError(null);
+        const r = await sendDm(input, { source: "site" });
+        if (r.ok) {
+            setSentTo({ name: input.name.trim(), email: input.email.trim() });
+            setState("sent");
+            formRef.current?.reset();
+        } else {
+            setState("idle");
+            setError({ field: r.reason === "invalid" ? r.field : undefined, text: r.error });
+        }
+    };
+
+    if (state === "sent" && sentTo) {
+        return (
+            <div className="form-done" role="status">
+                <p className="body">{F.sent(sentTo.name, sentTo.email)}</p>
+                <button type="button" className="cta cta-quiet" onClick={() => setState("idle")}>
+                    {F.another}
+                </button>
+            </div>
+        );
+    }
+    const bad = (f: DmField) => (error?.field === f ? { "aria-invalid": true, "aria-describedby": "dm-error" } : {});
+    return (
+        <form ref={formRef} className="form" onSubmit={submit} noValidate>
+            <div className="field-row">
+                <label className="field">
+                    <span className="kicker dim">{F.name}</span>
+                    <input name="name" autoComplete="name" maxLength={DM_LIMITS.name} required {...bad("name")} />
+                </label>
+                <label className="field">
+                    <span className="kicker dim">{F.email}</span>
+                    <input name="email" type="email" autoComplete="email" maxLength={DM_LIMITS.email} required {...bad("email")} />
+                </label>
+            </div>
+            <label className="field">
+                <span className="kicker dim">{F.message}</span>
+                <textarea name="message" rows={3} placeholder={F.placeholder} maxLength={DM_LIMITS.messageMax} required {...bad("message")} />
+            </label>
+            {/* The honeypot: hidden from people, filled by bots. */}
+            <input className="trap" name="_gotcha" tabIndex={-1} autoComplete="off" aria-hidden="true" />
+            <div className="form-foot">
+                <button type="submit" className="cta" disabled={state === "sending"}>
+                    {state === "sending" ? F.sending : F.send} <span aria-hidden="true">→</span>
+                </button>
+                <p className="kicker dim">{F.note}</p>
+            </div>
+            {error && (
+                <p id="dm-error" className="form-error" role="alert">
+                    {error.text}
+                </p>
+            )}
+        </form>
+    );
+}
+
+function VisitorLog() {
+    const [role, setRole] = useState<Role>("explorer");
+    const [reason, setReason] = useState<string>(VISITOR_LOG.reasons.explorer[0]);
+    const [source, setSource] = useState<string>(VISITOR_LOG.sources[0]);
+    const [errors, setErrors] = useState<Partial<Record<CheckinField, string>>>({});
+    const [state, setState] = useState<"idle" | "signing" | "signed" | "failed">("idle");
+    const [signedAs, setSignedAs] = useState("");
+    const opened = useRef(Date.now());
+    const L = VISITOR_LOG;
+
+    const submit = async (e: React.FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        if (state === "signing") return;
+        const fd = new FormData(e.currentTarget);
+        const pick = (choice: string, other: FormDataEntryValue | null) => (choice === "Other" ? String(other ?? "") : choice);
+        const body = {
+            name: String(fd.get("name") ?? ""),
+            email: String(fd.get("email") ?? ""),
+            linkedin: String(fd.get("linkedin") ?? ""),
+            role,
+            reason: pick(reason, fd.get("reasonOther")),
+            source: pick(source, fd.get("sourceOther")),
+            honeypot: String(fd.get("company") ?? ""),
+            elapsedMs: Date.now() - opened.current,
+            referrer: document.referrer,
+        };
+        const next: Partial<Record<CheckinField, string>> = {};
+        for (const f of ["name", "email", "linkedin", "role", "reason", "source"] as const) {
+            const r = validateField(f, String(body[f] ?? ""));
+            if ("error" in r) next[f] = r.error;
+        }
+        setErrors(next);
+        if (Object.keys(next).length) return;
+        setState("signing");
+        try {
+            const res = await fetch("/api/checkin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+            const j = (await res.json().catch(() => null)) as { ok?: boolean; errors?: Partial<Record<CheckinField, string>> } | null;
+            if (res.ok && j?.ok) {
+                saveVisitor(window.localStorage, { name: body.name.trim(), role, at: new Date().toISOString() });
+                window.dispatchEvent(new Event(VISITOR_EVENT));
+                setSignedAs(body.name);
+                setState("signed");
+            } else {
+                if (j?.errors) setErrors(j.errors);
+                setState("failed");
+            }
+        } catch {
+            setState("failed");
+        }
+    };
+
+    if (state === "signed") {
+        return (
+            <p className="form-done body" role="status">
+                {L.signed(signedAs)}
+            </p>
+        );
+    }
+    const err = (f: CheckinField) =>
+        errors[f] ? (
+            <span className="form-error" id={`log-${f}-error`}>
+                {errors[f]}
+            </span>
+        ) : null;
+    const inv = (f: CheckinField) => (errors[f] ? { "aria-invalid": true, "aria-describedby": `log-${f}-error` } : {});
+    return (
+        <form className="form" onSubmit={submit} noValidate>
+            <div className="field-row">
+                <label className="field">
+                    <span className="kicker dim">{L.labels.name}</span>
+                    <input name="name" autoComplete="name" required {...inv("name")} />
+                    {err("name")}
+                </label>
+                <label className="field">
+                    <span className="kicker dim">{L.labels.email}</span>
+                    <input name="email" type="email" autoComplete="email" required {...inv("email")} />
+                    {err("email")}
+                </label>
+            </div>
+            <div className="field-row">
+                <label className="field">
+                    <span className="kicker dim">{L.labels.role}</span>
+                    <select
+                        value={role}
+                        onChange={(e) => {
+                            const r = e.target.value as Role;
+                            setRole(r);
+                            setReason(L.reasons[r][0]);
+                        }}
+                    >
+                        {ROLES.map((r) => (
+                            <option key={r.id} value={r.id}>
+                                {r.label}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <label className="field">
+                    <span className="kicker dim">{L.labels.reason}</span>
+                    <select value={reason} onChange={(e) => setReason(e.target.value)} {...inv("reason")}>
+                        {L.reasons[role].map((r) => (
+                            <option key={r}>{r}</option>
+                        ))}
+                    </select>
+                    {reason === "Other" && <input name="reasonOther" placeholder={L.placeholders.other} aria-label={L.labels.reason} />}
+                    {err("reason")}
+                </label>
+            </div>
+            <div className="field-row">
+                <label className="field">
+                    <span className="kicker dim">{L.labels.source}</span>
+                    <select value={source} onChange={(e) => setSource(e.target.value)} {...inv("source")}>
+                        {L.sources.map((s) => (
+                            <option key={s}>{s}</option>
+                        ))}
+                    </select>
+                    {source === "Other" && <input name="sourceOther" placeholder={L.placeholders.other} aria-label={L.labels.source} />}
+                    {err("source")}
+                </label>
+                <label className="field">
+                    <span className="kicker dim">{L.labels.linkedin}</span>
+                    <input name="linkedin" placeholder={L.placeholders.linkedin} {...inv("linkedin")} />
+                    {err("linkedin")}
+                </label>
+            </div>
+            <input className="trap" name="company" tabIndex={-1} autoComplete="off" aria-hidden="true" />
+            <div className="form-foot">
+                <button type="submit" className="cta" disabled={state === "signing"}>
+                    {state === "signing" ? L.signing : L.sign} <span aria-hidden="true">→</span>
+                </button>
+                <p className="kicker dim">{L.note}</p>
+            </div>
+            {state === "failed" && (
+                <p className="form-error" role="alert">
+                    {L.failed}
+                </p>
+            )}
+        </form>
+    );
+}
+
+export default function Contact({ no, total }: { no: string; total: string }) {
+    const [tab, setTab] = useState<"message" | "log">("message");
+    return (
+        <div className="contact">
+            <div className="contact-copy">
+                <p className="kicker">
+                    {no} <span className="dim">/ {total} — Contact · first light</span>
+                </p>
+                <h2 className="title title-xl">{ENDING_COPY.headline}</h2>
+                <p className="body">{ENDING_COPY.line}</p>
+                <a className="contact-mail" href={`mailto:${SITE_CONFIG.email}`}>
+                    {SITE_CONFIG.email}
+                </a>
+                <ul className="contact-links">
+                    <li>
+                        <a href={SITE_CONFIG.socials.github} target="_blank" rel="noopener noreferrer">
+                            {ENDING_COPY.links.github} <span aria-hidden="true">↗</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href={SITE_CONFIG.socials.linkedin} target="_blank" rel="noopener noreferrer">
+                            {ENDING_COPY.links.linkedin} <span aria-hidden="true">↗</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href={SITE_CONFIG.resumePath} download>
+                            {ENDING_COPY.links.resume} <span className="dim">{ENDING_COPY.links.resumeAction}</span> <span aria-hidden="true">↓</span>
+                        </a>
+                    </li>
+                </ul>
+            </div>
+            <div className="contact-forms">
+                <div className="tabs" role="tablist" aria-label="Ways to reach out">
+                    <button type="button" role="tab" id="tab-message" aria-selected={tab === "message"} aria-controls="pane-message" onClick={() => setTab("message")}>
+                        {F.title}
+                    </button>
+                    <button type="button" role="tab" id="tab-log" aria-selected={tab === "log"} aria-controls="pane-log" onClick={() => setTab("log")}>
+                        {VISITOR_LOG.title}
+                    </button>
+                </div>
+                <div id="pane-message" role="tabpanel" aria-labelledby="tab-message" hidden={tab !== "message"}>
+                    <Message />
+                </div>
+                <div id="pane-log" role="tabpanel" aria-labelledby="tab-log" hidden={tab !== "log"}>
+                    <VisitorLog />
+                </div>
+            </div>
+        </div>
+    );
+}

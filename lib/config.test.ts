@@ -1,7 +1,5 @@
 import { describe, expect, test } from "vitest";
 import { PROJECTS, BIRTH, EIGHTX_DIAGRAM } from "./config";
-import { boxes, expectBoxesOnSheet, expectLabelsFit, expectNoOverlap, expectTextClear } from "./schematic.house";
-import { layoutDiagram, type BoxMark } from "./schematic";
 // 8x is an experience entry (EXPERIENCE_DATA[0]), not a project, so PROJECTS holds three flagships.
 test("flagship projects", () =>
   expect(PROJECTS.filter(p => p.tier === "flagship").map(p => p.slug)).toEqual(["downbeat","doomscroller","oss-scout"]));
@@ -43,35 +41,7 @@ describe("EIGHTX_DIAGRAM", () => {
     expect("nodes" in EIGHTX_DIAGRAM && EIGHTX_DIAGRAM.nodes.length).toBe(6);
   });
 
-  test("lays out without overlapping boxes", () => {
-    const bs = layoutDiagram(EIGHTX_DIAGRAM).marks.filter((m) => m.kind === "box");
-    expect(bs.length).toBe(6);
-    for (let i = 0; i < bs.length; i++)
-      for (let j = i + 1; j < bs.length; j++) {
-        const a = bs[i] as BoxMark, b = bs[j] as BoxMark;
-        expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true);
-      }
-  });
-
   test("is not a PROJECTS entry, so the work index is unchanged", () => {
     expect(PROJECTS.some((p) => p.slug === "8x")).toBe(false);
-  });
-
-  // 8x is not a PROJECTS entry, so lib/schematic.test.ts never holds its drawing
-  // to the site's rules. These are the same four, over the same call shape.
-  test("every box, and its offset plate, is on the sheet", () => {
-    expectBoxesOnSheet(EIGHTX_DIAGRAM);
-  });
-
-  test("every label and sub fits inside its box", () => {
-    expectLabelsFit(EIGHTX_DIAGRAM);
-  });
-
-  test("no two boxes overlap", () => {
-    expectNoOverlap(boxes(EIGHTX_DIAGRAM));
-  });
-
-  test("loose text stays on the sheet and clear of its neighbours", () => {
-    expectTextClear(EIGHTX_DIAGRAM);
   });
 });
