@@ -11,7 +11,9 @@ import { CASE_STUDIES, caseStudyFor, caseStudyPath, diagramFor, nextCaseStudy, t
 import { KIND_LABEL, describe, nodesOf } from "@/lib/schematic";
 import { splitAccent } from "@/lib/copy";
 import { caseStudyJsonLd, serializeJsonLd } from "@/lib/seo";
-import CaseLake from "@/components/world/CaseLake";
+import OceanStill from "@/components/ocean/OceanStill";
+import { DEPTHS } from "@/components/ocean/depth";
+import "./case-deep.css";
 import Cased from "@/components/home/Cased";
 import Words from "@/components/home/Words";
 import CaseMotion from "@/components/case/CaseMotion";
@@ -27,6 +29,14 @@ const MEDIA: Partial<Record<string, { src: string; alt: string; caption: string 
         alt: "Downbeat's landing page: the headline \u201cCut to the song.\u201d over a dark dotted field, with the song's sections laid out as a bar timeline along the bottom.",
         caption: "The live app, as it opens: the song's structure is the interface.",
     },
+};
+
+/** Where on the dive each case study sits. */
+const CASE_DEPTH: Partial<Record<string, number>> = {
+    "oss-scout": DEPTHS.pair1,
+    doomscroller: DEPTHS.pair1,
+    downbeat: DEPTHS.more,
+    "8x": DEPTHS.experience,
 };
 
 // Only the four flagships have pages; anything else under /work is a 404.
@@ -73,7 +83,7 @@ export default async function CaseStudyPage({ params }: Props) {
     return (
         <>
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(caseStudyJsonLd(c)) }} />
-            <CaseLake slug={c.slug} />
+            <OceanStill depth={CASE_DEPTH[c.slug] ?? DEPTHS.pair1} />
             <header className="hud case-hud">
                 {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full load into the home page's own lake */}
                 <a href="/" className="hud-mark">

@@ -10,7 +10,7 @@ describe("site JSON-LD", () => {
     it("describes the person and the site on every page; the profile page is the home page's own", () => {
         const person = byType("Person");
         const site = byType("WebSite");
-        const page = profilePageJsonLd();
+        const page = (profilePageJsonLd()["@graph"] as Node[]).find((n) => n["@type"] === "ProfilePage")!;
         expect(graph.map((n) => n["@type"])).toEqual(["Person", "WebSite"]);
         expect(page.url).toBe(SITE_CONFIG.url);
         expect(person.name).toBe("Sarthak Parulekar");
@@ -20,6 +20,16 @@ describe("site JSON-LD", () => {
         expect(page.mainEntity).toEqual({ "@id": person["@id"] });
         expect(page.isPartOf).toEqual({ "@id": site["@id"] });
         expect(site.author).toEqual({ "@id": person["@id"] });
+    });
+
+    it("lists his projects and the pull requests merged under his name", () => {
+        const nodes = profilePageJsonLd()["@graph"] as Node[];
+        const lists = nodes.filter((n) => n["@type"] === "ItemList") as (Node & { itemListElement: { item: Node }[] })[];
+        expect(lists).toHaveLength(2);
+        const projects = lists[0].itemListElement.map((e) => e.item.name);
+        expect(projects.slice(0, 4)).toEqual(["OSS-Scout", "Doomscroller", "Unkneel", "Toolwarden"]);
+        expect(projects).not.toContain("YT Automation Factory");
+        expect(lists[1].itemListElement.every((e) => String(e.item.url).startsWith("https://github.com/"))).toBe(true);
     });
 
     it("links his other profiles so search engines can join them up", () => {

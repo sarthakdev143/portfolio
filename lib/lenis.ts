@@ -9,7 +9,7 @@ export type LenisLike = {
     start: () => void;
     /** Re-measure the page (its scroll limit), e.g. after content changed height. */
     resize: () => void;
-    scrollTo: (target: number, options?: { immediate?: boolean; force?: boolean }) => void;
+    scrollTo: (target: number, options?: { immediate?: boolean; force?: boolean; duration?: number }) => void;
     /** Lenis says "scroll" inside its own frame, as soon as it has moved the page:
      *  a frame before the browser's scroll event. */
     on: (event: "scroll", callback: () => void) => unknown;

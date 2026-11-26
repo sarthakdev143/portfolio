@@ -7,10 +7,10 @@ export const SITE_CONFIG = {
     title: "Sarthak Parulekar • Full-Stack & AI Engineer",
     // The search-result snippet: name first, at most 160 characters so it isn't cut off.
     description:
-        "Sarthak Parulekar is a full-stack & AI engineer in Indore, India. He owned 8x's support platform end to end and builds AI systems that run themselves.",
+        "Sarthak Parulekar is a full-stack & AI engineer in Indore, India, building AI agents and web products: an open-source agent, a YouTube studio, a browser game.",
     // Single source of truth for metadataBase, sitemap, robots and OG tags.
     url: "https://sarthakdev.vercel.app",
-    email: "sarthakdev143.official@gmail.com",
+    email: "imsarthak@proton.me",
     location: "Indore, M.P., India",
     socials: {
         github: "https://github.com/sarthakdev143-lite",
@@ -297,28 +297,6 @@ export const PROJECTS: Project[] = [
             left: { label: "IMPLANT", sub: "target host" },
             right: { label: "OPERATOR", sub: "async channel" },
             tunnel: "ENCRYPTED SESSION",
-        },
-    },
-    {
-        id: "09",
-        slug: "yt-automation-factory",
-        tier: "index",
-        title: "YT AUTOMATION FACTORY",
-        tagline: "SEVEN PLATFORMS IN, CHANNELS OUT",
-        hook: "Pulls short-form video from seven platforms, edits it, and schedules uploads to several channels from a web UI or Telegram.",
-        desc: "Multi-platform pipeline ingesting short-form video from 7 platforms via yt-dlp; FFmpeg editing with TikTok watermark removal, Groq-optimized metadata, faster-whisper subtitles, and batch upload/scheduling to multiple channels from a Next.js web UI and Telegram bot.",
-        tech: ["Next.js 16", "FastAPI", "yt-dlp", "FFmpeg", "faster-whisper", "Groq", "SQLite"],
-        link: "https://github.com/sarthakdev143-lite/ultimate-youtube-automation",
-        diagram: {
-            kind: "pipeline",
-            caption: "7 platforms · batch upload",
-            nodes: [
-                { label: "INGEST", sub: "yt-dlp" },
-                { label: "EDIT", sub: "FFmpeg" },
-                { label: "SUBTITLE", sub: "faster-whisper" },
-                { label: "METADATA", sub: "Groq" },
-                { label: "SCHEDULE", sub: "multi-channel" },
-            ],
         },
     },
     {

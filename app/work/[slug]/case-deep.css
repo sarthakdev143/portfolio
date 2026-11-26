@@ -1,0 +1,77 @@
+/* Case studies, under water: the ocean at the project's depth behind the cover, and
+   a dark reading sheet that rises out of the murk. Overrides the shared case styles. */
+
+html:has(.case) {
+  background: #031019;
+}
+
+html:has(.case) body {
+  background: #031019;
+  color: #eef7f9;
+}
+
+html:has(.case) .grain {
+  display: none;
+}
+
+.ocean-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100lvh;
+  z-index: 0;
+  display: block;
+}
+
+html:has(.case) {
+  --hud: #eef7f9;
+  --hud-dim: rgba(226, 240, 244, 0.74);
+}
+
+.case-hud {
+  color: #eef7f9;
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.45);
+}
+
+.case-cover-copy {
+  text-shadow: 0 2px 30px rgba(0, 0, 0, 0.4);
+}
+
+.case-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(1, 8, 14, 0.6) 0%, rgba(1, 8, 14, 0.25) 45%, rgba(1, 8, 14, 0) 70%);
+}
+
+.case-sheet {
+  --ink: #eef7f9;
+  --ink-dim: rgba(226, 240, 244, 0.72);
+  --rule: rgba(190, 236, 244, 0.18);
+  background: rgba(3, 14, 22, 0.94);
+  color: var(--ink);
+}
+
+.case-sheet::before {
+  background: linear-gradient(to bottom, rgba(3, 14, 22, 0), rgba(3, 14, 22, 0.6) 55%, rgba(3, 14, 22, 0.94));
+}
+
+html[data-sheet] .case-hud {
+  background: linear-gradient(to bottom, rgba(3, 14, 22, 0.96) 0 64%, rgba(3, 14, 22, 0));
+}
+
+.case-sheet a.cta,
+.case-sheet .case-next-link .title {
+  color: #7ff3de;
+}
+
+.case-shot img {
+  border-radius: 14px;
+}
+
+.case-lede {
+  color: #eef7f9;
+}

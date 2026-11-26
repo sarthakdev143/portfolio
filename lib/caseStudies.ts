@@ -161,14 +161,14 @@ export const CASE_STUDIES: CaseStudy[] = [
         name: "OSS-Scout",
         seoTitle: "OSS-Scout: Test-First Open-Source Agent · Sarthak Parulekar",
         description:
-            "OSS-Scout runs open-source contributions as a pipeline: it finds unclaimed issues, proves each fix with a failing test in a sandbox and waits for approval.",
-        kicker: "Case study · Open source · opencode plugin",
-        headline: "OSS-Scout: fixes that *prove themselves.*",
-        lede: "OSS-Scout is an opencode plugin that runs my open-source contributions as a pipeline. It finds an issue nobody has claimed, proves the fix with a failing test first, and by default waits for my approval before a pull request goes out.",
+            "OSS-Scout is an AI agent that contributes to open source: it finds real issues, proves each bug with a failing test, fixes it and opens the pull request.",
+        kicker: "Case study · Open source · AI agent",
+        headline: "OSS-Scout: an AI agent that *fixes open-source bugs.*",
+        lede: "OSS-Scout is an AI agent that drives opencode to contribute to open source. It finds an issue nobody has claimed, proves the bug with a failing test, fixes it, checks its own work and opens the pull request, in a draft mode that waits for approval or on autopilot.",
         facts: [
-            { label: "What", value: "An opencode plugin" },
-            { label: "Default", value: "Every PR waits for my approval" },
-            { label: "Merged", value: "OWASP cve-lite-cli" },
+            { label: "What", value: "An AI agent that orchestrates opencode" },
+            { label: "Modes", value: "Draft (waits for approval) or autopilot" },
+            { label: "Merged", value: "6 PRs: Apache, OWASP, Kornia and more" },
             { label: "Code", value: "Open source on GitHub" },
         ],
         sections: [
@@ -185,43 +185,43 @@ export const CASE_STUDIES: CaseStudy[] = [
                 },
             },
             {
-                heading: "A human at the gate",
+                heading: "Two modes",
                 paragraphs: [
-                    "By default, every PR waits in an approval queue, and I approve each one by quoting its digest. In autopilot mode it runs daily on GitHub Actions instead.",
+                    "By default it runs in draft mode, where every PR waits in an approval queue and goes out only once it's approved. On autopilot, it runs every day on GitHub Actions and opens pull requests itself.",
                     "Every night an audit re-runs each claim: the fix must still pass, and reverting it must still fail. Any PR that no longer reproduces is closed.",
                 ],
             },
             {
-                heading: "Where its PRs went",
+                heading: "Merged by maintainers",
                 list: {
                     items: [
-                        "OWASP: cve-lite-cli (merged)",
-                        "Wagtail: wagtail-ai",
-                        "Rocket.Chat: the JS SDK",
-                        "djangoproject.com",
-                        "ReportLab (mirror)",
-                        "OWASP-Hunting",
+                        "Kornia: the default histogram bandwidth with explicit centers",
+                        "Apache Amoro: projection and watermark kept when a Flink log source is copied",
+                        "career-ops: each company's rows checked against its own title filter",
+                        "Tabularis: the right plugin builds for Windows ARM64",
+                        "OWASP cve-lite-cli: a flag-like value rejected for --ca-cert",
+                        "OWASP-Hunting: payloads that start with # indexed",
                     ],
                 },
             },
         ],
         stack: ["TypeScript", "Bun", "opencode", "Docker", "GitHub API", "GitHub Actions"],
         links: [{ href: project("oss-scout").link, label: "Read the source" }],
-        card: { line1: "OSS-SCOUT: FIXES THAT", line2: "prove themselves.", proof: "Merged at OWASP: cve-lite-cli." },
+        card: { line1: "OSS-SCOUT: AN AGENT", line2: "that fixes bugs.", proof: "6 PRs merged: Apache, OWASP, Kornia." },
     },
     {
         slug: "doomscroller",
         name: "Doomscroller",
         seoTitle: "Doomscroller: Autonomous YouTube Shorts · Sarthak Parulekar",
         description:
-            "Doomscroller turns long videos into captioned YouTube Shorts and runs several channels unattended, A/B-testing what to post with a Bayesian model.",
+            "Doomscroller turns videos into captioned YouTube Shorts and runs two channels with 100k+ views. I approve the clips; it does the rest and learns what to post.",
         kicker: "Case study · Personal project · Python",
         headline: "Doomscroller: a Shorts studio that *runs itself.*",
-        lede: "Doomscroller watches a long video, picks the moments worth keeping, captions them word by word and posts them across several YouTube channels, unattended. Then it reads the analytics to decide what to try next.",
+        lede: "Doomscroller watches a video, picks the moments worth keeping, captions them word by word and publishes them on two YouTube channels. I approve each clip from my phone; everything else is automatic, and it reads the analytics to decide what to try next.",
         facts: [
             { label: "What", value: "A Python service and a phone-installable control panel" },
-            { label: "Runs", value: "Several YouTube channels, unattended" },
-            { label: "Tests", value: "1,100+" },
+            { label: "Runs", value: "2 YouTube channels, 100k+ views" },
+            { label: "Tests", value: "1,700+" },
             { label: "Code", value: "Open source on GitHub" },
         ],
         sections: [
@@ -238,12 +238,12 @@ export const CASE_STUDIES: CaseStudy[] = [
                 ],
             },
             {
-                heading: "Built to run without me",
+                heading: "Built to run on its own",
                 list: {
                     items: [
                         "Quota guards and takedown-aware pauses",
                         "An installable PWA control panel",
-                        "1,100+ automated tests",
+                        "1,700+ automated tests",
                     ],
                 },
             },
@@ -251,7 +251,7 @@ export const CASE_STUDIES: CaseStudy[] = [
         stack: ["Python", "FastAPI", "APScheduler", "FFmpeg", "Deepgram", "YouTube Data & Analytics APIs", "SQLite"],
         links: [{ href: project("doomscroller").link, label: "Read the source" }],
         // Wide capitals: "DOOMSCROLLER" alone already fills most of the line.
-        card: { line1: "DOOMSCROLLER:", line2: "posts, then learns.", proof: "1,100+ tests. Several channels." },
+        card: { line1: "DOOMSCROLLER:", line2: "posts, then learns.", proof: "1,700+ tests. 2 channels, 100k+ views." },
     },
 ];
 

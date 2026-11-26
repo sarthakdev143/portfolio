@@ -17,7 +17,7 @@ import { inertOutside, lockPageScroll, settleFocus } from "@/components/hooks/sc
 
 const F = ENDING_COPY.form;
 
-function Message() {
+export function Message({ onSent }: { onSent?: () => void } = {}) {
     const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
     const [error, setError] = useState<{ field?: DmField; text: string } | null>(null);
     const [sentTo, setSentTo] = useState<{ name: string; email: string } | null>(null);
@@ -40,6 +40,7 @@ function Message() {
             setSentTo({ name: input.name.trim(), email: input.email.trim() });
             setState("sent");
             formRef.current?.reset();
+            onSent?.();
         } else {
             setState("idle");
             setError({ field: r.reason === "invalid" ? r.field : undefined, text: r.error });
@@ -90,7 +91,7 @@ function Message() {
     );
 }
 
-function VisitorLog() {
+export function VisitorLog({ onSigned }: { onSigned?: () => void } = {}) {
     const [role, setRole] = useState<Role>("explorer");
     const [reason, setReason] = useState<string>(VISITOR_LOG.reasons.explorer[0]);
     const [source, setSource] = useState<string>(VISITOR_LOG.sources[0]);
@@ -136,6 +137,7 @@ function VisitorLog() {
                 window.dispatchEvent(new Event(VISITOR_EVENT));
                 setSignedAs(body.name);
                 setState("signed");
+                onSigned?.();
             } else {
                 if (j?.errors) setErrors(j.errors);
                 setState("failed");

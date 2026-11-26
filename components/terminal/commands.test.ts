@@ -7,8 +7,8 @@ const lines = (r: CommandResult): Line[] => ("lines" in r ? r.lines : []);
 const text = (r: CommandResult) => lines(r).map(plain).join("\n");
 
 describe("projects", () => {
-    it("lists all ten projects, each by its short tagline, linked", () => {
-        expect(PROJECTS).toHaveLength(10);
+    it("lists all nine projects, each by its short tagline, linked", () => {
+        expect(PROJECTS).toHaveLength(9);
         const out = projectLines();
         for (const p of PROJECTS) {
             const row = out.find((l) => l.some((s) => s.text === p.title));
@@ -16,7 +16,7 @@ describe("projects", () => {
             expect(row!.find((s) => s.text === p.title)?.href).toBe(p.link);
             expect(out.map(plain).join("\n")).toContain(p.tagline);
         }
-        expect(out.filter((l) => l.some((s) => s.href)).length).toBe(10);
+        expect(out.filter((l) => l.some((s) => s.href)).length).toBe(9);
     });
 
     it("never prints the long hooks", () => {

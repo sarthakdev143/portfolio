@@ -6,6 +6,7 @@
 // age low-key, and search results shouldn't surface it either.
 import { EDUCATION, EXPERIENCE_DATA, SITE_CONFIG } from "./config";
 import { caseStudyPath, type CaseStudy } from "./caseStudies";
+import { FEATURED, MERGED, MORE_WORK } from "./dive";
 
 export const PERSON_ID = `${SITE_CONFIG.url}/#person`;
 export const WEBSITE_ID = `${SITE_CONFIG.url}/#website`;
@@ -24,6 +25,11 @@ const KNOWS_ABOUT = [
     "WebGL",
     "Web application security",
     "Open-source software",
+    "AI agents",
+    "MCP security",
+    "three.js",
+    "Browser game development",
+    "Automation pipelines",
 ];
 
 /** The current employer(s): roles whose period runs to the present. */
@@ -60,6 +66,7 @@ export function siteJsonLd() {
                     addressRegion: "Madhya Pradesh",
                     addressCountry: "IN",
                 },
+                email: `mailto:${SITE_CONFIG.email}`,
                 sameAs: [SITE_CONFIG.socials.github, SITE_CONFIG.socials.linkedin],
                 worksFor: currentEmployers(),
                 // A school he finished is alma mater; the degree he's still on is an affiliation.
@@ -79,16 +86,60 @@ export function siteJsonLd() {
     };
 }
 
-/** The home page is his profile (the case studies are articles; see caseStudyJsonLd). */
+const absolute = (href: string) => (href.startsWith("http") ? href : `${SITE_CONFIG.url}${href}`);
+
+/** A featured project as schema.org files it: the game a VideoGame, the rest software. */
+function projectNode(p: (typeof FEATURED)[number]) {
+    const source = p.links.find((l) => l.href.includes("github.com"))?.href;
+    const page = p.links.find((l) => !l.href.includes("github.com"))?.href;
+    const base = {
+        name: p.name,
+        description: `${p.what} ${p.problem}`,
+        author: { "@id": PERSON_ID },
+        ...(page ? { url: absolute(page) } : source ? { url: source } : {}),
+    };
+    if (p.id === "unkneel") return { "@type": "VideoGame", ...base, gamePlatform: "Web browser", playMode: "MultiPlayer", applicationCategory: "Game" };
+    return { "@type": "SoftwareSourceCode", ...base, ...(source ? { codeRepository: source } : {}), programmingLanguage: p.tech[0] };
+}
+
+/** The home page is his profile, listing his work and the open-source code merged under his name. */
 export function profilePageJsonLd() {
     return {
         "@context": "https://schema.org",
-        "@type": "ProfilePage",
-        "@id": `${SITE_CONFIG.url}/#profile`,
-        url: SITE_CONFIG.url,
-        name: SITE_CONFIG.title,
-        isPartOf: { "@id": WEBSITE_ID },
-        mainEntity: { "@id": PERSON_ID },
+        "@graph": [
+            {
+                "@type": "ProfilePage",
+                "@id": `${SITE_CONFIG.url}/#profile`,
+                url: SITE_CONFIG.url,
+                name: SITE_CONFIG.title,
+                isPartOf: { "@id": WEBSITE_ID },
+                mainEntity: { "@id": PERSON_ID },
+                hasPart: { "@id": `${SITE_CONFIG.url}/#projects` },
+            },
+            {
+                "@type": "ItemList",
+                "@id": `${SITE_CONFIG.url}/#projects`,
+                name: `Projects by ${SITE_CONFIG.name}`,
+                itemListElement: [
+                    ...FEATURED.map((p, i) => ({ "@type": "ListItem", position: i + 1, item: projectNode(p) })),
+                    ...MORE_WORK.map((m, i) => ({
+                        "@type": "ListItem",
+                        position: FEATURED.length + i + 1,
+                        item: { "@type": "CreativeWork", name: m.name, description: m.what, url: absolute(m.href), author: { "@id": PERSON_ID } },
+                    })),
+                ],
+            },
+            {
+                "@type": "ItemList",
+                "@id": `${SITE_CONFIG.url}/#merged`,
+                name: `Open-source pull requests by ${SITE_CONFIG.name}, merged by maintainers`,
+                itemListElement: MERGED.map((m, i) => ({
+                    "@type": "ListItem",
+                    position: i + 1,
+                    item: { "@type": "SoftwareSourceCode", name: m.title, url: m.href, codeRepository: `https://github.com/${m.repo}`, author: { "@id": PERSON_ID }, dateModified: m.merged },
+                })),
+            },
+        ],
     };
 }
 
