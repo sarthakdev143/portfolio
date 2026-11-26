@@ -12,7 +12,7 @@ import { lakeBus, lakeInput } from "./bus";
 import { buildLabelSet, placeLabelSet, type LabelSet } from "./labels";
 import { lakeSound, panFor } from "./sound";
 import { scrambleInto } from "./scramble";
-import { clamp01, hash01, lerp, luminance, mixWorld, project, smooth, waterUnder, type WorldState } from "./state";
+import { clamp01, hash01, lerp, luminance, mixWorld, project, smooth, waterUnder, type Monument, type WorldState } from "./state";
 
 const MAX_EVENTS_PER_FRAME = 5;
 
@@ -36,10 +36,27 @@ export default function Lake() {
         }
         root.dataset.lake = "on";
         lakeBus.set({ mode: "webgl" });
+        let idle = 0;
         document.fonts
             .load(`extra-condensed 800 100px ${family}`)
             .catch(() => undefined)
-            .then(() => engine.markFontsReady());
+            .then(() => {
+                engine.markFontsReady();
+                // Every word the day will raise, drawn one per idle moment.
+                const ctx0: SceneCtx = { aspect: window.innerWidth / Math.max(1, window.innerHeight), hover: null };
+                const words = new Map<string, Monument>();
+                const add = (s: WorldState) => s.monuments.forEach((m) => words.set(`${m.word}|${m.tracking}`, m));
+                for (const ch of CHAPTERS) for (const p of [0, 0.3, 0.5, 0.7, 0.9, 1]) add(ch.state(p, ctx0));
+                for (const slug of Object.keys(INDEX_STATIONS)) add(CHAPTERS[chapterIndex("index")].state(0.5, { ...ctx0, hover: slug }));
+                const queue = [...words.values()];
+                const next = () => {
+                    const m = queue.shift();
+                    if (!m) return;
+                    engine.prewarm(m);
+                    idle = window.requestIdleCallback ? window.requestIdleCallback(next, { timeout: 2000 }) : window.setTimeout(next, 120);
+                };
+                idle = window.setTimeout(next, 1500);
+            });
 
         // ── HUD constellations ────────────────────────────────────────────────
         const sets = new Map<string, LabelSet>();
@@ -263,6 +280,8 @@ export default function Lake() {
             const t = window.setInterval(draw, 1000);
             return () => {
                 window.clearInterval(t);
+                window.clearTimeout(idle);
+                window.cancelIdleCallback?.(idle);
                 window.removeEventListener("scroll", draw);
                 window.removeEventListener("resize", draw);
                 window.removeEventListener("pointermove", onMove);
@@ -277,6 +296,8 @@ export default function Lake() {
         raf = requestAnimationFrame(frame);
         return () => {
             cancelAnimationFrame(raf);
+            window.clearTimeout(idle);
+            window.cancelIdleCallback?.(idle);
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("resize", onResize);
             lakeSound.trackFrame(false);

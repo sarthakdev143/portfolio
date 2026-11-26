@@ -4,6 +4,7 @@
 // its architecture lit on the water; the article rises over it on a sheet of fog.
 // The copy is lib/caseStudies (verified facts only).
 import type { Metadata } from "next";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { SITE_CONFIG } from "@/lib/config";
 import { CASE_STUDIES, caseStudyFor, caseStudyPath, diagramFor, nextCaseStudy, type CaseSection } from "@/lib/caseStudies";
@@ -16,6 +17,15 @@ import SiteFooter from "@/components/SiteFooter";
 import TerminalHost from "@/components/terminal/TerminalHost";
 
 type Props = { params: Promise<{ slug: string }> };
+
+/** Real frames of the work, where there's a live thing to frame. */
+const MEDIA: Partial<Record<string, { src: string; alt: string; caption: string }>> = {
+    downbeat: {
+        src: "/work/downbeat-live.jpg",
+        alt: "Downbeat's landing page: the headline \u201cCut to the song.\u201d over a dark dotted field, with the song's sections laid out as a bar timeline along the bottom.",
+        caption: "The live app, as it opens: the song's structure is the interface.",
+    },
+};
 
 // Only the four flagships have pages; anything else under /work is a 404.
 export const dynamicParams = false;
@@ -107,6 +117,20 @@ export default async function CaseStudyPage({ params }: Props) {
                                         </a>
                                     ))}
                                 </div>
+                            )}
+                            {MEDIA[c.slug] && (
+                                <figure className="case-shot">
+                                    <Image
+                                        src={MEDIA[c.slug]!.src}
+                                        alt={MEDIA[c.slug]!.alt}
+                                        width={1440}
+                                        height={900}
+                                        sizes="(max-width: 860px) 100vw, 60vw"
+                                    />
+                                    <figcaption className="kicker dim">
+                                        <span className="cross" aria-hidden="true" /> {MEDIA[c.slug]!.caption}
+                                    </figcaption>
+                                </figure>
                             )}
                             {c.sections.map((s, i) => (
                                 <Section key={s.heading} section={s} no={String(i + 1).padStart(2, "0")} />

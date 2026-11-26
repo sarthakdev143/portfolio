@@ -67,13 +67,15 @@ export type LakeCardText = {
 export async function lakeCard({ word, line, proof }: LakeCardText) {
     const fonts = await loadFonts();
     const mono = { fontFamily: "Geist Mono", fontWeight: 500, fontSize: 17, letterSpacing: 2.5, color: INK } as const;
-    const size = Math.min(250, Math.floor(1700 / Math.max(4, word.length)));
+    // Sized for Archivo at normal width (the subset API may not serve the condensed cut),
+    // so the word always fits the card's 1072 px measure.
+    const size = Math.min(200, Math.floor(1000 / (Math.max(4, word.length) * 0.72)));
     const wordStyle = {
         fontFamily: "Archivo Display",
         fontWeight: 800,
         fontSize: size,
         lineHeight: 1,
-        letterSpacing: word.length <= 8 ? 18 : 6,
+        letterSpacing: Math.round(size * 0.06),
         color: "#4a4f55",
     } as const;
 

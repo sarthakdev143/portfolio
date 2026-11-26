@@ -2059,3 +2059,48 @@ html[data-lake="off"] .record-card {
     font-size: min(64px, calc((100vw - 2 * var(--pad)) / (var(--chars, 8) * 0.5)));
   }
 }
+
+.case-shot {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.case-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--rule);
+}
+
+.case-shot figcaption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Phones look down at the near water, which is dark: a band of mist in the sky's own
+   colour rises behind the copy so it reads on any hour. */
+:root {
+  --scrim: rgba(214, 214, 210, 0.9);
+}
+
+html[data-page-ink="light"] {
+  --scrim: rgba(7, 9, 12, 0.86);
+}
+
+@media (max-width: 860px) {
+  .ch-stick::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 64%;
+    background: linear-gradient(to top, var(--scrim) 0%, var(--scrim) 38%, transparent 100%);
+    pointer-events: none;
+  }
+
+  .ch-hero .ch-stick::before,
+  .ch-contact .ch-stick::before {
+    height: 46%;
+  }
+}

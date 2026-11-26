@@ -135,6 +135,12 @@ export class LakeEngine {
         this.fontsReady = true;
     }
 
+    /** Draw and upload a word ahead of time (in idle time), so its first rise doesn't hitch. */
+    prewarm(m: Monument): boolean {
+        if (!this.fontsReady || this.lost || !this.program) return false;
+        return this.word(m) !== null;
+    }
+
     resize() {
         const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
         this.width = w;
