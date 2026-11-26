@@ -1,16 +1,15 @@
 // app/opengraph-image.tsx
-// The home page's preview card (lib/og draws it): the lake at dawn, the name on the horizon.
+// The home page's preview card (lib/og draws it): the name at the surface, the one line.
 import { SITE_CONFIG } from "@/lib/config";
-import { OPENING_COPY } from "@/lib/copy";
+import { HERO } from "@/lib/dive";
 import { OG_CONTENT_TYPE, OG_SIZE, lakeCard } from "@/lib/og";
 
-const h = OPENING_COPY.headline;
-const LINE = `${h.lines.join(" ")} ${h.accent}${h.end}`;
+const LINE = HERO.line;
 
 export const alt = `${SITE_CONFIG.name}: ${LINE}`;
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 
 export default function Image() {
-    return lakeCard({ word: "SARTHAK", line: LINE, proof: OPENING_COPY.proof[1] });
+    return lakeCard({ word: "SARTHAK", line: LINE, proof: "6 PRs merged · 2 YouTube channels · a browser game" });
 }

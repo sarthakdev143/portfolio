@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { PROJECTS, SITE_CONFIG } from "@/lib/config";
+import { SITE_CONFIG } from "@/lib/config";
+import { FEATURED, MORE_WORK } from "@/lib/dive";
 import { COLOPHON, COMMANDS, WELCOME, complete, plain, projectLines, run, suggest, type CommandResult, type Line } from "./commands";
 
 const ctx = { visitor: null, now: new Date("2026-11-14T10:00:00Z") };
@@ -7,22 +8,15 @@ const lines = (r: CommandResult): Line[] => ("lines" in r ? r.lines : []);
 const text = (r: CommandResult) => lines(r).map(plain).join("\n");
 
 describe("projects", () => {
-    it("lists all nine projects, each by its short tagline, linked", () => {
-        expect(PROJECTS).toHaveLength(9);
+    it("lists the featured four and the rest, in the page's order, each linked", () => {
         const out = projectLines();
-        for (const p of PROJECTS) {
-            const row = out.find((l) => l.some((s) => s.text === p.title));
-            expect(row, p.title).toBeDefined();
-            expect(row!.find((s) => s.text === p.title)?.href).toBe(p.link);
-            expect(out.map(plain).join("\n")).toContain(p.tagline);
-        }
-        expect(out.filter((l) => l.some((s) => s.href)).length).toBe(9);
+        const names = [...FEATURED.map((p) => p.name), ...MORE_WORK.map((m) => m.name)];
+        const linked = out.filter((l) => l.some((s) => s.href)).map((l) => l.find((s) => s.href)!.text);
+        expect(linked).toEqual(names);
+        expect(linked).not.toContain("YT Automation Factory");
     });
 
-    it("never prints the long hooks", () => {
-        const all = projectLines().map(plain).join("\n");
-        for (const p of PROJECTS) expect(all).not.toContain(p.hook);
-        // The longest line stays readable in a terminal.
+    it("keeps every line readable in a terminal", () => {
         for (const l of projectLines()) expect(plain(l).length).toBeLessThanOrEqual(80);
     });
 

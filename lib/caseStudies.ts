@@ -45,118 +45,6 @@ const job8x = EXPERIENCE_DATA[0];
 
 export const CASE_STUDIES: CaseStudy[] = [
     {
-        slug: "8x",
-        name: "8x",
-        seoTitle: "8x Support Platform Case Study · Sarthak Parulekar",
-        description:
-            "How Sarthak Parulekar took 8x's customer support platform from an email inbox to live chat, a help center and grounded AI: 273 merged PRs in 23 days.",
-        kicker: "Case study · Software Engineer · Oct to Nov 2026",
-        headline: "8x: the trial became *the job.*",
-        lede: "8x hired me out of its Playmakers trial on the strength of Downbeat, then gave me full ownership of its customer support platform: the one inbox behind every 8x play and vertical. When I got it, it was email-only.",
-        facts: [
-            { label: "Role", value: "Software Engineer (contract, remote)" },
-            { label: "When", value: "October to November 2026" },
-            { label: "Output", value: "273 merged PRs in 23 days (Oct 20 to Nov 11)" },
-            { label: "Languages", value: "English, Portuguese, Spanish and Turkish" },
-        ],
-        sections: [
-            {
-                heading: "From an inbox to live chat",
-                paragraphs: [
-                    "I took support from an email-only inbox to Intercom-style chat.",
-                ],
-                list: {
-                    items: [
-                        "An embeddable chat widget, shipped as an installable SDK",
-                        "HMAC-signed visitor identity, file uploads, live presence and ratings",
-                        "A public, multilingual help center",
-                        "Creator-facing copy in English, Portuguese, Spanish and Turkish",
-                    ],
-                },
-            },
-            {
-                heading: "An AI layer that shows its work",
-                paragraphs: [
-                    "The AI runs on Gemini. Its reply drafts are grounded in the thread, the help articles and the creator's live account data, and the evidence it used sits beside every draft.",
-                ],
-                list: {
-                    items: [
-                        "An answer-quality eval set",
-                        "AI intake that gathers missing details before a person sees the ticket",
-                        "Per-client daily budgets",
-                    ],
-                },
-            },
-            {
-                heading: "Hardened for production",
-                list: {
-                    items: [
-                        "Signed webhooks behind an SSRF guard, with a transactional outbox",
-                        "Idempotent mail sends",
-                        "A nonce-based Content Security Policy",
-                        "Data erasure on request",
-                        "A rate-limited, read-only MCP server for teammates' AI clients",
-                    ],
-                },
-            },
-            {
-                heading: "How 273 PRs shipped in 23 days",
-                paragraphs: [
-                    "I ran delivery as an agentic pipeline: I directed a planner agent that briefed coding agents working in isolated git worktrees. Every merge had to pass green CI, an AI code review and a separate AI security audit.",
-                ],
-            },
-        ],
-        stack: job8x.techStack,
-        links: [],
-        // Brand casing: "8x", never "8X", even in a capitals line.
-        card: { line1: "8x: THE TRIAL BECAME", line2: "the job.", proof: "273 merged PRs in 23 days." },
-    },
-    {
-        slug: "downbeat",
-        name: "Downbeat",
-        seoTitle: "Downbeat: In-Browser Music Video Editor · Sarthak Parulekar",
-        description:
-            "Downbeat cuts raw phone footage into a beat-synced music video entirely in the browser, with on-device Whisper, BlazeFace and CLIP. Built solo.",
-        kicker: "Case study · Solo build · 8x Playmakers trial",
-        headline: "Downbeat: song in, *music video* out.",
-        lede: "Drop in a song and the raw clips on your phone, and Downbeat cuts them into a music video on the beat, entirely in the browser. Footage never leaves the machine. I built it alone for 8x's Playmakers trial, and it's why 8x hired me.",
-        facts: [
-            { label: "Built", value: "Solo, for 8x's Playmakers trial (Sep to Oct 2026)" },
-            { label: "Runs", value: "Entirely in the browser; nothing is uploaded" },
-            { label: "First cut", value: "100 to 138 s with 5 clips on a 2012 reference laptop" },
-            { label: "Code", value: "Private repository; the app is live" },
-        ],
-        sections: [
-            {
-                heading: "It listens first",
-                paragraphs: [
-                    "Downbeat finds the song's beats, bars and sections in about 3 seconds (2.5 to 3.2 s for a 3 to 3.5 minute song), and scores every shot for blur, shake and exposure.",
-                    "Then a deterministic director cuts to the song's structure, so the same inputs always give the same video, and the cuts land on the beat.",
-                ],
-            },
-            {
-                heading: "Three models, on the device",
-                paragraphs: ["All the AI runs in Web Workers through WebAssembly, on the visitor's own machine:"],
-                list: {
-                    items: [
-                        "Whisper times the lyrics for karaoke lines",
-                        "MediaPipe BlazeFace finds faces, and the 9:16 crop follows them",
-                        "CLIP (ViT-B/32) tags each shot",
-                    ],
-                },
-            },
-            {
-                heading: "Graded and exported in the browser",
-                paragraphs: [
-                    "WebGL2 grades the footage in one of five looks, and WebCodecs exports a frame-exact MP4. The demo track, Beyond the Hours, is a song of my own at 128 BPM.",
-                ],
-            },
-        ],
-        stack: project("downbeat").tech,
-        links: [{ href: project("downbeat").link, label: "Open the live app" }],
-        card: { line1: "DOWNBEAT: SONG IN,", line2: "music video out.", proof: "Cuts on the beat, in your browser." },
-    },
-    {
         slug: "oss-scout",
         name: "OSS-Scout",
         seoTitle: "OSS-Scout: Test-First Open-Source Agent · Sarthak Parulekar",
@@ -252,6 +140,118 @@ export const CASE_STUDIES: CaseStudy[] = [
         links: [{ href: project("doomscroller").link, label: "Read the source" }],
         // Wide capitals: "DOOMSCROLLER" alone already fills most of the line.
         card: { line1: "DOOMSCROLLER:", line2: "posts, then learns.", proof: "1,700+ tests. 2 channels, 100k+ views." },
+    },
+    {
+        slug: "downbeat",
+        name: "Downbeat",
+        seoTitle: "Downbeat: In-Browser Music Video Editor · Sarthak Parulekar",
+        description:
+            "Downbeat cuts raw phone footage into a beat-synced music video entirely in the browser, with on-device Whisper, BlazeFace and CLIP. Built solo.",
+        kicker: "Case study · Solo build · 8x Playmakers trial",
+        headline: "Downbeat: song in, *music video* out.",
+        lede: "Drop in a song and the raw clips on your phone, and Downbeat cuts them into a music video on the beat, entirely in the browser. Footage never leaves the machine. I built it alone for 8x's Playmakers trial, and it's why 8x hired me.",
+        facts: [
+            { label: "Built", value: "Solo, for 8x's Playmakers trial (Sep to Oct 2026)" },
+            { label: "Runs", value: "Entirely in the browser; nothing is uploaded" },
+            { label: "First cut", value: "100 to 138 s with 5 clips on a 2012 reference laptop" },
+            { label: "Code", value: "Private repository; the app is live" },
+        ],
+        sections: [
+            {
+                heading: "It listens first",
+                paragraphs: [
+                    "Downbeat finds the song's beats, bars and sections in about 3 seconds (2.5 to 3.2 s for a 3 to 3.5 minute song), and scores every shot for blur, shake and exposure.",
+                    "Then a deterministic director cuts to the song's structure, so the same inputs always give the same video, and the cuts land on the beat.",
+                ],
+            },
+            {
+                heading: "Three models, on the device",
+                paragraphs: ["All the AI runs in Web Workers through WebAssembly, on the visitor's own machine:"],
+                list: {
+                    items: [
+                        "Whisper times the lyrics for karaoke lines",
+                        "MediaPipe BlazeFace finds faces, and the 9:16 crop follows them",
+                        "CLIP (ViT-B/32) tags each shot",
+                    ],
+                },
+            },
+            {
+                heading: "Graded and exported in the browser",
+                paragraphs: [
+                    "WebGL2 grades the footage in one of five looks, and WebCodecs exports a frame-exact MP4. The demo track, Beyond the Hours, is a song of my own at 128 BPM.",
+                ],
+            },
+        ],
+        stack: project("downbeat").tech,
+        links: [{ href: project("downbeat").link, label: "Open the live app" }],
+        card: { line1: "DOWNBEAT: SONG IN,", line2: "music video out.", proof: "Cuts on the beat, in your browser." },
+    },
+    {
+        slug: "8x",
+        name: "8x",
+        seoTitle: "8x Support Platform Case Study · Sarthak Parulekar",
+        description:
+            "How Sarthak Parulekar took 8x's customer support platform from an email inbox to live chat, a help center and grounded AI: 273 merged PRs in 23 days.",
+        kicker: "Case study · Software Engineer · Oct to Nov 2026",
+        headline: "8x: the trial became *the job.*",
+        lede: "8x hired me out of its Playmakers trial on the strength of Downbeat, then gave me full ownership of its customer support platform: the one inbox behind every 8x play and vertical. When I got it, it was email-only.",
+        facts: [
+            { label: "Role", value: "Software Engineer (contract, remote)" },
+            { label: "When", value: "October to November 2026" },
+            { label: "Output", value: "273 merged PRs in 23 days (Oct 20 to Nov 11)" },
+            { label: "Languages", value: "English, Portuguese, Spanish and Turkish" },
+        ],
+        sections: [
+            {
+                heading: "From an inbox to live chat",
+                paragraphs: [
+                    "I took support from an email-only inbox to Intercom-style chat.",
+                ],
+                list: {
+                    items: [
+                        "An embeddable chat widget, shipped as an installable SDK",
+                        "HMAC-signed visitor identity, file uploads, live presence and ratings",
+                        "A public, multilingual help center",
+                        "Creator-facing copy in English, Portuguese, Spanish and Turkish",
+                    ],
+                },
+            },
+            {
+                heading: "An AI layer that shows its work",
+                paragraphs: [
+                    "The AI runs on Gemini. Its reply drafts are grounded in the thread, the help articles and the creator's live account data, and the evidence it used sits beside every draft.",
+                ],
+                list: {
+                    items: [
+                        "An answer-quality eval set",
+                        "AI intake that gathers missing details before a person sees the ticket",
+                        "Per-client daily budgets",
+                    ],
+                },
+            },
+            {
+                heading: "Hardened for production",
+                list: {
+                    items: [
+                        "Signed webhooks behind an SSRF guard, with a transactional outbox",
+                        "Idempotent mail sends",
+                        "A nonce-based Content Security Policy",
+                        "Data erasure on request",
+                        "A rate-limited, read-only MCP server for teammates' AI clients",
+                    ],
+                },
+            },
+            {
+                heading: "How 273 PRs shipped in 23 days",
+                paragraphs: [
+                    "I ran delivery as an agentic pipeline: I directed a planner agent that briefed coding agents working in isolated git worktrees. Every merge had to pass green CI, an AI code review and a separate AI security audit.",
+                ],
+            },
+        ],
+        stack: job8x.techStack,
+        links: [],
+        // Brand casing: "8x", never "8X", even in a capitals line.
+        card: { line1: "8x: THE TRIAL BECAME", line2: "the job.", proof: "273 merged PRs in 23 days." },
     },
 ];
 

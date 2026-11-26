@@ -1,7 +1,7 @@
 // lib/og.tsx
 // The preview card every page shares (app/opengraph-image.tsx, and one per case study
-// under app/work/[slug]): a still of the lake at dawn, the page's word standing on the
-// horizon over its own reflection. Rendered by next/og at build time, so a preview can
+// under app/work/[slug]): a still from under the water, the page's word standing at the
+// surface over its own reflection, the way the site looks. Rendered by next/og at build time, so a preview can
 // never 404 or drift out of sync with the copy the way a static PNG would.
 import { ImageResponse } from "next/og";
 import { SITE_CONFIG } from "@/lib/config";
@@ -9,8 +9,9 @@ import { SITE_CONFIG } from "@/lib/config";
 export const OG_SIZE = { width: 1200, height: 630 };
 export const OG_CONTENT_TYPE = "image/png";
 
-const INK = "#131518";
-const DIM = "rgba(19, 21, 24, 0.62)";
+const INK = "#eef7f9";
+const DIM = "rgba(226, 240, 244, 0.7)";
+const AQUA = "#7ff3de";
 const HORIZON = 372;
 
 const NAME = SITE_CONFIG.name.toUpperCase();
@@ -76,7 +77,7 @@ export async function lakeCard({ word, line, proof }: LakeCardText) {
         fontSize: size,
         lineHeight: 1,
         letterSpacing: Math.round(size * 0.06),
-        color: "#4a4f55",
+        color: "#d7f3f2",
     } as const;
 
     return new ImageResponse(
@@ -87,7 +88,7 @@ export async function lakeCard({ word, line, proof }: LakeCardText) {
                     height: "100%",
                     display: "flex",
                     position: "relative",
-                    background: `linear-gradient(180deg, #7b848e 0%, #b9bcbd 34%, #dcdbd6 ${(HORIZON / 630) * 100}%, #cfd0cd ${(HORIZON / 630) * 100 + 0.4}%, #a9adb0 82%, #6f767d 100%)`,
+                    background: `linear-gradient(180deg, #2a86a6 0%, #15607e 30%, #0d4560 ${(HORIZON / 630) * 100}%, #0a3248 ${(HORIZON / 630) * 100 + 0.4}%, #051a28 78%, #020a11 100%)`,
                 }}
             >
                 {/* The word, standing on the horizon */}
@@ -104,7 +105,7 @@ export async function lakeCard({ word, line, proof }: LakeCardText) {
                         display: "flex",
                         justifyContent: "center",
                         transform: "scaleY(-1)",
-                        opacity: 0.22,
+                        opacity: 0.18,
                     }}
                 >
                     <span style={wordStyle}>{word}</span>
@@ -118,7 +119,7 @@ export async function lakeCard({ word, line, proof }: LakeCardText) {
                         top: HORIZON - 60,
                         height: 90,
                         display: "flex",
-                        background: "linear-gradient(180deg, rgba(220,219,214,0) 0%, rgba(220,219,214,0.75) 55%, rgba(220,219,214,0) 100%)",
+                        background: "linear-gradient(180deg, rgba(127,243,222,0) 0%, rgba(127,243,222,0.16) 55%, rgba(127,243,222,0) 100%)",
                     }}
                 />
 
@@ -132,8 +133,8 @@ export async function lakeCard({ word, line, proof }: LakeCardText) {
                         <span style={{ fontFamily: "Archivo", fontWeight: 300, fontSize: 40, lineHeight: 1.08, letterSpacing: -0.6, color: INK }}>{line}</span>
                         <span style={{ ...mono, display: "flex", alignItems: "center", gap: 12 }}>
                             <span style={{ display: "flex", width: 14, height: 14, position: "relative" }}>
-                                <span style={{ position: "absolute", left: 6, top: 0, width: 1.5, height: 14, background: INK }} />
-                                <span style={{ position: "absolute", left: 0, top: 6, width: 14, height: 1.5, background: INK }} />
+                                <span style={{ position: "absolute", left: 6, top: 0, width: 1.5, height: 14, background: AQUA }} />
+                                <span style={{ position: "absolute", left: 0, top: 6, width: 14, height: 1.5, background: AQUA }} />
                             </span>
                             {proof.toUpperCase()}
                         </span>

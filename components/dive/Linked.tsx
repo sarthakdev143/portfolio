@@ -105,8 +105,11 @@ export function Bottles({ prs }: { prs: MergedPR[] }) {
                                     <footer>{p.quote.by}</footer>
                                 </blockquote>
                             )}
+                            <p className="dv-bottle-by">
+                                Merged by {p.mergedBy}, a maintainer, on {p.merged}
+                            </p>
                             <a className="dv-link" href={p.href} target="_blank" rel="noopener noreferrer">
-                                Merged {p.merged} · see the pull request ↗
+                                See the pull request ↗
                             </a>
                         </div>
                     )}

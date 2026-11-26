@@ -13,4 +13,4 @@ export const ROLES: readonly { id: Role; label: string }[] = [
 /** The four case studies: 8x (an experience entry) and the three flagship projects. */
 export type FlagshipId = "8x" | "downbeat" | "oss-scout" | "doomscroller";
 
-export const FLAGSHIP_IDS: readonly FlagshipId[] = ["8x", "downbeat", "oss-scout", "doomscroller"];
+export const FLAGSHIP_IDS: readonly FlagshipId[] = ["oss-scout", "doomscroller", "downbeat", "8x"];

@@ -2,7 +2,8 @@
 // Everything it prints reads from lib/config.ts and lib/copy.ts, so it can't drift
 // from the page, and it claims nothing the page doesn't (no invented machine specs).
 
-import { EXPERIENCE_DATA, PROJECTS, SITE_CONFIG, SKILLS } from "@/lib/config";
+import { EXPERIENCE_DATA, SITE_CONFIG, SKILLS } from "@/lib/config";
+import { FEATURED, MORE_WORK } from "@/lib/dive";
 import { OPENING_COPY, firstName } from "@/lib/copy";
 import { ROLES, type Role } from "@/lib/roles";
 
@@ -82,13 +83,27 @@ function about(): Line[] {
     ];
 }
 
-/** Every project, by its short tagline: the long write-ups live on the page. */
+/** Where a project lives: its own page if it has one, else its first link. */
+const ABS = (href: string) => (href.startsWith("http") ? href : `${SITE_CONFIG.url}${href}`);
+
+/** A line that fits a terminal: cut at a word, with an ellipsis. */
+function fit(text: string, max: number) {
+    if (text.length <= max) return text;
+    const cut = text.slice(0, max - 1);
+    return cut.slice(0, cut.lastIndexOf(" ")) + "…";
+}
+
+/** Every project, in the page's order: the featured four, then the rest. */
 export function projectLines(): Line[] {
+    const all = [
+        ...FEATURED.map((p) => ({ name: p.name, href: ABS(p.links[0].href), note: `${p.kind} · ${p.proof[0]}` })),
+        ...MORE_WORK.map((m) => ({ name: m.name, href: ABS(m.href), note: m.what })),
+    ];
     return [
-        [seg(`Projects (${PROJECTS.length})`, "ink", true)],
-        ...PROJECTS.flatMap((p) => [
-            [seg(`  ${p.id}  `, "orange", true), link(p.title, p.link)],
-            [seg("      "), seg(p.tagline, "soft")],
+        [seg(`Projects (${all.length})`, "ink", true)],
+        ...all.flatMap((p, i) => [
+            [seg(`  ${String(i + 1).padStart(2, "0")}  `, "orange", true), link(p.name, p.href)],
+            [seg("      "), seg(fit(p.note, 72), "soft")],
         ]),
         blank,
         [seg("The full stories are on the page. Close this and keep scrolling.", "muted")],

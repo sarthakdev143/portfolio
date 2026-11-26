@@ -6,8 +6,8 @@
 
 :root {
   --dv-ink: #eef7f9;
-  --dv-dim: rgba(226, 240, 244, 0.72);
-  --dv-faint: rgba(226, 240, 244, 0.48);
+  --dv-dim: rgba(232, 244, 247, 0.86);
+  --dv-faint: rgba(226, 240, 244, 0.66);
   --dv-line: rgba(190, 236, 244, 0.18);
   --dv-aqua: #7ff3de;
   --dv-warm: #ffc38d;
@@ -44,7 +44,17 @@ html:has(.dv) .grain {
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background: linear-gradient(90deg, rgba(1, 8, 14, 0.62) 0%, rgba(1, 8, 14, 0.34) 36%, rgba(1, 8, 14, 0) 62%);
+  background: linear-gradient(90deg, rgba(1, 8, 14, 0.74) 0%, rgba(1, 8, 14, 0.5) 38%, rgba(1, 8, 14, 0) 66%);
+}
+
+/* Near the surface the water is bright: a second layer of backing behind the text,
+   fading out with depth (the ocean writes --depth on <html> every frame). */
+.dv-scrim::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: clamp(0, calc((var(--depth, 0) + 42) / 36), 1);
+  background: linear-gradient(90deg, rgba(1, 8, 14, 0.46) 0%, rgba(1, 8, 14, 0.34) 40%, rgba(1, 8, 14, 0) 68%);
 }
 
 .dv {
@@ -377,6 +387,17 @@ html[data-ocean="off"] .dv {
   margin-bottom: 0;
 }
 
+html:not([data-ocean="on"]) .dv-ascent,
+html:not([data-ocean="on"]) .dv-hero-clone {
+  display: none;
+}
+
+.dv-bottle-by {
+  margin: 0 0 8px;
+  font: 500 12px/1.4 var(--font-mono);
+  color: var(--dv-faint);
+}
+
 .dv-ascent {
   height: 170vh;
 }
@@ -389,6 +410,19 @@ html[data-ocean="off"] .dv {
   right: var(--pad);
   bottom: 12vh;
   width: min(44vw, 640px);
+}
+
+.dv-carvings .dv-hint {
+  margin: 0;
+  padding: 9px 14px;
+  border-radius: 999px;
+  background: rgba(1, 10, 17, 0.62);
+  color: var(--dv-dim);
+}
+
+.dv-hero .dv-eyebrow {
+  color: #d3fff6;
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.7);
 }
 
 .dv-carvings ul {

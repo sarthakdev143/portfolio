@@ -15,7 +15,7 @@ export function GET() {
         "",
         `> ${HERO.role} in Indore, India. ${HERO.line}`,
         "",
-        ...ABOUT.lines.map((l) => l.replace("{age}-year-old ", "")),
+        ...ABOUT.lines,
         "",
         "## Featured projects",
         "",

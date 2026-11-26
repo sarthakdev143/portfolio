@@ -8,7 +8,7 @@ import { getLenis } from "@/lib/lenis";
 import { track } from "@/lib/track";
 import { oceanBus } from "./bus";
 import { cameraDepth, type Anchor } from "./depth";
-import { OceanEngine } from "./engine";
+import type { OceanEngine } from "./engine";
 
 export default function Ocean() {
     const ref = useRef<HTMLCanvasElement>(null);
@@ -16,12 +16,29 @@ export default function Ocean() {
     useEffect(() => {
         const canvas = ref.current;
         if (!canvas) return;
+        let cleanup = () => {};
+        let dead = false;
+        void import("./engine").then(({ OceanEngine }) => {
+            if (dead) return;
+            const engine = OceanEngine.create(canvas);
+            if (!engine) {
+                document.documentElement.dataset.ocean = "off";
+                return;
+            }
+            cleanup = run(engine);
+        });
+        return () => {
+            dead = true;
+            cleanup();
+        };
+    }, []);
+
+    return <canvas ref={ref} className="ocean-canvas" aria-hidden="true" />;
+}
+
+function run(engine: OceanEngine) {
+    {
         const root = document.documentElement;
-        const engine = OceanEngine.create(canvas);
-        if (!engine) {
-            root.dataset.ocean = "off";
-            return;
-        }
         root.dataset.ocean = "on";
 
         let anchors: Anchor[] = [];
@@ -64,6 +81,21 @@ export default function Ocean() {
         };
         window.addEventListener("pointermove", onMove, { passive: true });
         window.addEventListener("pointerdown", onDown, { passive: true });
+
+        // In-page links glide down (or up) through the water instead of cutting to it.
+        const onClick = (e: MouseEvent) => {
+            if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+            const a = (e.target as Element | null)?.closest?.("a[href^='#']") as HTMLAnchorElement | null;
+            const id = a?.getAttribute("href")?.slice(1);
+            const el = id ? document.getElementById(id) : null;
+            const lenis = getLenis();
+            if (!el || !lenis) return;
+            e.preventDefault();
+            const y = id === "top" ? 0 : el.getBoundingClientRect().top + window.scrollY;
+            lenis.scrollTo(y, { duration: Math.min(5, 1.4 + Math.abs(y - window.scrollY) / 4500) });
+            history.replaceState(null, "", `#${id}`);
+        };
+        document.addEventListener("click", onClick);
 
         const off = oceanBus.on((e) => {
             if (e.type === "job") engine.setJob(e.index);
@@ -112,10 +144,9 @@ export default function Ocean() {
             window.removeEventListener("resize", onResize);
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerdown", onDown);
+            document.removeEventListener("click", onClick);
             document.removeEventListener("visibilitychange", onVis);
             engine.dispose();
         };
-    }, []);
-
-    return <canvas ref={ref} className="ocean-canvas" aria-hidden="true" />;
+    }
 }

@@ -72,17 +72,6 @@ const STAGES = ["Raw clip", "Cut to vertical", "Captions", "Title", "Published"]
 
 export function ReelToy() {
     const [stage, setStage] = useState(0);
-    const [views, setViews] = useState(0);
-    useEffect(() => {
-        if (stage < 4) return;
-        let v = 0;
-        const id = window.setInterval(() => {
-            v = Math.min(12480, Math.round(v * 1.35 + 37));
-            setViews(v);
-            if (v >= 12480) window.clearInterval(id);
-        }, 80);
-        return () => window.clearInterval(id);
-    }, [stage]);
     return (
         <div className="dv-toy dv-reel">
             <div className="dv-reel-phone" data-stage={stage}>
@@ -95,7 +84,7 @@ export function ReelToy() {
                         I tried it for 30 days
                     </p>
                     <p className="dv-reel-live" aria-hidden="true">
-                        ● Live · {views.toLocaleString("en-US")} views
+                        ● Published to Shorts
                     </p>
                 </div>
             </div>

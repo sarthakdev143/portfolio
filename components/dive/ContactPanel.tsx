@@ -30,7 +30,7 @@ export default function ContactPanel() {
             const el = document.getElementById("ascent");
             const lenis = getLenis();
             if (el && lenis) lenis.scrollTo(el.getBoundingClientRect().top + window.scrollY + el.offsetHeight, { duration: 9 });
-        }, 1800);
+        }, 3200);
     };
     return (
         <div className="dv-contact">

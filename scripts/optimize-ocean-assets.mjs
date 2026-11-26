@@ -7,8 +7,9 @@ import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import fs from "node:fs";
 import path from "node:path";
 
-const SRC = "C:/Users/umesh/.claude/jobs/b3b8ecde/tmp/assets";
-const OUT = process.argv[2];
+// Usage: node scripts/optimize-ocean-assets.mjs <folder of downloaded Poly Haven glTFs> <out dir>
+const SRC = process.argv[2];
+const OUT = process.argv[3];
 const RATIO = { dutch_ship_medium: 0.35, boulder_01: 0.15, gothic_statue: 0.3, lion_head: 0.3, cannon_01: 0.4, treasure_chest: 0.5 };
 
 await MeshoptEncoder.ready;

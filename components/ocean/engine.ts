@@ -53,6 +53,7 @@ export class OceanEngine {
     private lastAdapt = 0;
     private scale: number;
     private disposed = false;
+    private preloading = false;
 
     /** Where the page wants the camera (from scroll), and where it is (smoothed). */
     target: number = DEPTHS.surface;
@@ -884,6 +885,10 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
             this.torch.target.updateMatrixWorld();
         }
 
+        if (!this.preloading && t > 2.5) {
+            this.preloading = true;
+            void this.preloadAll();
+        }
         // Which parts of the ocean are near enough to need loading and drawing.
         for (const st of this.stages) {
             const dist = Math.abs(d - st.depth);
@@ -920,6 +925,18 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
             .multiply(this.camera.matrixWorldInverse)
             .invert();
         this.renderer.render(this.scene, this.camera);
+    }
+
+    /** Builds the rest of the ocean, one part at a time, nearest first, in idle moments. */
+    private async preloadAll() {
+        const idle = () => new Promise<void>((r) => (typeof window.requestIdleCallback === "function" ? window.requestIdleCallback(() => r(), { timeout: 1500 }) : setTimeout(r, 200)));
+        const order = [...this.stages].sort((a, b) => Math.abs(a.depth - this.depth) - Math.abs(b.depth - this.depth));
+        for (const st of order) {
+            if (this.disposed) return;
+            if (st.loaded) continue;
+            await idle();
+            if (!st.loaded) await this.populate(st);
+        }
     }
 
     /** Where the pointer's ray crosses the plane z = zPlane. */

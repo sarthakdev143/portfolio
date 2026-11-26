@@ -13,12 +13,12 @@ export const HERO = {
 export const ABOUT = {
     title: "Hi, I'm Sarthak.",
     lines: [
-        "I'm an {age}-year-old engineer from Indore, India. I've worked at four companies, on everything from a real-time ad exchange to AI support tools, and I'm studying for a B.Tech in IoT & Cybersecurity.",
+        "I'm an engineer from Indore, India. I've worked at four companies, on everything from a real-time ad exchange to AI support tools, and I'm studying for a B.Tech in IoT & Cybersecurity.",
         "I like building things that keep working without me: an agent that fixes bugs in other people's open-source code, a studio that runs YouTube channels, a game you can play from a link.",
     ],
     /** Small facts carved into the stone, revealed by the visitor's light. */
     inscriptions: [
-        "Founding engineer at 17",
+        "Founding engineer at a startup",
         "Code merged into Apache, OWASP and Kornia",
         "Head Boy, 2025–26",
         "1st place, inter-school debate",
@@ -135,6 +135,8 @@ export type MergedPR = {
     title: string;
     href: string;
     merged: string;
+    /** The maintainer who merged it. */
+    mergedBy: string;
     quote?: { text: string; by: string };
 };
 
@@ -152,7 +154,7 @@ export const MERGED: MergedPR[] = [
         title: "Fix the filter audit so each company is checked against its own title filter",
         href: "https://github.com/career-ops-hq/career-ops/pull/7607",
         merged: "2026-11-23",
-        quote: { text: "The six tests cover the awkward cases… Welcome to career-ops.", by: "santifer, maintainer" },
+        mergedBy: "santifer",
     },
     {
         org: "Kornia",
@@ -162,7 +164,8 @@ export const MERGED: MergedPR[] = [
         title: "Fix the default histogram bandwidth when explicit centers are given",
         href: "https://github.com/kornia/kornia/pull/6809",
         merged: "2026-11-25",
-        quote: { text: "Thanks for the fix. The main change is right…", by: "ducha-aiki, maintainer" },
+        mergedBy: "ducha-aiki",
+        quote: { text: "Thanks, both points are addressed.", by: "ducha-aiki, approving the PR" },
     },
     {
         org: "Tabularis",
@@ -172,6 +175,7 @@ export const MERGED: MergedPR[] = [
         title: "Resolve native Windows ARM64 plugin downloads",
         href: "https://github.com/TabularisDB/tabularis/pull/1597",
         merged: "2026-11-17",
+        mergedBy: "debba",
         quote: { text: "That's a nice touch for something none of us can easily run natively.", by: "debba, maintainer" },
     },
     {
@@ -182,6 +186,7 @@ export const MERGED: MergedPR[] = [
         title: "Preserve projection and watermark when a Flink log source is copied",
         href: "https://github.com/apache/amoro/pull/4507",
         merged: "2026-11-24",
+        mergedBy: "czy006",
         quote: { text: "LGTM", by: "czy006, maintainer" },
     },
     {
@@ -192,6 +197,7 @@ export const MERGED: MergedPR[] = [
         title: "Reject a flag-like value passed to --ca-cert",
         href: "https://github.com/OWASP/cve-lite-cli/pull/1534",
         merged: "2026-11-06",
+        mergedBy: "sonukapoor",
         quote: { text: "Checked it on the built CLI and every bad input exits with the error. Approved.", by: "sonukapoor, maintainer" },
     },
     {
@@ -202,6 +208,7 @@ export const MERGED: MergedPR[] = [
         title: "Index payloads that start with #",
         href: "https://github.com/OWASP/OWASP-Hunting/pull/98",
         merged: "2026-11-13",
+        mergedBy: "0x5t4l1n",
         quote: { text: "LGTM", by: "0x5t4l1n, maintainer" },
     },
 ];

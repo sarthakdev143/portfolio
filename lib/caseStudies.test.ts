@@ -86,8 +86,8 @@ describe("case studies", () => {
     });
 
     it("wraps the next link round to the first page", () => {
-        expect(nextCaseStudy("8x").slug).toBe("downbeat");
-        expect(nextCaseStudy("doomscroller").slug).toBe("8x");
+        expect(nextCaseStudy("8x").slug).toBe("oss-scout");
+        expect(nextCaseStudy("downbeat").slug).toBe("8x");
     });
 });
 

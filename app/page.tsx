@@ -9,7 +9,6 @@ import SiteFooter from "@/components/SiteFooter";
 import TerminalHost from "@/components/terminal/TerminalHost";
 import { DEPTHS } from "@/components/ocean/depth";
 import { ABOUT, CONTACT, EXPERIENCE_INTRO, FEATURED, HERO, JOBS, MERGED, MORE_WORK, PROJECTS_INTRO, PROOF_INTRO, SKILLS, type Featured } from "@/lib/dive";
-import { BIRTH } from "@/lib/config";
 import { profilePageJsonLd, serializeJsonLd } from "@/lib/seo";
 import "./dive.css";
 
@@ -25,11 +24,6 @@ const TOYS: Record<Featured["id"], () => React.ReactNode> = {
     unkneel: () => <FlyoverToy />,
     toolwarden: () => <WardenToy />,
 };
-
-function age() {
-    const now = new Date();
-    return now.getFullYear() - BIRTH.year - (now.getMonth() + 1 < BIRTH.month ? 1 : 0);
-}
 
 function HeroBody({ clone = false }: { clone?: boolean }) {
     const Name = clone ? "p" : "h1";
@@ -103,7 +97,7 @@ export default function Home() {
                         </h2>
                         {ABOUT.lines.map((l) => (
                             <p key={l} className="dv-body">
-                                {l.replace("{age}", String(age()))}
+                                {l}
                             </p>
                         ))}
                     </div>
