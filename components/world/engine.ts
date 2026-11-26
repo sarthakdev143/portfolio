@@ -145,6 +145,8 @@ export class LakeEngine {
             this.canvas.height = ph;
         }
         this.gl.viewport(0, 0, pw, ph);
+        // For anyone measuring: the scale the lake settled on (it adapts to the GPU).
+        this.canvas.dataset.scale = this.scale.toFixed(2);
         if (this.program) this.gl.uniform2f(this.u.uRes, pw, ph);
     }
 
@@ -264,7 +266,8 @@ export class LakeEngine {
             gl.uniform1f(i === 0 ? u.uMonAsp0 : u.uMonAsp1, wt?.aspect ?? 1);
             // A word that has just been drawn fades up through the fog instead of popping in.
             const fadeIn = wt ? Math.min(1, (now - wt.born) / 1400) : 0;
-            gl.uniform1f(i === 0 ? u.uMonOn0 : u.uMonOn1, wt && m && m.sink < 0.999 ? fadeIn * fadeIn * (3 - 2 * fadeIn) : 0);
+            const above = m ? Math.pow(1 - Math.min(1, m.sink), 1.7) : 0;
+            gl.uniform1f(i === 0 ? u.uMonOn0 : u.uMonOn1, wt && m && m.sink < 0.999 ? fadeIn * fadeIn * (3 - 2 * fadeIn) * above : 0);
         }
 
         gl.uniform4f(u.uDrop, s.drop.pos[0], s.drop.pos[1], s.drop.pos[2], s.drop.pos[1] < -s.drop.r ? 0 : s.drop.r);
@@ -285,13 +288,17 @@ export class LakeEngine {
         if (dt > 250) return; // a stall (tab switch), not a slow frame
         this.frameTimes.push(dt);
         if (this.frameTimes.length < 45 || now - this.lastAdapt < 1500) return;
+        const sorted = [...this.frameTimes].sort((a, b) => a - b);
         const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
+        // The display's own interval (its fastest frames): slow means slower than the
+        // screen, not slower than 60 Hz. A 40 Hz panel at 25 ms is keeping up.
+        const vsync = sorted[Math.floor(sorted.length * 0.1)];
         this.frameTimes = [];
         this.lastAdapt = now;
         const { minScale, maxScale } = this.opts;
         let next = this.scale;
-        if (avg > 23 && this.scale > minScale) next = Math.max(minScale, this.scale - 0.1);
-        else if (avg < 14.5 && this.scale < maxScale) next = Math.min(maxScale, this.scale + 0.05);
+        if (avg > vsync * 1.3 && this.scale > minScale) next = Math.max(minScale, this.scale - 0.08);
+        else if (avg < vsync * 1.08 && this.scale < maxScale) next = Math.min(maxScale, this.scale + 0.05);
         if (next !== this.scale) {
             this.scale = next;
             this.resize();

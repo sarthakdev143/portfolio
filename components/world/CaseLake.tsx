@@ -52,7 +52,7 @@ export default function CaseLake({ slug }: { slug: string }) {
         const frame = () => {
             raf = reduce ? 0 : requestAnimationFrame(frame);
             const vw = engine.width, vh = engine.height;
-            const ctx: SceneCtx = { aspect: vw / vh, hover: null, recordHover: null };
+            const ctx: SceneCtx = { aspect: vw / vh, hover: null };
             const st = scene.state(ctx);
             // The cover fades as the article rises over it.
             const fade = 1 - smooth(window.scrollY / (vh * 0.9));
@@ -80,7 +80,12 @@ export default function CaseLake({ slug }: { slug: string }) {
             const intro = smooth((now - born - 0.6) / 1.2);
             const pts = scene.stations.map((s) => project(s.pos, st.camPos, engine.basis, st.fov, vw, vh));
             placeLabelSet(set, pts, intro * fade, scene.stations.map((s) => smooth((now - born - 0.8 - s.step * 0.3) / 0.3)));
-            root.dataset.ink = luminance(st.palette.skyTop) > 0.1 ? "dark" : "light";
+            const onSheet = window.scrollY > vh * 0.82;
+            root.dataset.ink = onSheet || luminance(st.palette.skyTop) > 0.1 ? "dark" : "light";
+            if (onSheet !== (root.dataset.sheet === "")) {
+                if (onSheet) root.dataset.sheet = "";
+                else delete root.dataset.sheet;
+            }
             engine.render();
         };
         if (reduce) {

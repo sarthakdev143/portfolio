@@ -10,8 +10,8 @@ const SVG = "http://www.w3.org/2000/svg";
 export type LabelSet = {
     key: string;
     stations: Station[];
-    nodes: { root: HTMLElement; name: HTMLElement; text: string; width: number; shown: boolean; cancel?: () => void }[];
-    edges: { a: number; b: number; line: SVGLineElement }[];
+    nodes: { root: HTMLElement; name: HTMLElement; text: string; width: number; shown: boolean; cancel?: () => void; t?: string; o?: string }[];
+    edges: { a: number; b: number; line: SVGLineElement; d?: string; o?: string }[];
     group: SVGGElement;
     visible: boolean;
 };
@@ -76,6 +76,7 @@ export function placeLabelSet(set: LabelSet, pts: Projected[], weight: number, l
         if (set.visible) {
             set.visible = false;
             for (const n of set.nodes) {
+                n.o = "0";
                 n.root.style.opacity = "0";
                 n.root.style.visibility = "hidden";
                 if (n.shown) {
@@ -84,6 +85,7 @@ export function placeLabelSet(set: LabelSet, pts: Projected[], weight: number, l
                 }
             }
             set.group.style.opacity = "0";
+            for (const e of set.edges) e.o = undefined;
         }
         return;
     }
@@ -114,6 +116,8 @@ export function placeLabelSet(set: LabelSet, pts: Projected[], weight: number, l
         const p = pts[i];
         const o = weight * lit[i];
         if (!p.visible || o < 0.01) {
+            if (n.o === "0") return;
+            n.o = "0";
             n.root.style.opacity = "0";
             n.root.style.visibility = "hidden";
             if (n.shown && lit[i] < 0.2) {
@@ -123,10 +127,24 @@ export function placeLabelSet(set: LabelSet, pts: Projected[], weight: number, l
             return;
         }
         n.root.style.visibility = "visible";
+        const dim = lit[i] < 0.5;
+        if ((n.root.dataset.dim === "") !== dim) {
+            if (dim) n.root.dataset.dim = "";
+            else delete n.root.dataset.dim;
+        }
         const side = sideFor(i);
         if (n.root.dataset.side !== side) n.root.dataset.side = side;
-        n.root.style.opacity = o.toFixed(3);
-        n.root.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
+        // Write only what changed: a still lake costs the page nothing.
+        const os = o.toFixed(2);
+        if (n.o !== os) {
+            n.o = os;
+            n.root.style.opacity = os;
+        }
+        const ts = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
+        if (n.t !== ts) {
+            n.t = ts;
+            n.root.style.transform = ts;
+        }
         if (!n.shown && lit[i] > 0.5) {
             n.shown = true;
             n.cancel = scrambleInto(n.name, n.text, 480);
@@ -136,13 +154,24 @@ export function placeLabelSet(set: LabelSet, pts: Projected[], weight: number, l
         const a = pts[e.a], b = pts[e.b];
         const o = weight * Math.min(lit[e.a], lit[e.b]);
         if (!a.visible || !b.visible || o < 0.01) {
-            e.line.style.opacity = "0";
+            if (e.o !== "0") {
+                e.o = "0";
+                e.line.style.opacity = "0";
+            }
             continue;
         }
-        e.line.setAttribute("x1", a.x.toFixed(1));
-        e.line.setAttribute("y1", a.y.toFixed(1));
-        e.line.setAttribute("x2", b.x.toFixed(1));
-        e.line.setAttribute("y2", b.y.toFixed(1));
-        e.line.style.opacity = (o * 0.55).toFixed(3);
+        const d = `${Math.round(a.x)},${Math.round(a.y)},${Math.round(b.x)},${Math.round(b.y)}`;
+        if (e.d !== d) {
+            e.d = d;
+            e.line.setAttribute("x1", String(Math.round(a.x)));
+            e.line.setAttribute("y1", String(Math.round(a.y)));
+            e.line.setAttribute("x2", String(Math.round(b.x)));
+            e.line.setAttribute("y2", String(Math.round(b.y)));
+        }
+        const os = (o * 0.55).toFixed(2);
+        if (e.o !== os) {
+            e.o = os;
+            e.line.style.opacity = os;
+        }
     }
 }

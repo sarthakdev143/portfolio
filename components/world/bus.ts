@@ -17,11 +17,13 @@ export type LakeSnapshot = {
     minutes: number;
     /** 8x's drops landed so far. */
     rain: number;
+    /** Which step of a stepped chapter (the record) is in view. */
+    step: number;
     /** The whole page's scroll, 0–1 (the scrubber). */
     progress: number;
 };
 
-const SERVER: LakeSnapshot = { live: false, mode: "pending", chapter: "hero", index: 0, ink: "dark", minutes: 372, rain: 0, progress: 0 };
+const SERVER: LakeSnapshot = { live: false, mode: "pending", chapter: "hero", index: 0, ink: "dark", minutes: 372, rain: 0, step: 0, progress: 0 };
 
 let snap: LakeSnapshot = SERVER;
 const listeners = new Set<() => void>();
@@ -52,5 +54,9 @@ export const lakeBus = {
 /** What the page tells the lake. Read every frame; written on hover. */
 export const lakeInput = {
     hover: null as string | null,
-    recordHover: null as number | null,
 };
+
+/** The index row being looked at (null: none), for the lake to raise its name. */
+export function setLakeHover(slug: string | null) {
+    lakeInput.hover = slug;
+}

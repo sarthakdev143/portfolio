@@ -11,6 +11,7 @@ import { KIND_LABEL, describe, nodesOf } from "@/lib/schematic";
 import { splitAccent } from "@/lib/copy";
 import { caseStudyJsonLd, serializeJsonLd } from "@/lib/seo";
 import CaseLake from "@/components/world/CaseLake";
+import Cased from "@/components/home/Cased";
 import SiteFooter from "@/components/SiteFooter";
 import TerminalHost from "@/components/terminal/TerminalHost";
 
@@ -74,12 +75,19 @@ export default async function CaseStudyPage({ params }: Props) {
                 <section className="case-cover">
                     <div className="case-cover-copy">
                         <p className="kicker">
-                            {no} <span className="dim">/ {String(CASE_STUDIES.length).padStart(2, "0")} — {c.kicker}</span>
+                            {no}{" "}
+                            <span className="dim">
+                                <Cased text={"/ " + String(CASE_STUDIES.length).padStart(2, "0") + " — " + c.kicker} />
+                            </span>
                         </p>
                         <h1 className="title title-xl">
-                            {lead}
-                            {accent && <em>{accent}</em>}
-                            {tail}
+                            <Cased text={lead} />
+                            {accent && (
+                                <em>
+                                    <Cased text={accent} />
+                                </em>
+                            )}
+                            <Cased text={tail} />
                         </h1>
                     </div>
                     <p className="hero-cue kicker" aria-hidden="true">
@@ -133,7 +141,9 @@ export default async function CaseStudyPage({ params }: Props) {
                                 <p className="kicker dim">Stack</p>
                                 <ul className="stack" aria-label="Stack">
                                     {c.stack.map((s) => (
-                                        <li key={s}>{s}</li>
+                                        <li key={s}>
+                                            <Cased text={s} />
+                                        </li>
                                     ))}
                                 </ul>
                             </div>
@@ -144,7 +154,7 @@ export default async function CaseStudyPage({ params }: Props) {
                         <a href={caseStudyPath(next.slug)}>
                             <span className="kicker dim">Next case study</span>
                             <span className="title">
-                                {next.name} <span aria-hidden="true">→</span>
+                                <Cased text={next.name} /> <span aria-hidden="true">→</span>
                             </span>
                         </a>
                         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full load into the home page's own lake */}

@@ -5,7 +5,7 @@
 // the drops that scroll just passed, and draws. The page's sections carry
 // data-chapter="<id>" in the order of CHAPTERS; that's the whole contract.
 import { useEffect, useRef } from "react";
-import { CHAPTERS, CONTACT_DROP_R, DROP, INDEX_STATIONS, RECORD_LANTERNS, chapterIndex, rainCount, type ChapterId, type SceneCtx } from "./chapters";
+import { AUGMENT_STEP, CHAPTERS, CONTACT_DROP_R, DROP, INDEX_STATIONS, RECORD_CLIENTS, RECORD_STATIONS, chapterIndex, rainCount, stepOf, type ChapterId, type SceneCtx } from "./chapters";
 import { stepAt, stepCount } from "./constellation";
 import { LakeEngine } from "./engine";
 import { lakeBus, lakeInput } from "./bus";
@@ -48,6 +48,10 @@ export default function Lake() {
             if (ch.stations.length) sets.set(ch.id, buildLabelSet(layer, svg, ch.id, ch.stations, ch.id === "doomscroller"));
         }
         for (const [slug, st] of Object.entries(INDEX_STATIONS)) sets.set(`index:${slug}`, buildLabelSet(layer, svg, `index:${slug}`, st, false));
+        sets.set("record:roles", buildLabelSet(layer, svg, "record:roles", RECORD_STATIONS, false));
+        sets.set("record:clients", buildLabelSet(layer, svg, "record:clients", RECORD_CLIENTS, false));
+        // Company names keep their own casing ("8x", "iMerit").
+        sets.get("record:roles")?.nodes.forEach((n) => (n.root.dataset.keep = ""));
         // The line over a chapter's standing word, saying what it counts.
         const note = document.createElement("p");
         note.className = "lk-note";
@@ -73,9 +77,15 @@ export default function Lake() {
         findSections();
 
         let lastA = -1, lastP = 0;
+        const vis: number[] = [];
+        const setVis = (i: number, v: number) => {
+            const r = Math.round(v * 100) / 100;
+            if (vis[i] === r || !sections[i]) return;
+            vis[i] = r;
+            sections[i].style.setProperty("--vis", String(r));
+        };
         let nextDrip = engine.now() + 2.5, nextDrizzle = 0;
         let hoverKey: string | null = null, hoverAt = 0;
-        let recordHover: number | null = null;
         let beatStation = 0;
         let raf = 0;
         let lastInk = "";
@@ -100,9 +110,14 @@ export default function Lake() {
             const tIn = A === 0 ? 1 : clamp01((y - (tops[A] - vh)) / vh);
             const len = sections[A].offsetHeight;
             const pA = clamp01((y - tops[A]) / Math.max(1, len - vh));
-            const ctx: SceneCtx = { aspect: vw / vh, hover: lakeInput.hover, recordHover: lakeInput.recordHover };
+            const ctx: SceneCtx = { aspect: vw / vh, hover: lakeInput.hover };
             const ch = CHAPTERS[A];
             const cur = ch.state(pA, ctx);
+            for (let i = 0; i < sections.length; i++) {
+                if (i === A) setVis(i, A === 0 ? 1 : smooth((tIn - 0.3) / 0.55));
+                else if (i === A - 1) setVis(i, 1 - smooth(tIn / 0.45));
+                else setVis(i, i < A ? 0 : 1);
+            }
             const st = A > 0 && tIn < 1 ? mixWorld(CHAPTERS[A - 1].state(1, ctx), cur, tIn) : cur;
             current = st;
             engine.setState(st);
@@ -162,17 +177,18 @@ export default function Lake() {
                     st2.forEach((s) => window.setTimeout(() => lakeInput.hover === hk && emit(s.pos[0], s.pos[2], 0.014, "node"), s.step * 320));
                 }
             }
-            // Record: a hovered role's lantern answers with a ring.
-            if (ch.id === "record" && lakeInput.recordHover !== recordHover) {
-                recordHover = lakeInput.recordHover;
-                if (recordHover !== null && RECORD_LANTERNS[recordHover]) emit(RECORD_LANTERNS[recordHover][0], RECORD_LANTERNS[recordHover][2], 0.02, "node");
-            }
 
             // Constellation tags.
             for (const [key, set] of sets) {
                 let weight = 0;
                 let lit: number[] = [];
-                if (key.startsWith("index:")) {
+                if (key.startsWith("record:")) {
+                    const on = ch.id === "record";
+                    const step = on ? stepOf(pA, ch.steps ?? 1) : 0;
+                    weight = on ? smooth((tIn - 0.55) / 0.45) : CHAPTERS[A - 1]?.id === "record" && tIn < 1 ? Math.pow(1 - smooth(tIn / 0.5), 2) : 0;
+                    if (key === "record:roles") lit = set.stations.map((s) => (s.step === step ? 1 : 0.3));
+                    else lit = set.stations.map(() => (on && step === AUGMENT_STEP ? 1 : 0));
+                } else if (key.startsWith("index:")) {
                     const on = ch.id === "index" && hoverKey === key.slice(6);
                     weight = on ? tIn : 0;
                     lit = set.stations.map((s) => smooth((now - hoverAt - s.step * 0.32) / 0.25));
@@ -227,6 +243,7 @@ export default function Lake() {
                 ink,
                 minutes: Math.round(minutes),
                 rain: A === eightx ? rainCount(pA) : A > eightx ? rainCount(1) : 0,
+                step: ch.steps ? stepOf(pA, ch.steps) : 0,
                 progress: clamp01(y / max),
             });
 

@@ -1,8 +1,10 @@
 "use client";
 // components/home/Contact.tsx
-// First light again. Two ways to reach out from the page: a message (lib/dm, straight
-// to Sarthak's inbox) or a line in the visitor log (/api/checkin, a private Sheet).
-import { useRef, useState } from "react";
+// First light again. Two ways to reach out from the page, each opened in a sheet over
+// the lake: a message (lib/dm, straight to Sarthak's inbox) or a line in the visitor
+// log (/api/checkin, a private Sheet).
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { SITE_CONFIG } from "@/lib/config";
 import { DM_LIMITS, sendDm, type DmField } from "@/lib/dm";
 import { ENDING_COPY, VISITOR_LOG } from "@/lib/copy";
@@ -10,6 +12,7 @@ import { ROLES, type Role } from "@/lib/roles";
 import { validateField, type CheckinField } from "@/lib/checkin/schema";
 import { saveVisitor } from "@/lib/checkin/visitor";
 import { VISITOR_EVENT } from "@/components/hooks/useVisitor";
+import { inertOutside, lockPageScroll, settleFocus } from "@/components/hooks/scrollLock";
 
 const F = ENDING_COPY.form;
 
@@ -93,7 +96,11 @@ function VisitorLog() {
     const [errors, setErrors] = useState<Partial<Record<CheckinField, string>>>({});
     const [state, setState] = useState<"idle" | "signing" | "signed" | "failed">("idle");
     const [signedAs, setSignedAs] = useState("");
-    const opened = useRef(Date.now());
+    // When the log was opened: a person takes a few seconds to fill it in (lib/checkin isLikelyBot).
+    const opened = useRef(0);
+    useEffect(() => {
+        opened.current = Date.now();
+    }, []);
     const L = VISITOR_LOG;
 
     const submit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -227,19 +234,87 @@ function VisitorLog() {
     );
 }
 
-export default function Contact({ no, total }: { no: string; total: string }) {
-    const [tab, setTab] = useState<"message" | "log">("message");
+function Sheet({ kind, onKind, onClose }: { kind: "message" | "log"; onKind: (k: "message" | "log") => void; onClose: () => void }) {
+    const ref = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        const before = document.activeElement;
+        const unlock = lockPageScroll();
+        const uninert = inertOutside(el);
+        el.querySelector<HTMLElement>("input, textarea, select")?.focus({ preventScroll: true });
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") {
+                e.preventDefault();
+                onClose();
+            }
+        };
+        window.addEventListener("keydown", onKey);
+        return () => {
+            window.removeEventListener("keydown", onKey);
+            uninert();
+            unlock();
+            if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
+            else settleFocus(before);
+        };
+    }, [onClose]);
+    return createPortal(
+        <div className="sheet-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+            <div ref={ref} className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+                <div className="sheet-head">
+                    <div className="tabs" role="tablist" aria-label="Ways to reach out">
+                        <button type="button" role="tab" id="tab-message" aria-selected={kind === "message"} aria-controls="pane-message" onClick={() => onKind("message")}>
+                            {F.title}
+                        </button>
+                        <button type="button" role="tab" id="tab-log" aria-selected={kind === "log"} aria-controls="pane-log" onClick={() => onKind("log")}>
+                            {VISITOR_LOG.title}
+                        </button>
+                    </div>
+                    <button type="button" className="sheet-close" onClick={onClose}>
+                        Close <kbd className="term-kbd">esc</kbd>
+                    </button>
+                </div>
+                <h2 id="sheet-title" className="sr-only">
+                    {kind === "message" ? F.title : VISITOR_LOG.title}
+                </h2>
+                <div id="pane-message" role="tabpanel" aria-labelledby="tab-message" hidden={kind !== "message"}>
+                    <Message />
+                </div>
+                <div id="pane-log" role="tabpanel" aria-labelledby="tab-log" hidden={kind !== "log"}>
+                    <VisitorLog />
+                </div>
+            </div>
+        </div>,
+        document.body,
+    );
+}
+
+/** First light again, set like the opening: the lake says HELLO, a new drop gathers. */
+export default function Contact({ no, total, footer }: { no: string; total: string; footer: React.ReactNode }) {
+    const [sheet, setSheet] = useState<"message" | "log" | null>(null);
+    const close = useCallback(() => setSheet(null), []);
     return (
-        <div className="contact">
+        <div className="ch-stick">
             <div className="contact-copy">
-                <p className="kicker">
-                    {no} <span className="dim">/ {total} — Contact · first light</span>
-                </p>
-                <h2 className="title title-xl">{ENDING_COPY.headline}</h2>
-                <p className="body">{ENDING_COPY.line}</p>
-                <a className="contact-mail" href={`mailto:${SITE_CONFIG.email}`}>
+                <div className="contact-lead">
+                    <p className="kicker">
+                        {no} <span className="dim">/ {total} — Contact · first light</span>
+                    </p>
+                    <h2 className="title">{ENDING_COPY.headline}</h2>
+                    <p className="body">{ENDING_COPY.line}</p>
+                </div>
+                <div className="contact-ways">
+                <a className="contact-mail" href={"mailto:" + SITE_CONFIG.email}>
                     {SITE_CONFIG.email}
                 </a>
+                <div className="links">
+                    <button type="button" className="cta" onClick={() => setSheet("message")} aria-haspopup="dialog">
+                        {F.title} <span aria-hidden="true">→</span>
+                    </button>
+                    <button type="button" className="cta cta-quiet" onClick={() => setSheet("log")} aria-haspopup="dialog">
+                        {VISITOR_LOG.title} <span aria-hidden="true">→</span>
+                    </button>
+                </div>
                 <ul className="contact-links">
                     <li>
                         <a href={SITE_CONFIG.socials.github} target="_blank" rel="noopener noreferrer">
@@ -257,23 +332,10 @@ export default function Contact({ no, total }: { no: string; total: string }) {
                         </a>
                     </li>
                 </ul>
-            </div>
-            <div className="contact-forms">
-                <div className="tabs" role="tablist" aria-label="Ways to reach out">
-                    <button type="button" role="tab" id="tab-message" aria-selected={tab === "message"} aria-controls="pane-message" onClick={() => setTab("message")}>
-                        {F.title}
-                    </button>
-                    <button type="button" role="tab" id="tab-log" aria-selected={tab === "log"} aria-controls="pane-log" onClick={() => setTab("log")}>
-                        {VISITOR_LOG.title}
-                    </button>
-                </div>
-                <div id="pane-message" role="tabpanel" aria-labelledby="tab-message" hidden={tab !== "message"}>
-                    <Message />
-                </div>
-                <div id="pane-log" role="tabpanel" aria-labelledby="tab-log" hidden={tab !== "log"}>
-                    <VisitorLog />
                 </div>
             </div>
+            <div className="contact-foot">{footer}</div>
+            {sheet && <Sheet kind={sheet} onKind={setSheet} onClose={close} />}
         </div>
     );
 }

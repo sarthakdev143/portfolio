@@ -247,15 +247,18 @@ class LakeSound {
      * since the last call, so the caller can land a drop on each.
      */
     trackFrame(want: boolean): number[] {
-        this.wantTrack = want && this.enabled;
+        const next = want && this.enabled;
+        const changed = next !== this.wantTrack;
+        this.wantTrack = next;
         const ctx = this.ctx;
-        if (!this.wantTrack) {
-            if (this.track && !this.track.paused && this.trackGain && ctx) {
+        if (!next) {
+            if (changed && this.track && this.trackGain && ctx) {
+                this.trackGain.gain.cancelScheduledValues(ctx.currentTime);
                 this.trackGain.gain.setTargetAtTime(0, ctx.currentTime, 0.25);
                 const el = this.track;
                 window.setTimeout(() => {
                     if (!this.wantTrack) el.pause();
-                }, 900);
+                }, 1200);
             }
             return [];
         }
@@ -277,11 +280,12 @@ class LakeSound {
                 })
                 .catch(() => undefined);
         }
-        if (this.track.paused) {
-            this.track.play().catch(() => undefined);
+        if (changed) {
+            if (this.track.paused) this.track.play().catch(() => undefined);
             this.lastTrackTime = this.track.currentTime;
+            this.trackGain!.gain.cancelScheduledValues(ctx.currentTime);
+            this.trackGain!.gain.setTargetAtTime(0.55, ctx.currentTime, 0.4);
         }
-        this.trackGain!.gain.setTargetAtTime(0.55, ctx.currentTime, 0.4);
         const now = this.track.currentTime;
         const prev = this.lastTrackTime;
         this.lastTrackTime = now;

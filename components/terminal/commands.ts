@@ -120,7 +120,7 @@ function resume(): Line[] {
 }
 
 function whoami(ctx: Context): Line[] {
-    if (!ctx.visitor) return [[seg("guest", "ink", true)], [seg("You haven't checked in on this browser.", "muted")]];
+    if (!ctx.visitor) return [[seg("guest", "ink", true)], [seg("You haven't signed the visitor log on this browser.", "muted")]];
     const role = ROLES.find((r) => r.id === ctx.visitor!.role)?.label ?? ctx.visitor.role;
     return [[seg(firstName(ctx.visitor.name).toLowerCase() || "guest", "ink", true)], [seg(`Browsing as: ${role}`, "muted")]];
 }

@@ -13,7 +13,7 @@ export type SoundKind = "plink" | "splash" | "node";
 export type DropEvent = { p: number; x: number; z: number; amp: number; sound: SoundKind };
 
 /** What the page tells the lake besides scroll: the screen's shape and what's hovered. */
-export type SceneCtx = { aspect: number; hover: string | null; recordHover: number | null };
+export type SceneCtx = { aspect: number; hover: string | null };
 
 export type ChapterDef = {
     id: ChapterId;
@@ -26,6 +26,8 @@ export type ChapterDef = {
     stations: Station[];
     /** A HUD line set over the chapter's standing word, saying what the word means. */
     note?: string;
+    /** Chapters read in steps (the record): how many. */
+    steps?: number;
 };
 
 /** 0 on a phone held upright, 1 on a 16:10 desktop. */
@@ -138,9 +140,9 @@ function flagship(slug: string, from: Palette, to: Palette, clock: [number, numb
             const w = wideness(ctx.aspect);
             const mon: Monument = { word: proof.word, height: lerp(6.5, 10, w), z: 100, x: lerp(3, 16, w), sink: 0, tracking: 0.05 };
             return {
-                camPos: [lerp(2.6, 0, w), lerp(2.2, 1.5, w), 6.5],
-                camLook: [lerp(3.3, 1.4, w), 0.45, -14],
-                fov: lerp(52, 38, w),
+                camPos: [lerp(2.6, 0, w), lerp(2.6, 1.5, w), lerp(9, 6.5, w)],
+                camLook: [lerp(2.6, 1.4, w), lerp(-3.3, 0.45, w), -14],
+                fov: lerp(60, 38, w),
                 palette: mixPalette(from, to, smooth(p)),
                 monuments: [mon],
                 drop: NONE,
@@ -153,7 +155,7 @@ function flagship(slug: string, from: Palette, to: Palette, clock: [number, numb
 // ── Night: the index and the record ──────────────────────────────────────────
 
 export const INDEX_PROJECTS = PROJECTS.filter((p) => p.tier === "index");
-const INDEX_PLOT: Plot = { x: 2.4, z: -2.2, spanX: 5.6, spanZ: 7.5 };
+const INDEX_PLOT: Plot = { x: 1.6, z: -2.4, spanX: 4.4, spanZ: 6.5 };
 export const INDEX_STATIONS: Record<string, Station[]> = Object.fromEntries(
     INDEX_PROJECTS.map((p) => [p.slug, stationsFor(p.diagram, INDEX_PLOT)]),
 );
@@ -172,28 +174,88 @@ function indexState(_p: number, ctx: SceneCtx): WorldState {
     };
 }
 
-/** One lantern far out for each role on the record, in the record's order. */
-export const RECORD_LANTERNS: Vec3[] = [
-    [-6.5, 0.06, -24],
-    [-1.8, 0.06, -32],
-    [3.2, 0.06, -27],
-    [8.4, 0.06, -36],
-];
+// ── The record: one role per step, by moonlight ────────────────────────────────
 
-function recordState(_p: number, ctx: SceneCtx): WorldState {
+/** Each role is a step of the record's scroll, then a coda (school, honours, tools). */
+export const RECORD_STEPS = EXPERIENCE_DATA.length + 1;
+export const stepOf = (p: number, steps: number) => Math.min(steps - 1, Math.floor(clamp01(p) * steps));
+
+/** The word a role raises: its company, brand casing kept ("8x", "iMerit"). */
+export function recordWord(company: string): string {
+    const first = company.split(" · ")[0].split(" ")[0];
+    return /^(8x|iMerit)$/.test(first) ? first : first.toUpperCase();
+}
+const RECORD_WORDS = EXPERIENCE_DATA.map((j) => recordWord(j.company));
+
+/** One lantern out on the water for each role, in the record's order. */
+export const RECORD_LANTERNS: Vec3[] = [
+    [2.2, 0.06, -6.5],
+    [4.9, 0.06, -10.5],
+    [7.6, 0.06, -7.5],
+    [10.4, 0.06, -12],
+].slice(0, EXPERIENCE_DATA.length) as Vec3[];
+
+export const RECORD_STATIONS: Station[] = EXPERIENCE_DATA.map((j, i) => ({
+    label: recordWord(j.company),
+    sub: j.period.replace(" — ", " – "),
+    pos: RECORD_LANTERNS[i],
+    step: i,
+}));
+
+/** Augment's three enterprise accounts, lit around its lantern when it's the role in view. */
+const AUGMENT = EXPERIENCE_DATA.findIndex((j) => "clients" in j && j.clients);
+const augmentAt = RECORD_LANTERNS[Math.max(0, AUGMENT)];
+export const RECORD_CLIENTS: Station[] =
+    AUGMENT < 0
+        ? []
+        : (EXPERIENCE_DATA[AUGMENT] as { clients: { name: string; role: string }[] }).clients.map((c, i) => ({
+              label: c.name,
+              sub: c.role,
+              pos: [augmentAt[0] - 2.6 + i * 2.2, 0.06, augmentAt[2] + 3.6 + (i % 2) * 0.9] as Vec3,
+              step: 0,
+          }));
+export const AUGMENT_STEP = AUGMENT;
+
+/** Words that change with a step: the outgoing one sinks as the next rises, in the last 20% of each step. */
+export function steppedMonuments(words: (string | null)[], p: number, base: Omit<Monument, "word" | "sink">): Monument[] {
+    const n = words.length;
+    const f = clamp01(p) * n;
+    const i = Math.min(n - 1, Math.floor(f));
+    const t = i < n - 1 ? clamp01((f - i - 0.8) / 0.2) : 0;
+    const out: Monument[] = [];
+    const cur = words[i], next = words[i + 1];
+    if (cur) out.push({ ...base, word: cur, sink: smooth(t / 0.6) });
+    if (t > 0 && next) out.push({ ...base, word: next, sink: 1 - smooth((t - 0.4) / 0.6) });
+    return out.filter((m) => m.sink < 0.999);
+}
+
+function recordState(p: number, ctx: SceneCtx): WorldState {
     const w = wideness(ctx.aspect);
+    const step = stepOf(p, RECORD_STEPS);
+    const f = clamp01(p) * RECORD_STEPS;
+    // The camera drifts toward the lantern in view.
+    const at = (k: number) => RECORD_LANTERNS[Math.min(RECORD_LANTERNS.length - 1, Math.max(0, k))][0];
+    const lookX = lerp(at(Math.floor(f - 0.5)), at(Math.floor(f + 0.5)), smooth(f - 0.5 - Math.floor(f - 0.5)));
     return {
-        camPos: [0, 1.7, 6],
-        camLook: [0, 0.9, -20],
-        fov: lerp(46, 36, w),
+        camPos: [0, 1.6, 6],
+        camLook: [lerp(0.8, lookX * 0.25 + 1.6, w), 0.85, -20],
+        fov: lerp(48, 36, w),
         palette: PALETTES.night,
-        monuments: [],
+        monuments: steppedMonuments([...RECORD_WORDS, null], p, { height: lerp(5.5, 8, w), z: 130, x: lerp(4, 30, w), tracking: 0.06 }),
         drop: NONE,
-        lights: RECORD_LANTERNS.slice(0, EXPERIENCE_DATA.length).map((pos, i) => ({ pos, intensity: ctx.recordHover === i ? 1 : 0.32 })),
+        lights: [
+            ...RECORD_LANTERNS.map((pos, i) => ({ pos, intensity: i === step ? 1 : step === RECORD_STEPS - 1 ? 0.55 : 0.22 })),
+            ...RECORD_CLIENTS.map((c) => ({ pos: c.pos, intensity: step === AUGMENT ? 0.85 : 0 })),
+        ],
     };
 }
 
-export const CONTACT_DROP_R = 0.31;
+const RECORD_EVENTS: DropEvent[] = [
+    ...RECORD_LANTERNS.map((pos, i) => ({ p: (i + 0.04) / RECORD_STEPS, x: pos[0], z: pos[2], amp: 0.02, sound: "node" as const })),
+    ...RECORD_CLIENTS.map((c, i) => ({ p: (AUGMENT + 0.12 + i * 0.08) / RECORD_STEPS, x: c.pos[0], z: c.pos[2], amp: 0.014, sound: "node" as const })),
+];
+
+export const CONTACT_DROP_R = DROP.r;
 
 function contactState(p: number, ctx: SceneCtx): WorldState {
     const w = wideness(ctx.aspect);
@@ -202,10 +264,10 @@ function contactState(p: number, ctx: SceneCtx): WorldState {
         camPos: [0, 0.75, 6],
         camLook: [0, 1.1, -20],
         fov: lerp(46, 36, w),
-        palette: mixPalette(PALETTES.predawn, PALETTES.dawn, smooth(p * 1.4)),
-        monuments: [],
-        // A new drop gathers below the form, where the lake is empty.
-        drop: { pos: [lerp(0.2, 0.55, w), 0.52 + (1 - grow) * 0.2, -2.6], r: CONTACT_DROP_R * grow },
+        palette: mixPalette(PALETTES.predawn, PALETTES.dawn, smooth(p * 1.6)),
+        // The opening, answered: HELLO where SARTHAK stood, and a new drop gathering.
+        monuments: [{ word: "HELLO", height: lerp(7.5, 13.5, w), z: 120, x: 0, sink: 0, tracking: lerp(0.1, 0.38, w) }],
+        drop: { pos: [dropX(w), DROP.y + (1 - grow) * 0.3, DROP.z], r: CONTACT_DROP_R * grow },
         lights: [],
     };
 }
@@ -235,7 +297,7 @@ export const CHAPTERS: ChapterDef[] = [
     flagship("doomscroller", AFTERNOON_SOFT, PALETTES.afternoon, [920, 1000]),
     flagship("oss-scout", mixPalette(PALETTES.afternoon, PALETTES.dusk, 0.55), PALETTES.dusk, [1085, 1145]),
     { id: "index", tone: "dark", clock: [1290, 1360], state: indexState, stations: [], events: [] },
-    { id: "record", tone: "dark", clock: [1390, 1490], state: recordState, stations: [], events: [] },
+    { id: "record", tone: "dark", clock: [1390, 1490], state: recordState, stations: [], events: RECORD_EVENTS, steps: RECORD_STEPS },
     { id: "contact", tone: "light", clock: [1760, 1812], state: contactState, stations: [], events: [] },
 ];
 
@@ -254,9 +316,9 @@ export function caseScene(slug: string): CaseScene {
             state: (ctx) => {
                 const w = wideness(ctx.aspect);
                 return {
-                    camPos: [lerp(2.6, 0, w), lerp(2.2, 1.5, w), 6.5],
-                    camLook: [lerp(3.3, 1.4, w), 0.45, -14],
-                    fov: lerp(52, 38, w),
+                    camPos: [lerp(2.6, 0, w), lerp(2.6, 1.5, w), lerp(9, 6.5, w)],
+                    camLook: [lerp(2.6, 0.25, w), lerp(-3.3, 0.45, w), -14],
+                    fov: lerp(60, 38, w),
                     palette: PALETTES.day,
                     monuments: [{ word: "8x", height: lerp(7, 11, w), z: 100, x: lerp(2, 15, w), sink: 0, tracking: 0.04 }],
                     drop: NONE,
@@ -267,5 +329,12 @@ export function caseScene(slug: string): CaseScene {
     }
     const ch = CHAPTERS.find((c) => c.id === slug);
     if (!ch) throw new Error(`No chapter for the case study "${slug}"`);
-    return { stations: ch.stations, state: (ctx) => ch.state(1, ctx) };
+    return {
+        stations: ch.stations,
+        state: (ctx) => {
+            const s = ch.state(1, ctx);
+            const w = wideness(ctx.aspect);
+            return { ...s, camLook: [s.camLook[0] - 1.15 * w, s.camLook[1], s.camLook[2]] };
+        },
+    };
 }

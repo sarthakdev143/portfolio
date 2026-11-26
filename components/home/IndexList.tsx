@@ -4,14 +4,12 @@
 // out of the lake and lights its architecture on the water. Each row opens in place.
 import { useId, useState } from "react";
 import type { Project } from "@/lib/config";
-import { lakeInput } from "@/components/world/bus";
+import { setLakeHover } from "@/components/world/bus";
 
 export default function IndexList({ projects, no, total }: { projects: Project[]; no: string; total: string }) {
     const [open, setOpen] = useState<string | null>(null);
     const base = useId();
-    const hover = (slug: string | null) => {
-        lakeInput.hover = slug;
-    };
+    const hover = setLakeHover;
     return (
         <div className="index-wrap">
             <header className="index-head">

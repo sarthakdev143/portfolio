@@ -49,14 +49,19 @@ float fbm(vec2 p) {
   return s;
 }
 
-vec3 sky(vec3 rd) {
+float fbm2(vec2 p) { return 0.62 * vnoise(p) + 0.38 * vnoise(p * 2.03 + vec2(17.1, 9.2)); }
+
+// The sky along a ray. Reflections skip the cloud streaks (they're lost in the ripples).
+vec3 sky(vec3 rd, bool clouds) {
   float y = max(rd.y, 0.0);
   vec3 c = mix(uSkyHor, uSkyTop, pow(smoothstep(0.0, 0.62, y), 0.72));
   float s = max(dot(rd, uSunDir), 0.0);
   c += uSunCol * (pow(s, 5.0) * 0.10 + pow(s, 40.0) * 0.16 + pow(s, 700.0) * 0.9 + pow(s, 9000.0) * 2.5);
-  vec2 q = rd.xz / (rd.y + 0.06);
-  float cl = fbm(q * 0.22 + vec2(uTime * 0.003, 0.0));
-  c = mix(c, c * 1.05 + 0.012, smoothstep(0.5, 0.85, cl) * smoothstep(0.02, 0.3, y) * 0.7);
+  if (clouds) {
+    vec2 q = rd.xz / (rd.y + 0.06);
+    float cl = fbm(q * 0.22 + vec2(uTime * 0.003, 0.0));
+    c = mix(c, c * 1.05 + 0.012, smoothstep(0.5, 0.85, cl) * smoothstep(0.02, 0.3, y) * 0.7);
+  }
   if (uStars > 0.0) {
     vec2 g = vec2(atan(rd.x, -rd.z), asin(clamp(rd.y, -1.0, 1.0))) * 260.0;
     vec2 cell = floor(g);
@@ -98,7 +103,7 @@ vec3 fogApply(vec3 c, vec3 ro, vec3 rd, float t) {
   float fy = abs(rd.y) < 1e-4 ? t : (1.0 - exp(-t * rd.y * b)) / (rd.y * b);
   float dens = uFogA * exp(-ro.y * b) * fy + t * uFogD;
   vec2 hp = (ro + rd * min(t, 90.0)).xz;
-  dens *= 1.0 - uMist * 0.45 + uMist * 0.9 * fbm(hp * 0.05 + vec2(uTime * 0.025, uTime * 0.01));
+  dens *= 1.0 - uMist * 0.45 + uMist * 0.9 * fbm2(hp * 0.05 + vec2(uTime * 0.025, uTime * 0.01));
   float f = 1.0 - exp(-dens);
   vec3 fc = uFog + uSunCol * pow(max(dot(rd, uSunDir), 0.0), 6.0) * 0.10;
   return mix(c, fc, clamp(f, 0.0, 1.0));
@@ -139,7 +144,7 @@ vec3 flatWater(vec3 ro, vec3 rd, float t) {
   vec3 p = ro + rd * t;
   vec3 rr = reflect(rd, vec3(0.0, 1.0, 0.0));
   float F = 0.02 + 0.98 * pow(1.0 - abs(rd.y), 5.0);
-  vec3 refl = sky(rr);
+  vec3 refl = sky(rr, false);
   vec2 m = monuments(p, rr);
   refl = mix(refl, fogApply(uInk, p, rr, m.y), m.x);
   return mix(uDeep, refl * 0.92, F);
@@ -151,7 +156,7 @@ vec3 env(vec3 ro, vec3 rd) {
   vec2 m = monuments(ro, rd);
   vec3 c;
   if (tw < 1e8) c = fogApply(flatWater(ro, rd, tw), ro, rd, tw);
-  else c = sky(rd);
+  else c = sky(rd, false);
   if (m.x > 0.0 && m.y < tw) c = mix(c, fogApply(uInk, ro, rd, m.y), m.x);
   return c;
 }
@@ -232,7 +237,7 @@ void main() {
     if (rdh.x > 0.0 && rdh.x < 1e8) refl = shadeDrop(p, rr, rdh);
     else refl = env(p + vec3(0.0, 1e-3, 0.0), rr);
     refl += lamps(p, rr, 1e9);
-    vec3 body = uDeep * (0.85 + 0.3 * fbm(p.xz * 0.5));
+    vec3 body = uDeep * (0.85 + 0.3 * vnoise(p.xz * 0.5));
     for (int i = 0; i < ${MAX_LIGHTS}; i++) {
       if (i >= uLightN) break;
       vec4 L = uLights[i];
@@ -245,7 +250,7 @@ void main() {
     if (m.x > 0.0 && m.y < tw) col = mix(col, uInk, m.x);
     col = fogApply(col, ro, rd, min(tw, m.x > 0.0 ? m.y : tw));
   } else {
-    col = sky(rd);
+    col = sky(rd, true);
     if (m.x > 0.0) col = mix(col, fogApply(uInk, ro, rd, m.y), m.x);
   }
   col += lamps(ro, rd, tHit);

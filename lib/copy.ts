@@ -61,7 +61,7 @@ export const OPENING_COPY = {
 // ── Contact ───────────────────────────────────────────────────────────────────
 
 export const ENDING_COPY = {
-    headline: "Say hello.",
+    headline: "Let’s talk.",
     line: "If something here sparked an idea, or you have something that needs an owner, write to me.",
     links: { email: "Email", linkedin: "LinkedIn", github: "GitHub", resume: "Resume", resumeAction: "PDF" },
     form: {

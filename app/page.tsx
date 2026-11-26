@@ -34,12 +34,11 @@ export default function Home() {
                 <section id="index" data-chapter="index" data-tone="dark" className="ch ch-flow">
                     <IndexList projects={INDEX_PROJECTS} no={no("index")} total={total} />
                 </section>
-                <section id="record" data-chapter="record" data-tone="dark" className="ch ch-flow">
+                <section id="record" data-chapter="record" data-tone="dark" className="ch ch-record">
                     <Record no={no("record")} total={total} />
                 </section>
-                <section id="contact" data-chapter="contact" data-tone="light" className="ch ch-flow ch-contact">
-                    <Contact no={no("contact")} total={total} />
-                    <SiteFooter />
+                <section id="contact" data-chapter="contact" data-tone="light" className="ch ch-contact">
+                    <Contact no={no("contact")} total={total} footer={<SiteFooter />} />
                 </section>
             </main>
             {/* The terminal easter egg: nothing on the page until ` or the footer's link. */}

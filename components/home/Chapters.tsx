@@ -7,6 +7,7 @@ import { CASE_STUDIES, caseStudyPath } from "@/lib/caseStudies";
 import { OPENING_COPY, splitAccent } from "@/lib/copy";
 import { CHAPTERS, type ChapterId } from "@/components/world/chapters";
 import RainCounter from "./RainCounter";
+import Cased from "./Cased";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const no = (id: ChapterId) => pad(CHAPTERS.findIndex((c) => c.id === id) + 1);
@@ -61,7 +62,10 @@ export function EightX() {
             <div className="ch-stick">
                 <div className="panel">
                     <p className="kicker">
-                        {no("8x")} <span className="dim">/ {TOTAL} — Experience · {job.company} · Oct–Nov 2026</span>
+                        {no("8x")}{" "}
+                        <span className="dim">
+                            <Cased text={"/ " + TOTAL + " — Experience · " + job.company + " · Oct–Nov 2026"} />
+                        </span>
                     </p>
                     <h2 className="title">
                         <Accent text={cs.headline.replace(/^8x: /, "")} />
@@ -111,7 +115,10 @@ export function Flagship({ slug }: { slug: "downbeat" | "doomscroller" | "oss-sc
                     <p className="kicker">
                         {no(slug)} <span className="dim">/ {TOTAL} — Flagship · {p.tagline.toLowerCase()}</span>
                     </p>
-                    <h2 className="title title-xl">{cs.name}</h2>
+                    {/* Sized to the panel by its length, so a long name never runs into the lake's word. */}
+                    <h2 className="title title-xl title-fit" style={{ "--chars": cs.name.length } as React.CSSProperties}>
+                        {cs.name}
+                    </h2>
                     <p className="body">{p.hook}</p>
                     <p className="caption">
                         <span className="cross" aria-hidden="true" />
@@ -119,7 +126,9 @@ export function Flagship({ slug }: { slug: "downbeat" | "doomscroller" | "oss-sc
                     </p>
                     <ul className="stack" aria-label="Built with">
                         {p.tech.map((t) => (
-                            <li key={t}>{t}</li>
+                            <li key={t}>
+                                <Cased text={t} />
+                            </li>
                         ))}
                     </ul>
                     {note && <p className="body dim small">{note}</p>}

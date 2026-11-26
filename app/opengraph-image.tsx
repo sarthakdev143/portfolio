@@ -1,16 +1,16 @@
 // app/opengraph-image.tsx
-// The home page's preview card (lib/og prints it).
+// The home page's preview card (lib/og draws it): the lake at dawn, the name on the horizon.
 import { SITE_CONFIG } from "@/lib/config";
-import { OG_CONTENT_TYPE, OG_SIZE, printedCard } from "@/lib/og";
+import { OPENING_COPY } from "@/lib/copy";
+import { OG_CONTENT_TYPE, OG_SIZE, lakeCard } from "@/lib/og";
 
-export const alt = `${SITE_CONFIG.name}: I build things that run themselves.`;
+const h = OPENING_COPY.headline;
+const LINE = `${h.lines.join(" ")} ${h.accent}${h.end}`;
+
+export const alt = `${SITE_CONFIG.name}: ${LINE}`;
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 
 export default function Image() {
-    return printedCard({
-        line1: "I BUILD THINGS THAT",
-        line2: "run themselves.",
-        proof: "Four startups in, still shipping.",
-    });
+    return lakeCard({ word: "SARTHAK", line: LINE, proof: OPENING_COPY.proof[1] });
 }
