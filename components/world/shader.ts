@@ -136,21 +136,42 @@ vec3 fogApply(vec3 c, vec3 ro, vec3 rd, float t) {
   return mix(c, fc, clamp(f, 0.0, 1.0));
 }
 
+// A lantern's glow along a ray: a hot core and a soft halo. w runs from the ray's origin
+// to the lantern. Past ~0.08 rad the halo is below a 255th, so it's skipped.
+float lampTerm(vec3 w, vec3 rd, float tmax) {
+  float tp = dot(w, rd);
+  if (tp < 0.0 || tp > tmax) return 0.0;
+  float a2 = max(dot(w, w) - tp * tp, 0.0) / (tp * tp);
+  if (a2 > 0.0064) return 0.0;
+  return exp(-a2 / 3.24e-6) * 2.6 + 0.03 / (1.0 + a2 / 3.025e-5);
+}
+
 vec3 lamps(vec3 ro, vec3 rd, float tmax) {
-  vec3 acc = vec3(0.0);
+  float acc = 0.0;
   for (int i = 0; i < ${MAX_LIGHTS}; i++) {
     if (i >= uLightN) break;
     vec4 L = uLights[i];
-    if (L.w <= 0.001) continue;
-    vec3 w = L.xyz - ro;
-    float tp = dot(w, rd);
-    if (tp < 0.0 || tp > tmax) continue;
-    float ang = sqrt(max(dot(w, w) - tp * tp, 0.0)) / tp;
-    // A flame, not a bulb: each lantern breathes on its own rhythm.
-    float fl = 0.86 + 0.14 * sin(uTime * 9.0 + float(i) * 2.3) * sin(uTime * 3.7 + float(i));
-    acc += uLampCol * L.w * fl * (exp(-pow(ang / 0.0018, 2.0)) * 2.6 + 0.03 / (1.0 + pow(ang / 0.0055, 2.0)));
+    acc += L.w * lampTerm(L.xyz - ro, rd, tmax);
   }
-  return acc;
+  return uLampCol * acc;
+}
+
+// For a point p on the water, one pass over the lanterns: their glints along the
+// reflected ray rr, the warm pools they cast on the water around p, and their glow along
+// the view ray (ro, rd) up to tmax.
+void lampsAtWater(vec3 ro, vec3 rd, float tmax, vec3 p, vec3 rr, out vec3 glint, out vec3 pool, out vec3 direct) {
+  float g = 0.0, w = 0.0, d = 0.0;
+  for (int i = 0; i < ${MAX_LIGHTS}; i++) {
+    if (i >= uLightN) break;
+    vec4 L = uLights[i];
+    vec2 dx = p.xz - L.xz;
+    w += L.w / (1.0 + dot(dx, dx) * 2.5);
+    g += L.w * lampTerm(L.xyz - p, rr, 1e9);
+    d += L.w * lampTerm(L.xyz - ro, rd, tmax);
+  }
+  glint = uLampCol * g;
+  pool = uLampCol * (w * 0.07);
+  direct = uLampCol * d;
 }
 
 vec3 dropRadii() {
@@ -259,6 +280,8 @@ void main() {
   float tw = rd.y < -1e-4 ? -ro.y / rd.y : 1e9;
   vec4 m = monuments(ro, rd, 0.0);
   float tHit = min(tw, m.x > 0.0 ? m.y : 1e9);
+  vec3 lampGlow = vec3(0.0);
+  bool wet = false;
 
   if (dh.x > 0.0 && dh.x < 1e8 && dh.x < tHit) {
     col = fogApply(shadeDrop(ro, rd, dh), ro, rd, dh.x);
@@ -276,14 +299,11 @@ void main() {
     vec2 rdh = dropHit(p, rr);
     if (rdh.x > 0.0 && rdh.x < 1e8) refl = shadeDrop(p, rr, rdh);
     else refl = env(p + vec3(0.0, 1e-3, 0.0), rr, 1.7);
-    refl += lamps(p, rr, 1e9);
-    vec3 body = uDeep * (0.85 + 0.3 * vnoise(p.xz * 0.5));
-    for (int i = 0; i < ${MAX_LIGHTS}; i++) {
-      if (i >= uLightN) break;
-      vec4 L = uLights[i];
-      float d2 = dot(p.xz - L.xz, p.xz - L.xz);
-      body += uLampCol * L.w * 0.07 / (1.0 + d2 * 2.5);
-    }
+    vec3 glint, pool;
+    lampsAtWater(ro, rd, tHit, p, rr, glint, pool, lampGlow);
+    wet = true;
+    refl += glint;
+    vec3 body = uDeep * (0.85 + 0.3 * vnoise(p.xz * 0.5)) + pool;
     col = mix(body, refl * 0.92, F);
     // The drop's shadow and the light it gathers, on the water below it.
     if (uDrop.w > 0.0 && uDrop.y > -uDrop.w) {
@@ -302,7 +322,7 @@ void main() {
     col = sky(rd, true);
     if (m.x > 0.0) col = mix(col, fogApply(monColor(ro, rd, m), ro, rd, m.y), m.x);
   }
-  col += lamps(ro, rd, tHit);
+  col += wet ? lampGlow : lamps(ro, rd, tHit);
 
   col = aces(col * uExposure);
   col = pow(col, vec3(1.0 / 2.2));

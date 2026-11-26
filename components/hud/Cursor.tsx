@@ -8,7 +8,8 @@ import { useEffect, useRef } from "react";
 import { prefersReducedMotion } from "@/components/hooks/useReducedMotion";
 import { lakeSound, panFor } from "@/components/world/sound";
 
-const TARGETS = "a, button, summary, select, [role='slider'], [data-cursor]";
+// (html carries data-cursor too, for the page's own state: never a target.)
+const TARGETS = "a, button, summary, select, [role='slider'], [data-cursor]:not(html)";
 const TEXT = "input, textarea, [contenteditable='true']";
 const PAD = 7;
 const REST = 22;
@@ -36,6 +37,8 @@ export default function Cursor() {
 
         const frame = () => {
             raf = requestAnimationFrame(frame);
+            // A target that a dialog has covered (made inert) or that has gone lets go.
+            if (target && (!target.isConnected || target.closest("[inert]"))) lock(null);
             if (target && target.isConnected) {
                 const r = target.getBoundingClientRect();
                 dst.x = r.left - PAD;
@@ -64,7 +67,7 @@ export default function Cursor() {
         const lock = (el: Element | null) => {
             if (el === target) return;
             target = el;
-            const kind = el?.closest("[data-cursor]")?.getAttribute("data-cursor") ?? (el?.closest(".idx-head") ? "open" : "");
+            const kind = el?.closest("[data-cursor]:not(html)")?.getAttribute("data-cursor") ?? (el?.closest(".idx-head") ? "open" : "");
             const words: Record<string, string> = { open: "Open", scrub: "Drag" };
             label.textContent = words[kind] ?? "";
             ring.dataset.mode = el ? "target" : "free";

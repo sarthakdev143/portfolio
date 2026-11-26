@@ -36,6 +36,17 @@ describe("the lake's render scale", () => {
         expect(nextScale({ ...base, scale: 0.85, frames: run(26), vsync: 16.7 }).scale).toBe(0.85);
     });
 
+    it("shrinks in proportion to how far behind it is, in one step", () => {
+        // 50 ms at 0.85: cost goes with pixels, so ~0.66 lands near 30 ms.
+        const r = nextScale({ ...base, scale: 0.85, frames: run(50), vsync: 25 });
+        expect(r.scale).toBeGreaterThan(0.62);
+        expect(r.scale).toBeLessThan(0.7);
+    });
+
+    it("doesn't climb past a ceiling set after a shrink", () => {
+        expect(nextScale({ ...base, scale: 0.7, frames: run(16.7), vsync: 16.7, ceiling: 0.72 }).scale).toBe(0.72);
+    });
+
     it("stays inside its limits", () => {
         expect(nextScale({ ...base, scale: 0.62, frames: run(80), vsync: 16.7 }).scale).toBe(0.62);
         expect(nextScale({ ...base, scale: 1.25, frames: run(16.7), vsync: 16.7 }).scale).toBe(1.25);

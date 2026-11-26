@@ -52,6 +52,8 @@ export class LakeEngine {
     private vsync = Infinity;
     private lastFrame = 0;
     private lastAdapt = 0;
+    private ceiling = Infinity;
+    private ceilingUntil = 0;
     width = 1;
     height = 1;
     basis: Basis = cameraBasis([0, 1, 6], [0, 1, -20]);
@@ -329,10 +331,15 @@ export class LakeEngine {
 
         gl.uniform4f(u.uDrop, s.drop.pos[0], s.drop.pos[1], s.drop.pos[2], s.drop.pos[1] < -s.drop.r ? 0 : s.drop.r);
         gl.uniform1f(u.uDropWob, s.drop.wobble ?? 1);
-        const n = Math.min(MAX_LIGHTS, s.lights.length);
-        for (let i = 0; i < n; i++) {
+        const t = this.now();
+        let n = 0;
+        for (let i = 0; i < s.lights.length && n < MAX_LIGHTS; i++) {
             const L = s.lights[i];
-            this.lightBuf.set([L.pos[0], L.pos[1], L.pos[2], L.intensity], i * 4);
+            if (L.intensity <= 0.002) continue;
+            // A flame, not a bulb: each lantern breathes on its own rhythm.
+            const fl = 0.86 + 0.14 * Math.sin(t * 9 + i * 2.3) * Math.sin(t * 3.7 + i);
+            this.lightBuf.set([L.pos[0], L.pos[1], L.pos[2], L.intensity * fl], n * 4);
+            n++;
         }
         gl.uniform4fv(u.uLights, this.lightBuf);
         gl.uniform1i(u.uLightN, n);
@@ -357,13 +364,22 @@ export class LakeEngine {
     private adapt(dt: number, now: number) {
         if (dt > 250) return; // a stall (tab switch), not a slow frame
         this.frameTimes.push(dt);
-        if (this.frameTimes.length < 45 || now - this.lastAdapt < 1500) return;
+        const k = this.frameTimes.length;
+        // Badly behind: decide after a few frames, not a second and a half.
+        const behind = k >= 15 && this.frameTimes.reduce((a, b) => a + b, 0) / k > 40;
+        if (behind ? now - this.lastAdapt < 500 : k < 45 || now - this.lastAdapt < 1500) return;
         // Slow means slower than this screen (a 40 Hz panel at 25 ms is keeping up), and the
         // screen's interval is the fastest the page has run this session (lib: adapt.ts).
-        const { scale: next, vsync } = nextScale({ scale: this.scale, minScale: this.opts.minScale, maxScale: this.opts.maxScale, frames: this.frameTimes, vsync: this.vsync });
+        const ceiling = now < this.ceilingUntil ? this.ceiling : Infinity;
+        const { scale: next, vsync } = nextScale({ scale: this.scale, minScale: this.opts.minScale, maxScale: this.opts.maxScale, frames: this.frameTimes, vsync: this.vsync, ceiling });
         this.vsync = vsync;
         this.frameTimes = [];
         this.lastAdapt = now;
+        if (next < this.scale) {
+            // Don't climb straight back to where it was too slow: hold near here a while.
+            this.ceiling = next + 0.04;
+            this.ceilingUntil = now + 20000;
+        }
         if (next !== this.scale) {
             this.scale = next;
             this.resize();
