@@ -2,6 +2,7 @@
 // Draws the lake: one full-screen triangle, one program, a handful of uniforms.
 // Raw WebGL2 rather than three.js, because there is nothing here but a fragment
 // shader. Time comes from performance.now() (no THREE.Clock anywhere).
+import { nextScale } from "./adapt";
 import { FRAGMENT, MAX_LIGHTS, MAX_RIPPLES, VERTEX } from "./shader";
 import { cameraBasis, hexToRgb, toLinear, type Basis, type Monument, type WorldState } from "./state";
 
@@ -42,6 +43,7 @@ export class LakeEngine {
     /** Render scale (device px per CSS px); adapts to keep the frame rate. */
     scale: number;
     private frameTimes: number[] = [];
+    private vsync = Infinity;
     private lastFrame = 0;
     private lastAdapt = 0;
     width = 1;
@@ -289,22 +291,17 @@ export class LakeEngine {
         gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
-    /** Keep ~50 fps: drop resolution when frames run long, win it back when they don't. */
+    /** Keep up with the screen: drop resolution when frames run long, win it back when they don't. */
     private adapt(dt: number, now: number) {
         if (dt > 250) return; // a stall (tab switch), not a slow frame
         this.frameTimes.push(dt);
         if (this.frameTimes.length < 45 || now - this.lastAdapt < 1500) return;
-        const sorted = [...this.frameTimes].sort((a, b) => a - b);
-        const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
-        // The display's own interval (its fastest frames): slow means slower than the
-        // screen, not slower than 60 Hz. A 40 Hz panel at 25 ms is keeping up.
-        const vsync = sorted[Math.floor(sorted.length * 0.1)];
+        // Slow means slower than this screen (a 40 Hz panel at 25 ms is keeping up), and the
+        // screen's interval is the fastest the page has run this session (lib: adapt.ts).
+        const { scale: next, vsync } = nextScale({ scale: this.scale, minScale: this.opts.minScale, maxScale: this.opts.maxScale, frames: this.frameTimes, vsync: this.vsync });
+        this.vsync = vsync;
         this.frameTimes = [];
         this.lastAdapt = now;
-        const { minScale, maxScale } = this.opts;
-        let next = this.scale;
-        if (avg > vsync * 1.3 && this.scale > minScale) next = Math.max(minScale, this.scale - 0.08);
-        else if (avg < vsync * 1.08 && this.scale < maxScale) next = Math.min(maxScale, this.scale + 0.05);
         if (next !== this.scale) {
             this.scale = next;
             this.resize();

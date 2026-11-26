@@ -37,13 +37,13 @@ describe("case studies", () => {
         expect(existsSync(join(process.cwd(), "public", "scenes"))).toBe(false);
     });
 
-    it("the still frame is the schematic, so a case study carries no plate image", () => {
+    it("the cover is the lake, so a case study's data carries no image", () => {
         for (const cs of CASE_STUDIES) {
             expect("image" in cs).toBe(false);
         }
     });
 
-    it("the schematic's own sentence is the text alternative", () => {
+    it("the architecture's own sentence is its text alternative", () => {
         for (const cs of CASE_STUDIES) {
             const alt = describeDiagram(diagramFor(cs.slug));
             expect(alt.length, cs.slug).toBeGreaterThan(40);

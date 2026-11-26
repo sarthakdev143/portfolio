@@ -20,8 +20,8 @@ import { prefersReducedMotion } from "@/components/hooks/useReducedMotion";
 import { inertOutside, lockPageScroll } from "@/components/hooks/scrollLock";
 import { WELCOME, complete, run, suggest, type Line } from "@/components/terminal/commands";
 
-// The terminal easter egg, printed: a sheet of continuous-feed paper with sprocket
-// holes down its margins, ink type, riso-blue commands and orange for what went wrong.
+// The terminal easter egg: an instrument panel over the lake, whatever the hour on it,
+// with commands in steel blue and lantern amber for what went wrong.
 // Opened with ` or the footer's "terminal" link (components/terminal/TerminalHost).
 // What it says lives in components/terminal/commands.ts; `dm` sends through lib/dm.ts,
 // the same module as the form at the end of the page.

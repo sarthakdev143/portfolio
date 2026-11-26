@@ -2104,3 +2104,23 @@ html[data-page-ink="light"] {
     height: 46%;
   }
 }
+
+@media (max-width: 860px) {
+  .ch-contact .contact-copy {
+    bottom: 172px;
+    gap: 18px;
+  }
+
+  .ch-contact .contact-lead .body {
+    display: none;
+  }
+
+  .foot {
+    gap: 2px 22px;
+    padding-bottom: 40px;
+  }
+
+  .foot > :last-child {
+    display: none;
+  }
+}

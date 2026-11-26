@@ -242,7 +242,7 @@ function Sheet({ kind, onKind, onClose }: { kind: "message" | "log"; onKind: (k:
         const before = document.activeElement;
         const unlock = lockPageScroll();
         const uninert = inertOutside(el);
-        el.querySelector<HTMLElement>("input, textarea, select")?.focus({ preventScroll: true });
+        el.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden]) input:not(.trap), [role="tabpanel"]:not([hidden]) textarea')?.focus({ preventScroll: true });
         const onKey = (e: KeyboardEvent) => {
             if (e.key === "Escape") {
                 e.preventDefault();

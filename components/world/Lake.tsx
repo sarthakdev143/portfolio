@@ -12,7 +12,7 @@ import { lakeBus, lakeInput } from "./bus";
 import { buildLabelSet, placeLabelSet, type LabelSet } from "./labels";
 import { lakeSound, panFor } from "./sound";
 import { scrambleInto } from "./scramble";
-import { clamp01, hash01, lerp, luminance, mixWorld, project, smooth, waterUnder, type Monument, type WorldState } from "./state";
+import { clamp01, hash01, lerp, luminance, mixHex, mixWorld, project, smooth, waterUnder, type Monument, type WorldState } from "./state";
 
 const MAX_EVENTS_PER_FRAME = 5;
 
@@ -221,7 +221,7 @@ export default function Lake() {
                     }
                 }
                 const pts = weight > 0.01 ? set.stations.map((s) => project(s.pos, st.camPos, engine.basis, st.fov, vw, vh)) : [];
-                placeLabelSet(set, pts, weight, lit);
+                placeLabelSet(set, pts, weight, lit, vw);
             }
 
             // The standing word's note.
@@ -244,7 +244,7 @@ export default function Lake() {
             const prev = CHAPTERS[Math.max(0, A - 1)];
             const minutes = A > 0 && tIn < 1 ? lerp(prev.clock[1], ch.clock[0], tIn) : lerp(ch.clock[0], ch.clock[1], pA);
             // The HUD sits over the upper sky; the copy over the horizon.
-            const ink = luminance(st.palette.skyTop) > 0.1 ? "dark" : "light";
+            const ink = luminance(mixHex(st.palette.skyTop, st.palette.skyHor, 0.55)) > 0.12 ? "dark" : "light";
             const pageInk = luminance(st.palette.skyHor) > 0.18 ? "dark" : "light";
             if (ink + pageInk !== lastInk) {
                 lastInk = ink + pageInk;

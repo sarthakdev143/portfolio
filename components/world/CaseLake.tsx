@@ -9,7 +9,7 @@ import { stepCount } from "./constellation";
 import { LakeEngine } from "./engine";
 import { buildLabelSet, placeLabelSet } from "./labels";
 import { lakeSound, panFor } from "./sound";
-import { luminance, project, smooth, waterUnder } from "./state";
+import { luminance, mixHex, project, smooth, waterUnder } from "./state";
 
 export default function CaseLake({ slug }: { slug: string }) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -79,9 +79,9 @@ export default function CaseLake({ slug }: { slug: string }) {
             }
             const intro = smooth((now - born - 0.6) / 1.2);
             const pts = scene.stations.map((s) => project(s.pos, st.camPos, engine.basis, st.fov, vw, vh));
-            placeLabelSet(set, pts, intro * fade, scene.stations.map((s) => smooth((now - born - 0.8 - s.step * 0.3) / 0.3)));
+            placeLabelSet(set, pts, intro * fade, scene.stations.map((s) => smooth((now - born - 0.8 - s.step * 0.3) / 0.3)), vw);
             const onSheet = window.scrollY > vh * 0.82;
-            root.dataset.ink = onSheet || luminance(st.palette.skyTop) > 0.1 ? "dark" : "light";
+            root.dataset.ink = onSheet || luminance(mixHex(st.palette.skyTop, st.palette.skyHor, 0.55)) > 0.12 ? "dark" : "light";
             if (onSheet !== (root.dataset.sheet === "")) {
                 if (onSheet) root.dataset.sheet = "";
                 else delete root.dataset.sheet;

@@ -1,12 +1,12 @@
 # Sarthak Parulekar: portfolio
 
-The source of [sarthakdev.vercel.app](https://sarthakdev.vercel.app), a portfolio set as a print shop: paper, two inks and registration marks.
+The source of [sarthakdev.vercel.app](https://sarthakdev.vercel.app): one day on a still lake, dawn to dawn, as you scroll.
 
-- A short opening, then a check-in where the host asks who's visiting. Their role (founder, recruiter, engineer, or just exploring) sets the order and framing of the chapters.
-- Four flagship chapters (8x, Downbeat, OSS-Scout, Doomscroller), each with a printed 3D scene in three.js. Then Career, Origins, a work index, the skills and a conversational ending with a message form.
-- Everything is in the server HTML, so visitors without JavaScript, and crawlers, see the whole page. A terminal easter egg opens with the <kbd>`</kbd> key.
+- The lake is a single WebGL2 fragment shader (`components/world`): sky, water, ripples, words standing on the horizon and a refracting drop, all ray-traced, with no meshes. Each chapter is an hour of the day: 8x lands 273 drops (one per merged PR), each flagship lights its real architecture as lanterns on the water, the index and the record are read at night, and contact returns to first light.
+- A HUD frames it: a tick scrubber, the lake's clock, hairline reticles and synthesized water sounds (muted until you turn them on; Downbeat's chapter plays Sarthak's own track, beat-locked).
+- Everything is in the server HTML, so visitors without JavaScript or WebGL2, and crawlers, see the whole page. A terminal easter egg opens with the <kbd>`</kbd> key.
 
-Built with Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, GSAP with ScrollTrigger, Lenis and three.js, and tested with Vitest.
+Built with Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 and Lenis, raw WebGL2 for the lake, and tested with Vitest.
 
 ## Run it
 
@@ -18,15 +18,15 @@ npm test        # the unit tests (Vitest)
 npm run lint    # ESLint
 ```
 
-## Check-ins
+## The visitor log
 
-The check-in posts to `POST /api/checkin`, which saves each one as a row in a Google Sheet through an Apps Script web app (`scripts/checkin-sheet.gs`). The web app's URL goes in one server-only environment variable:
+The contact chapter's visitor log posts to `POST /api/checkin`, which saves each one as a row in a Google Sheet through an Apps Script web app (`scripts/checkin-sheet.gs`). The web app's URL goes in one server-only environment variable:
 
 ```
 CHECKIN_SHEET_URL=https://script.google.com/macros/s/…/exec
 ```
 
-Without it the check-in still works and lets visitors in, but nothing is saved, and the server logs a warning. [docs/CHECKIN_SETUP.md](docs/CHECKIN_SETUP.md) walks through creating the Sheet, deploying the script and checking that rows arrive.
+Without it the log still answers visitors, but nothing is saved, and the server logs a warning. [docs/CHECKIN_SETUP.md](docs/CHECKIN_SETUP.md) walks through creating the Sheet, deploying the script and checking that rows arrive.
 
 ## Search
 

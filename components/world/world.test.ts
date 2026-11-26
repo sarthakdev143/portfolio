@@ -260,7 +260,8 @@ describe("the lake's clock", () => {
     it("names the light", () => {
         expect(lightLabel(372)).toBe("dawn");
         expect(lightLabel(13 * 60)).toBe("afternoon");
-        expect(lightLabel(19 * 60)).toBe("dusk");
+        expect(lightLabel(18 * 60 + 30)).toBe("dusk");
+        expect(lightLabel(19 * 60 + 20)).toBe("blue hour");
         expect(lightLabel(23 * 60)).toBe("night");
     });
 });

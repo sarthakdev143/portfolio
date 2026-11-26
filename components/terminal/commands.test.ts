@@ -44,6 +44,8 @@ describe("neofetch", () => {
 
     it("only claims what the repo shows", () => {
         expect(COLOPHON).toContainEqual(["Built with", "Next.js 16, React 19, TypeScript"]);
+        expect(COLOPHON).toContainEqual(["Type", "Archivo, Geist Mono"]);
+        expect(JSON.stringify(COLOPHON)).not.toMatch(/three\.js|GSAP|JetBrains|riso|halftone/i);
         expect(COLOPHON.find(([k]) => k === "Site")?.[1]).toBe(SITE_CONFIG.url.replace(/^https?:\/\//, ""));
     });
 });

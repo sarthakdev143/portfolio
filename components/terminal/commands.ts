@@ -125,7 +125,7 @@ function whoami(ctx: Context): Line[] {
     return [[seg(firstName(ctx.visitor.name).toLowerCase() || "guest", "ink", true)], [seg(`Browsing as: ${role}`, "muted")]];
 }
 
-/** A registration mark, the site's own logo, beside the facts of how it's printed. */
+/** A crosshair, the lake's HUD mark, beside the facts of how the site is made. */
 const MARK = ["     |     ", "  .--+--.  ", " /   |   \\ ", "-+---+---+-", " \\   |   / ", "  '--+--'  ", "     |     "];
 
 /** How the site is made: true facts only (package.json, layout.tsx, globals.css). */
@@ -133,10 +133,10 @@ export const COLOPHON: [string, string][] = [
     ["Site", SITE_CONFIG.url.replace(/^https?:\/\//, "")],
     ["Built with", "Next.js 16, React 19, TypeScript"],
     ["Styled with", "Tailwind CSS 4"],
-    ["Motion", "GSAP, Lenis"],
-    ["3D", "three.js, through a halftone shader"],
-    ["Type", "Archivo, JetBrains Mono"],
-    ["Inks", "paper, ink, riso blue, fluoro orange"],
+    ["Motion", "Lenis"],
+    ["3D", "one WebGL2 fragment shader, ray-traced, no meshes"],
+    ["Type", "Archivo, Geist Mono"],
+    ["Light", "a day on a lake, dawn to dawn"],
     ["Hosted on", "Vercel"],
 ];
 

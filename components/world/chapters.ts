@@ -155,7 +155,7 @@ function flagship(slug: string, from: Palette, to: Palette, clock: [number, numb
 // ── Night: the index and the record ──────────────────────────────────────────
 
 export const INDEX_PROJECTS = PROJECTS.filter((p) => p.tier === "index");
-const INDEX_PLOT: Plot = { x: 1.6, z: -2.4, spanX: 4.4, spanZ: 6.5 };
+const INDEX_PLOT: Plot = { x: 0.8, z: -1.4, spanX: 3.8, spanZ: 4.8 };
 export const INDEX_STATIONS: Record<string, Station[]> = Object.fromEntries(
     INDEX_PROJECTS.map((p) => [p.slug, stationsFor(p.diagram, INDEX_PLOT)]),
 );
@@ -204,14 +204,13 @@ export const RECORD_STATIONS: Station[] = EXPERIENCE_DATA.map((j, i) => ({
 
 /** Augment's three enterprise accounts, lit around its lantern when it's the role in view. */
 const AUGMENT = EXPERIENCE_DATA.findIndex((j) => "clients" in j && j.clients);
-const augmentAt = RECORD_LANTERNS[Math.max(0, AUGMENT)];
 export const RECORD_CLIENTS: Station[] =
     AUGMENT < 0
         ? []
         : (EXPERIENCE_DATA[AUGMENT] as { clients: { name: string; role: string }[] }).clients.map((c, i) => ({
               label: c.name,
               sub: c.role,
-              pos: [augmentAt[0] - 2.6 + i * 2.2, 0.06, augmentAt[2] + 3.6 + (i % 2) * 0.9] as Vec3,
+              pos: [2.6 + i * 1.4, 0.06, -4.4 - (i % 2) * 0.6] as Vec3,
               step: 0,
           }));
 export const AUGMENT_STEP = AUGMENT;
@@ -264,7 +263,7 @@ function contactState(p: number, ctx: SceneCtx): WorldState {
         camPos: [0, 0.75, 6],
         camLook: [0, 1.1, -20],
         fov: lerp(46, 36, w),
-        palette: mixPalette(PALETTES.predawn, PALETTES.dawn, smooth(p * 1.6)),
+        palette: mixPalette(PALETTES.predawn, PALETTES.dawn, 0.45 + 0.55 * smooth(p * 1.6)),
         // The opening, answered: HELLO where SARTHAK stood, and a new drop gathering.
         monuments: [{ word: "HELLO", height: lerp(7.5, 13.5, w), z: 120, x: 0, sink: 0, tracking: lerp(0.1, 0.38, w) }],
         drop: { pos: [dropX(w), DROP.y + (1 - grow) * 0.3, DROP.z], r: CONTACT_DROP_R * grow },
@@ -294,8 +293,8 @@ export const CHAPTERS: ChapterDef[] = [
         events: RAIN,
     },
     flagship("downbeat", PALETTES.day, AFTERNOON_SOFT, [760, 830]),
-    flagship("doomscroller", AFTERNOON_SOFT, PALETTES.afternoon, [920, 1000]),
-    flagship("oss-scout", mixPalette(PALETTES.afternoon, PALETTES.dusk, 0.55), PALETTES.dusk, [1085, 1145]),
+    flagship("doomscroller", PALETTES.afternoon, mixPalette(PALETTES.afternoon, PALETTES.dusk, 0.7), [990, 1075]),
+    flagship("oss-scout", mixPalette(PALETTES.dusk, PALETTES.blueHour, 0.6), PALETTES.blueHour, [1140, 1190]),
     { id: "index", tone: "dark", clock: [1290, 1360], state: indexState, stations: [], events: [] },
     { id: "record", tone: "dark", clock: [1390, 1490], state: recordState, stations: [], events: RECORD_EVENTS, steps: RECORD_STEPS },
     { id: "contact", tone: "light", clock: [1760, 1812], state: contactState, stations: [], events: [] },

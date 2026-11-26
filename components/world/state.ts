@@ -63,6 +63,10 @@ export const PALETTES = {
         skyTop: "#2c3341", skyHor: "#aaa49e", fog: "#8d8a88", sun: "#ffb47a", sunDir: [0.34, 0.035, -1],
         deep: "#0e1115", ink: "#0d0e10", lamp: "#ffc980", fogA: 0.016, fogD: 0.002, stars: 0.15, exposure: 1.0, mist: 0.9,
     },
+    blueHour: {
+        skyTop: "#141b27", skyHor: "#59657c", fog: "#48536a", sun: "#ff9e66", sunDir: [0.38, -0.015, -1],
+        deep: "#07090d", ink: "#0a0c10", lamp: "#ffc070", fogA: 0.016, fogD: 0.0021, stars: 0.4, exposure: 1.0, mist: 0.9,
+    },
     night: {
         skyTop: "#06080b", skyHor: "#1a1f26", fog: "#141920", sun: "#a9bbd0", sunDir: [0.55, 0.2, -1],
         deep: "#040506", ink: "#a7afb8", lamp: "#ffcf8a", fogA: 0.014, fogD: 0.0022, stars: 1, exposure: 1.0, mist: 0.9,
@@ -242,7 +246,8 @@ export function lightLabel(minutes: number): string {
     if (m < 12 * 60) return "morning";
     if (m < 16 * 60) return "afternoon";
     if (m < 18 * 60) return "late afternoon";
-    if (m < 19 * 60 + 30) return "dusk";
+    if (m < 19 * 60) return "dusk";
+    if (m < 20 * 60) return "blue hour";
     return "night";
 }
 

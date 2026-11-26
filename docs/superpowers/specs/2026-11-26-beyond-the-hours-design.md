@@ -40,10 +40,10 @@ register; the night chapters are Aristide's dark minimalism.
 |---|---|---|---|---|---|
 | 0 | Hero | dawn | SARTHAK (tracked wide) | the drop floats and drips; the cursor leaves a wake | wordmark, one-line statement, live HUD |
 | 1 | 8x | morning | 273 | the drop falls; 273 drops land over the chapter, one per merged PR (ring buffer of 32; a HUD counter carries the number) | role, period, highlights, metrics, case-study link |
-| 2–4 | Flagships: Downbeat, Doomscroller, OSS-Scout | day to dusk | the project name | the real `diagram` nodes are laid out on the water; a pulse travels the pipeline and each node fires a drop; crosshair, number and hairline labels are projected from 3D; with sound on, Downbeat's drops land on the real beats of *Beyond the Hours* (`beats.json`) | index/total, title, hook, stack, links, case study |
+| 2–4 | Flagships: Downbeat, Doomscroller, OSS-Scout | day to dusk | the project's proof (`0 B`, `1,100+`, `OWASP`) with a HUD note; the name is the page title | the real `diagram` nodes are laid out on the water; a pulse travels the pipeline and each node fires a drop; crosshair, number and hairline labels are projected from 3D; with sound on, Downbeat's drops land on the real beats of *Beyond the Hours* (`beats.json`) | index/total, title, hook, stack, links, case study |
 | 5 | Index | night | the hovered project's name rises | its nodes fire | Aristide list of the other 7 projects, which expand inline |
-| 6 | Record | night | none, moonlit water | calm | experience (Augment's three clients), education, honours, skills |
-| 7 | Contact | pre-dawn to dawn | HELLO | a new drop forms | email, the DM form (`lib/dm`), the visitor log (`/api/checkin`), links, footer |
+| 6 | Record | night | each company in turn (8x, iMerit, AUGMENT, RAVWOLF) | sticky, one role per step: its lantern lights; on Augment's step its three accounts light around it; a coda step for school, honours, tools | the role in view |
+| 7 | Contact | pre-dawn to dawn | HELLO, answering the hero | a new drop forms where the first one hung | "Let's talk", email, links; the message form and the visitor log open in a sheet; footer |
 
 ## HUD (fixed, crisp, restrained)
 

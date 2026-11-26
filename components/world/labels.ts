@@ -70,7 +70,7 @@ export function buildLabelSet(layer: HTMLElement, svg: SVGSVGElement, key: strin
 export type Projected = { x: number; y: number; visible: boolean };
 
 /** Place one set. `weight` fades the whole set; `lit[i]` (0–1) shows each station. */
-export function placeLabelSet(set: LabelSet, pts: Projected[], weight: number, lit: number[]) {
+export function placeLabelSet(set: LabelSet, pts: Projected[], weight: number, lit: number[], vw = Infinity) {
     const show = weight > 0.01;
     if (!show) {
         if (set.visible) {
@@ -103,14 +103,15 @@ export function placeLabelSet(set: LabelSet, pts: Projected[], weight: number, l
             ["rd", p.x + 8, p.y + 8],
             ["ld", p.x - 8 - w, p.y + 8],
         ];
-        for (const [side, l, t] of tries) {
+        const inside = tries.filter(([, l]) => l >= 8 && l + w <= vw - 8);
+        for (const [side, l, t] of inside.length ? inside : tries) {
             const box = { l, t, r: l + w, b: t + H };
             if (!placed.some((q) => box.l < q.r && box.r > q.l && box.t < q.b && box.b > q.t)) {
                 placed.push(box);
                 return side;
             }
         }
-        return "ru";
+        return (inside[0] ?? tries[0])[0];
     };
     set.nodes.forEach((n, i) => {
         const p = pts[i];

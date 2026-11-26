@@ -30,7 +30,10 @@ export function stationsFor(d: Diagram, plot: Plot = FLAGSHIP_PLOT): Station[] {
         }
         case "stack": {
             const n = d.nodes.length;
-            return d.nodes.map((node, i) => ({ ...node, pos: at(0.5 + (i % 2 === 0 ? -0.06 : 0.06), 0.08 + (i / Math.max(1, n - 1)) * 0.84), step: i }));
+            return d.nodes.map((node, i) => {
+                const u = i / Math.max(1, n - 1);
+                return { ...node, pos: at(0.12 + u * 0.7, 0.08 + u * 0.84), step: i };
+            });
         }
         case "loop": {
             const n = d.nodes.length;
