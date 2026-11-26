@@ -1,63 +1,50 @@
 "use client";
 // components/home/IndexList.tsx
-// Night. The seven other projects as a list; hovering (or focusing) one raises its name
-// out of the lake and lights its architecture on the water. Each row opens in place.
+// Night. The other seven projects, by name. Pointing at one raises its name out of the
+// lake and lights its architecture on the water; its line slides in beside the name.
+// A row opens in place for the one-sentence version and the source.
 import { useId, useState } from "react";
 import type { Project } from "@/lib/config";
 import { setLakeHover } from "@/components/world/bus";
+import Words from "./Words";
 
-export default function IndexList({ projects, no, total }: { projects: Project[]; no: string; total: string }) {
+export default function IndexList({ projects }: { projects: Project[] }) {
     const [open, setOpen] = useState<string | null>(null);
     const base = useId();
-    const hover = setLakeHover;
     return (
         <div className="index-wrap">
-            <header className="index-head">
-                <p className="kicker">
-                    {no} <span className="dim">/ {total} — Index · {projects.length} more projects</span>
-                </p>
-                <h2 className="title">
-                    Everything <em>else.</em>
-                </h2>
-            </header>
+            <h2 className="title">
+                <Words text="Everything" />{" "}
+                <em>
+                    <Words text="else." from={1} />
+                </em>
+            </h2>
             <ol className="idx">
-                {projects.map((p) => {
+                {projects.map((p, i) => {
                     const isOpen = open === p.slug;
                     const panel = `${base}-${p.slug}`;
                     return (
-                        <li key={p.slug} className="idx-row" data-open={isOpen} onPointerEnter={() => hover(p.slug)}>
+                        <li key={p.slug} className="idx-row" data-open={isOpen} onPointerEnter={() => setLakeHover(p.slug)} style={{ "--r": i } as React.CSSProperties}>
                             <button
                                 type="button"
                                 className="idx-head"
                                 aria-expanded={isOpen}
                                 aria-controls={panel}
-                                onFocus={() => hover(p.slug)}
+                                onFocus={() => setLakeHover(p.slug)}
                                 onClick={() => {
-                                    const next = isOpen ? null : p.slug;
-                                    setOpen(next);
-                                    hover(next ?? p.slug);
+                                    setOpen(isOpen ? null : p.slug);
+                                    setLakeHover(p.slug);
                                 }}
                             >
                                 <span className="idx-no">{p.id}</span>
-                                <span className="idx-text">
-                                    <span className="idx-name">{p.title}</span>
-                                    <span className="idx-tag">{p.tagline.toLowerCase()}</span>
-                                </span>
+                                <span className="idx-name">{p.title}</span>
+                                <span className="idx-tag">{p.tagline.toLowerCase()}</span>
                                 <span className="idx-plus" aria-hidden="true" />
                             </button>
                             <div id={panel} className="idx-panel" hidden={!isOpen}>
-                                <p className="body">{p.desc}</p>
-                                <p className="caption">
-                                    <span className="cross" aria-hidden="true" />
-                                    {p.diagram.caption}
-                                </p>
-                                <ul className="stack" aria-label="Built with">
-                                    {p.tech.map((t) => (
-                                        <li key={t}>{t}</li>
-                                    ))}
-                                </ul>
-                                <a className="cta cta-quiet" href={p.link} target="_blank" rel="noopener noreferrer">
-                                    Read the source <span aria-hidden="true">↗</span>
+                                <p className="line">{p.hook}</p>
+                                <a className="cta cta-quiet" href={p.link} target="_blank" rel="noopener noreferrer" data-scramble-hover="">
+                                    Source <span className="arr" aria-hidden="true">↗</span>
                                 </a>
                             </div>
                         </li>

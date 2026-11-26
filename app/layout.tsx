@@ -59,11 +59,19 @@ export const viewport: Viewport = {
 };
 
 
+// Runs before the page paints. Where the lake can run (WebGL2), the words wait for it
+// (data-lake="pending": they rise as each chapter arrives); without it, or without
+// JavaScript, they're simply there. If the lake hasn't started within 8 s, stop waiting.
+const LAKE_PENDING = `try{if(window.WebGL2RenderingContext){var d=document.documentElement;d.setAttribute("data-lake","pending");setTimeout(function(){if(d.getAttribute("data-lake")==="pending"){d.setAttribute("data-lake","late");d.setAttribute("data-intro","done")}},8000)}}catch(e){}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     // suppressHydrationWarning: the lake marks <html> (data-lake, data-ink) once it runs,
     // and browser extensions add their own attributes.
     <html lang="en" className={cn(archivo.variable, geistMono.variable)} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: LAKE_PENDING }} />
+      </head>
       <body>
         {/* Who this site is about, for search and answer engines (lib/seo). */}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(siteJsonLd()) }} />

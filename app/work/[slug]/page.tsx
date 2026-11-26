@@ -13,6 +13,8 @@ import { splitAccent } from "@/lib/copy";
 import { caseStudyJsonLd, serializeJsonLd } from "@/lib/seo";
 import CaseLake from "@/components/world/CaseLake";
 import Cased from "@/components/home/Cased";
+import Words from "@/components/home/Words";
+import CaseMotion from "@/components/case/CaseMotion";
 import SiteFooter from "@/components/SiteFooter";
 import TerminalHost from "@/components/terminal/TerminalHost";
 
@@ -63,6 +65,10 @@ export default async function CaseStudyPage({ params }: Props) {
     const next = nextCaseStudy(c.slug);
     const diagram = diagramFor(c.slug);
     const [lead, accent, tail] = splitAccent(c.headline);
+    const leadN = lead.trim().split(/\s+/).filter(Boolean).length;
+    const accentN = accent ? accent.trim().split(/\s+/).filter(Boolean).length : 0;
+    // "Case study" is what the page is; the kicker keeps only what this one was.
+    const kicker = c.kicker.replace(/^Case study · /, "");
 
     return (
         <>
@@ -84,42 +90,59 @@ export default async function CaseStudyPage({ params }: Props) {
             <main className="case">
                 <section className="case-cover">
                     <div className="case-cover-copy">
-                        <p className="kicker">
-                            {no}{" "}
+                        <p className="kicker rise">
+                            {no}
                             <span className="dim">
-                                <Cased text={"/ " + String(CASE_STUDIES.length).padStart(2, "0") + " — " + c.kicker} />
+                                {" / " + String(CASE_STUDIES.length).padStart(2, "0") + " · "}
+                                <Cased text={kicker} />
                             </span>
                         </p>
                         <h1 className="title title-xl">
-                            <Cased text={lead} />
+                            <Words text={lead} />
                             {accent && (
-                                <em>
-                                    <Cased text={accent} />
-                                </em>
+                                <>
+                                    {/^\s/.test(accent) || /\s$/.test(lead) ? " " : ""}
+                                    <em>
+                                        <Words text={accent} from={leadN} />
+                                    </em>
+                                </>
                             )}
-                            <Cased text={tail} />
+                            {tail.trim() && (
+                                <>
+                                    {/^\s/.test(tail) ? " " : ""}
+                                    <Words text={tail} from={leadN + accentN} />
+                                </>
+                            )}
                         </h1>
                     </div>
-                    <p className="hero-cue kicker" aria-hidden="true">
-                        <span className="cue-line" /> Read on
+                    <p className="cue rise" aria-hidden="true">
+                        <span className="cue-line" /> Read
                     </p>
                 </section>
 
                 <article className="case-sheet">
                     <div className="case-grid">
                         <div className="case-main">
-                            <p className="case-lede">{c.lede}</p>
+                            <p className="case-lede case-reveal">{c.lede}</p>
                             {c.links.length > 0 && (
-                                <div className="links">
+                                <div className="links case-reveal">
                                     {c.links.map((l) => (
-                                        <a key={l.href} className="cta" href={l.href} target="_blank" rel="noopener noreferrer">
-                                            {l.label} <span aria-hidden="true">↗</span>
+                                        <a key={l.href} className="cta" href={l.href} target="_blank" rel="noopener noreferrer" data-scramble-hover="">
+                                            {l.label} <span className="arr" aria-hidden="true">↗</span>
                                         </a>
                                     ))}
                                 </div>
                             )}
+                            <dl className="case-facts case-reveal">
+                                {c.facts.map((f) => (
+                                    <div key={f.label}>
+                                        <dt className="kicker dim">{f.label}</dt>
+                                        <dd className="body small">{f.value}</dd>
+                                    </div>
+                                ))}
+                            </dl>
                             {MEDIA[c.slug] && (
-                                <figure className="case-shot">
+                                <figure className="case-shot case-reveal">
                                     <Image
                                         src={MEDIA[c.slug]!.src}
                                         alt={MEDIA[c.slug]!.alt}
@@ -127,26 +150,16 @@ export default async function CaseStudyPage({ params }: Props) {
                                         height={900}
                                         sizes="(max-width: 860px) 100vw, 60vw"
                                     />
-                                    <figcaption className="kicker dim">
-                                        <span className="cross" aria-hidden="true" /> {MEDIA[c.slug]!.caption}
-                                    </figcaption>
+                                    <figcaption className="kicker dim">{MEDIA[c.slug]!.caption}</figcaption>
                                 </figure>
                             )}
                             {c.sections.map((s, i) => (
                                 <Section key={s.heading} section={s} no={String(i + 1).padStart(2, "0")} />
                             ))}
                         </div>
-                        <aside className="case-side">
-                            <dl className="case-facts">
-                                {c.facts.map((f) => (
-                                    <div key={f.label}>
-                                        <dt className="kicker dim">{f.label}</dt>
-                                        <dd className="body">{f.value}</dd>
-                                    </div>
-                                ))}
-                            </dl>
+                        <aside className="case-side case-reveal">
                             <figure className="case-arch">
-                                <figcaption className="kicker dim">Architecture · {KIND_LABEL[diagram.kind]}, lit on the water above</figcaption>
+                                <figcaption className="kicker dim">Architecture · {KIND_LABEL[diagram.kind]}</figcaption>
                                 <ol className="case-nodes" aria-label={describe(diagram)}>
                                     {nodesOf(diagram).map((n, i) => (
                                         <li key={`${n.label}-${i}`}>
@@ -156,10 +169,7 @@ export default async function CaseStudyPage({ params }: Props) {
                                         </li>
                                     ))}
                                 </ol>
-                                <p className="caption">
-                                    <span className="cross" aria-hidden="true" />
-                                    {diagram.caption}
-                                </p>
+                                <p className="caption">{diagram.caption}</p>
                             </figure>
                             <div className="case-stack">
                                 <p className="kicker dim">Stack</p>
@@ -174,25 +184,23 @@ export default async function CaseStudyPage({ params }: Props) {
                         </aside>
                     </div>
 
-                    <nav aria-label="More work" className="case-next">
-                        <a href={caseStudyPath(next.slug)}>
+                    <nav aria-label="More work" className="case-next case-reveal">
+                        <a href={caseStudyPath(next.slug)} className="case-next-link">
                             <span className="kicker dim">Next case study</span>
                             <span className="title">
-                                <Cased text={next.name} /> <span aria-hidden="true">→</span>
+                                <Cased text={next.name} /> <span className="arr" aria-hidden="true">→</span>
                             </span>
                         </a>
                         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full load into the home page's own lake */}
-                        <a href="/" className="case-home">
-                            <span className="kicker dim">The whole day</span>
-                            <span className="title">
-                                <span aria-hidden="true">←</span> Back to the lake
-                            </span>
+                        <a href="/" className="case-home cta" data-scramble-hover="">
+                            <span className="arr" aria-hidden="true">←</span> Back to the lake
                         </a>
                     </nav>
                     <SiteFooter />
                 </article>
             </main>
             <TerminalHost />
+            <CaseMotion />
         </>
     );
 }
@@ -200,7 +208,7 @@ export default async function CaseStudyPage({ params }: Props) {
 function Section({ section, no }: { section: CaseSection; no: string }) {
     const List = section.list?.ordered ? "ol" : "ul";
     return (
-        <section className="case-section">
+        <section className="case-section case-reveal">
             <p className="kicker dim">{no}</p>
             <h2 className="case-h2">{section.heading}</h2>
             {section.paragraphs?.map((p) => (

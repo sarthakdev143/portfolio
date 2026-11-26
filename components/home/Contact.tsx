@@ -12,6 +12,7 @@ import { ROLES, type Role } from "@/lib/roles";
 import { validateField, type CheckinField } from "@/lib/checkin/schema";
 import { saveVisitor } from "@/lib/checkin/visitor";
 import { VISITOR_EVENT } from "@/components/hooks/useVisitor";
+import Words from "./Words";
 import { inertOutside, lockPageScroll, settleFocus } from "@/components/hooks/scrollLock";
 
 const F = ENDING_COPY.form;
@@ -289,50 +290,69 @@ function Sheet({ kind, onKind, onClose }: { kind: "message" | "log"; onKind: (k:
     );
 }
 
+/** The address, and a small "copy" beside it that says when it has. */
+function Email() {
+    const [copied, setCopied] = useState(false);
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(SITE_CONFIG.email);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1800);
+        } catch {
+            window.location.href = "mailto:" + SITE_CONFIG.email;
+        }
+    };
+    return (
+        <p className="mail rise">
+            <a className="mail-link" href={"mailto:" + SITE_CONFIG.email}>
+                {SITE_CONFIG.email}
+            </a>
+            <button type="button" className="mail-copy" onClick={copy} aria-live="polite" data-copied={copied}>
+                {copied ? "Copied" : "Copy"}
+            </button>
+        </p>
+    );
+}
+
 /** First light again, set like the opening: the lake says HELLO, a new drop gathers. */
-export default function Contact({ no, total, footer }: { no: string; total: string; footer: React.ReactNode }) {
+export default function Contact({ footer }: { footer: React.ReactNode }) {
     const [sheet, setSheet] = useState<"message" | "log" | null>(null);
     const close = useCallback(() => setSheet(null), []);
     return (
         <div className="ch-stick">
-            <div className="contact-copy">
-                <div className="contact-lead">
-                    <p className="kicker">
-                        {no} <span className="dim">/ {total} — Contact · first light</span>
-                    </p>
-                    <h2 className="title">{ENDING_COPY.headline}</h2>
-                    <p className="body">{ENDING_COPY.line}</p>
-                </div>
-                <div className="contact-ways">
-                <a className="contact-mail" href={"mailto:" + SITE_CONFIG.email}>
-                    {SITE_CONFIG.email}
-                </a>
-                <div className="links">
-                    <button type="button" className="cta" onClick={() => setSheet("message")} aria-haspopup="dialog">
-                        {F.title} <span aria-hidden="true">→</span>
-                    </button>
-                    <button type="button" className="cta cta-quiet" onClick={() => setSheet("log")} aria-haspopup="dialog">
-                        {VISITOR_LOG.title} <span aria-hidden="true">→</span>
-                    </button>
-                </div>
-                <ul className="contact-links">
+            <div className="frame contact-frame">
+                <h2 className="title title-xl">
+                    <Words text={ENDING_COPY.headline} />
+                </h2>
+                <Email />
+                <ul className="contact-links rise">
                     <li>
-                        <a href={SITE_CONFIG.socials.github} target="_blank" rel="noopener noreferrer">
-                            {ENDING_COPY.links.github} <span aria-hidden="true">↗</span>
+                        <a href={SITE_CONFIG.socials.github} target="_blank" rel="noopener noreferrer" data-scramble-hover="">
+                            {ENDING_COPY.links.github} <span className="arr" aria-hidden="true">↗</span>
                         </a>
                     </li>
                     <li>
-                        <a href={SITE_CONFIG.socials.linkedin} target="_blank" rel="noopener noreferrer">
-                            {ENDING_COPY.links.linkedin} <span aria-hidden="true">↗</span>
+                        <a href={SITE_CONFIG.socials.linkedin} target="_blank" rel="noopener noreferrer" data-scramble-hover="">
+                            {ENDING_COPY.links.linkedin} <span className="arr" aria-hidden="true">↗</span>
                         </a>
                     </li>
                     <li>
-                        <a href={SITE_CONFIG.resumePath} download>
-                            {ENDING_COPY.links.resume} <span className="dim">{ENDING_COPY.links.resumeAction}</span> <span aria-hidden="true">↓</span>
+                        <a href={SITE_CONFIG.resumePath} download data-scramble-hover="">
+                            {ENDING_COPY.links.resume} <span className="arr" aria-hidden="true">↓</span>
                         </a>
+                    </li>
+                    <li className="sep" aria-hidden="true" />
+                    <li>
+                        <button type="button" onClick={() => setSheet("message")} aria-haspopup="dialog" data-scramble-hover="">
+                            {F.title}
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" onClick={() => setSheet("log")} aria-haspopup="dialog" data-scramble-hover="">
+                            Visitor log
+                        </button>
                     </li>
                 </ul>
-                </div>
             </div>
             <div className="contact-foot">{footer}</div>
             {sheet && <Sheet kind={sheet} onKind={setSheet} onClose={close} />}

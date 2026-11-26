@@ -58,6 +58,22 @@ export const OPENING_COPY = {
     proof: ["Full-stack & AI engineer.", "Four startups in, still shipping."],
 } as const;
 
+// ── The record ────────────────────────────────────────────────────────────────
+
+/**
+ * One line per role, shortened from its first highlight in lib/config (nothing added):
+ * the record shows a role per scroll step, and a line is all a step has room for.
+ */
+export const RECORD_LINES: Record<string, string> = {
+    "8x": "Owned the customer support platform end to end.",
+    "iMerit · Ango Scholars": "Evaluating multi-turn GenAI support conversations for a Fortune 5 client.",
+    "Augment Infotech": "Owned delivery end to end, across seven enterprise accounts and four timezones.",
+    RavWolf: "React UI and Python backend APIs for an early-stage AI product.",
+};
+
+/** The coda under the record: school, and the two honours that travel (lib/config ACHIEVEMENTS). */
+export const RECORD_HONOURS = "Head Boy, 2025–26 · 1st place in inter-school debate & extempore";
+
 // ── Contact ───────────────────────────────────────────────────────────────────
 
 export const ENDING_COPY = {

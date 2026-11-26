@@ -3,7 +3,7 @@
 // Raw WebGL2 rather than three.js, because there is nothing here but a fragment
 // shader. Time comes from performance.now() (no THREE.Clock anywhere).
 import { nextScale } from "./adapt";
-import { FRAGMENT, MAX_LIGHTS, MAX_RIPPLES, VERTEX } from "./shader";
+import { FRAGMENT, MAX_LIGHTS, MAX_RIPPLES, UPSCALE, VERTEX } from "./shader";
 import { cameraBasis, hexToRgb, toLinear, type Basis, type Monument, type WorldState } from "./state";
 
 type WordTex = { tex: WebGLTexture; aspect: number; born: number };
@@ -13,7 +13,7 @@ const UNIFORMS = [
     "uMonTex0", "uMonTex1", "uMon0", "uMon1", "uMonAsp0", "uMonAsp1", "uMonOn0", "uMonOn1",
     "uRip", "uRipN", "uDrop", "uLights", "uLightN", "uLampCol",
     "uSkyTop", "uSkyHor", "uFog", "uSunDir", "uSunCol", "uDeep", "uInk",
-    "uFogA", "uFogD", "uStars", "uExposure", "uMist",
+    "uFogA", "uFogD", "uStars", "uExposure", "uMist", "uDropWob",
 ] as const;
 type UniformName = (typeof UNIFORMS)[number];
 
@@ -28,6 +28,12 @@ export type EngineOptions = {
 export class LakeEngine {
     private gl: WebGL2RenderingContext;
     private program: WebGLProgram | null = null;
+    private upProgram: WebGLProgram | null = null;
+    private up = { src: null as WebGLUniformLocation | null, srcRes: null as WebGLUniformLocation | null, outRes: null as WebGLUniformLocation | null, time: null as WebGLUniformLocation | null };
+    private fbo: WebGLFramebuffer | null = null;
+    private sceneTex: WebGLTexture | null = null;
+    private sceneW = 1;
+    private sceneH = 1;
     private u = {} as Record<UniformName, WebGLUniformLocation | null>;
     private words = new Map<string, WordTex>();
     private blank: WebGLTexture | null = null;
@@ -53,8 +59,8 @@ export class LakeEngine {
     private constructor(private canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, opts: EngineOptions) {
         this.gl = gl;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        this.opts = { minScale: 0.62, maxScale: Math.min(dpr, 1.25), ...opts };
-        this.scale = Math.min(this.opts.maxScale, window.innerWidth < 760 ? 0.75 : 0.9);
+        this.opts = { minScale: 0.5, maxScale: Math.min(dpr, 1.25), ...opts };
+        this.scale = Math.min(this.opts.maxScale, window.innerWidth < 760 ? 0.7 : 0.85);
         canvas.addEventListener("webglcontextlost", this.onLost, false);
         canvas.addEventListener("webglcontextrestored", this.onRestored, false);
         this.setup();
@@ -85,21 +91,36 @@ export class LakeEngine {
             }
             return s;
         };
-        const vs = compile(gl.VERTEX_SHADER, VERTEX);
-        const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT);
-        if (!vs || !fs) return;
-        const prog = gl.createProgram();
-        if (!prog) return;
-        gl.attachShader(prog, vs);
-        gl.attachShader(prog, fs);
-        gl.bindAttribLocation(prog, 0, "aPos");
-        gl.linkProgram(prog);
-        gl.deleteShader(vs);
-        gl.deleteShader(fs);
-        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-            gl.deleteProgram(prog);
-            return;
-        }
+        const link = (fsrc: string) => {
+            const vs = compile(gl.VERTEX_SHADER, VERTEX);
+            const fs = compile(gl.FRAGMENT_SHADER, fsrc);
+            if (!vs || !fs) return null;
+            const p = gl.createProgram();
+            if (!p) return null;
+            gl.attachShader(p, vs);
+            gl.attachShader(p, fs);
+            gl.bindAttribLocation(p, 0, "aPos");
+            gl.linkProgram(p);
+            gl.deleteShader(vs);
+            gl.deleteShader(fs);
+            if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+                gl.deleteProgram(p);
+                return null;
+            }
+            return p;
+        };
+        const prog = link(FRAGMENT);
+        const upProg = link(UPSCALE);
+        if (!prog || !upProg) return;
+        this.upProgram = upProg;
+        gl.useProgram(upProg);
+        this.up = {
+            src: gl.getUniformLocation(upProg, "uSrc"),
+            srcRes: gl.getUniformLocation(upProg, "uSrcRes"),
+            outRes: gl.getUniformLocation(upProg, "uOutRes"),
+            time: gl.getUniformLocation(upProg, "uTime"),
+        };
+        gl.uniform1i(this.up.src, 3);
         this.program = prog;
         gl.useProgram(prog);
         for (const name of UNIFORMS) this.u[name] = gl.getUniformLocation(prog, name);
@@ -115,6 +136,8 @@ export class LakeEngine {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([0]));
         gl.uniform1i(this.u.uMonTex0, 0);
         gl.uniform1i(this.u.uMonTex1, 1);
+        this.sceneTex = gl.createTexture();
+        this.fbo = gl.createFramebuffer();
         this.words.clear();
         this.resize();
     }
@@ -137,6 +160,12 @@ export class LakeEngine {
         this.fontsReady = true;
     }
 
+    /** A standing word's width in world units, once its texture exists. */
+    wordWidth(m: Monument): number | null {
+        const w = this.words.get(`${m.word}|${m.tracking.toFixed(3)}`);
+        return w ? (m.height / 0.94) * w.aspect : null;
+    }
+
     /** Draw and upload a word ahead of time (in idle time), so its first rise doesn't hitch. */
     prewarm(m: Monument): boolean {
         if (!this.fontsReady || this.lost || !this.program) return false;
@@ -144,18 +173,37 @@ export class LakeEngine {
     }
 
     resize() {
+        const gl = this.gl;
         const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
         this.width = w;
         this.height = h;
-        const pw = Math.round(w * this.scale), ph = Math.round(h * this.scale);
-        if (this.canvas.width !== pw || this.canvas.height !== ph) {
-            this.canvas.width = pw;
-            this.canvas.height = ph;
+        // The screen gets its own pixels (to 1.5x); the scene is drawn at the adaptive scale.
+        const out = Math.min(window.devicePixelRatio || 1, 1.5);
+        const cw = Math.round(w * out), ch = Math.round(h * out);
+        if (this.canvas.width !== cw || this.canvas.height !== ch) {
+            this.canvas.width = cw;
+            this.canvas.height = ch;
         }
-        this.gl.viewport(0, 0, pw, ph);
+        this.sceneW = Math.max(1, Math.round(w * this.scale));
+        this.sceneH = Math.max(1, Math.round(h * this.scale));
+        if (this.sceneTex && this.fbo) {
+            gl.activeTexture(gl.TEXTURE3);
+            gl.bindTexture(gl.TEXTURE_2D, this.sceneTex);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, this.sceneW, this.sceneH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.sceneTex, 0);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        }
+        if (this.program) {
+            gl.useProgram(this.program);
+            gl.uniform2f(this.u.uRes, this.sceneW, this.sceneH);
+        }
         // For anyone measuring: the scale the lake settled on (it adapts to the GPU).
         this.canvas.dataset.scale = this.scale.toFixed(2);
-        if (this.program) this.gl.uniform2f(this.u.uRes, pw, ph);
     }
 
     addRipple(x: number, z: number, amp: number) {
@@ -241,6 +289,7 @@ export class LakeEngine {
 
         const u = this.u;
         const p = s.palette;
+        gl.useProgram(this.program);
         const lin = (hex: string) => toLinear(hexToRgb(hex));
         gl.uniform1f(u.uTime, this.now());
         gl.uniform3fv(u.uCamPos, s.camPos);
@@ -279,6 +328,7 @@ export class LakeEngine {
         }
 
         gl.uniform4f(u.uDrop, s.drop.pos[0], s.drop.pos[1], s.drop.pos[2], s.drop.pos[1] < -s.drop.r ? 0 : s.drop.r);
+        gl.uniform1f(u.uDropWob, s.drop.wobble ?? 1);
         const n = Math.min(MAX_LIGHTS, s.lights.length);
         for (let i = 0; i < n; i++) {
             const L = s.lights[i];
@@ -288,6 +338,18 @@ export class LakeEngine {
         gl.uniform1i(u.uLightN, n);
         gl.uniform4fv(u.uRip, this.ripples);
         gl.uniform1i(u.uRipN, this.rippleCount);
+        // The scene, small, into its target; then up to the screen.
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+        gl.viewport(0, 0, this.sceneW, this.sceneH);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+        gl.useProgram(this.upProgram);
+        gl.activeTexture(gl.TEXTURE3);
+        gl.bindTexture(gl.TEXTURE_2D, this.sceneTex);
+        gl.uniform2f(this.up.srcRes, this.sceneW, this.sceneH);
+        gl.uniform2f(this.up.outRes, this.canvas.width, this.canvas.height);
+        gl.uniform1f(this.up.time, this.now());
         gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
@@ -315,6 +377,9 @@ export class LakeEngine {
         for (const w of this.words.values()) gl.deleteTexture(w.tex);
         this.words.clear();
         if (this.blank) gl.deleteTexture(this.blank);
+        if (this.sceneTex) gl.deleteTexture(this.sceneTex);
+        if (this.fbo) gl.deleteFramebuffer(this.fbo);
+        if (this.upProgram) gl.deleteProgram(this.upProgram);
         if (this.program) gl.deleteProgram(this.program);
         this.program = null;
     }

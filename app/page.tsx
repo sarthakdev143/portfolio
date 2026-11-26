@@ -6,17 +6,13 @@ import Record from "@/components/home/Record";
 import Contact from "@/components/home/Contact";
 import SiteFooter from "@/components/SiteFooter";
 import TerminalHost from "@/components/terminal/TerminalHost";
-import { CHAPTERS, INDEX_PROJECTS, type ChapterId } from "@/components/world/chapters";
+import { INDEX_PROJECTS } from "@/components/world/chapters";
 import { profilePageJsonLd, serializeJsonLd } from "@/lib/seo";
 
 // One page, one day on a lake. The lake (a single WebGL2 shader, components/world) sits
 // behind everything; each section below is a stretch of the day, in CHAPTERS order, and
 // carries data-chapter so the lake knows where the reader is. Every word is in the HTML,
 // so crawlers, screen readers and a visit without WebGL2 get the whole page.
-
-const pad = (n: number) => String(n).padStart(2, "0");
-const no = (id: ChapterId) => pad(CHAPTERS.findIndex((c) => c.id === id) + 1);
-const total = pad(CHAPTERS.length);
 
 export default function Home() {
     return (
@@ -32,13 +28,13 @@ export default function Home() {
                 <Flagship slug="doomscroller" />
                 <Flagship slug="oss-scout" />
                 <section id="index" data-chapter="index" data-tone="dark" className="ch ch-flow">
-                    <IndexList projects={INDEX_PROJECTS} no={no("index")} total={total} />
+                    <IndexList projects={INDEX_PROJECTS} />
                 </section>
                 <section id="record" data-chapter="record" data-tone="dark" className="ch ch-record">
-                    <Record no={no("record")} total={total} />
+                    <Record />
                 </section>
                 <section id="contact" data-chapter="contact" data-tone="light" className="ch ch-contact">
-                    <Contact no={no("contact")} total={total} footer={<SiteFooter />} />
+                    <Contact footer={<SiteFooter />} />
                 </section>
             </main>
             {/* The terminal easter egg: nothing on the page until ` or the footer's link. */}

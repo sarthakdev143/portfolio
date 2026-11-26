@@ -120,9 +120,9 @@ function firesFor(stations: Station[]): DropEvent[] {
  * true number or word from lib/config, with a HUD line saying what it counts.
  */
 export const FLAGSHIP_PROOF: Record<string, { word: string; note: string }> = {
-    downbeat: { word: "0 B", note: "Uploaded · the footage never leaves the browser" },
-    doomscroller: { word: "1,100+", note: "Automated tests behind the studio" },
-    "oss-scout": { word: "OWASP", note: "Where its first pull request was merged" },
+    downbeat: { word: "0 B", note: "uploaded" },
+    doomscroller: { word: "1,100+", note: "tests" },
+    "oss-scout": { word: "OWASP", note: "first merge" },
 };
 
 function flagship(slug: string, from: Palette, to: Palette, clock: [number, number]): ChapterDef {
@@ -301,6 +301,18 @@ export const CHAPTERS: ChapterDef[] = [
 ];
 
 export const chapterIndex = (id: ChapterId) => CHAPTERS.findIndex((c) => c.id === id);
+
+/** What the scrubber calls each chapter. */
+export const CHAPTER_NAMES: Record<ChapterId, string> = {
+    hero: "First light",
+    "8x": "8x",
+    downbeat: "Downbeat",
+    doomscroller: "Doomscroller",
+    "oss-scout": "OSS-Scout",
+    index: "Index",
+    record: "Record",
+    contact: "Contact",
+};
 
 // ── A case study's cover: one still moment of its chapter ────────────────────
 

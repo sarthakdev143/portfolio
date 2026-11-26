@@ -42,7 +42,8 @@ export type WorldState = {
     fov: number;
     palette: Palette;
     monuments: Monument[];
-    drop: { pos: Vec3; r: number };
+    /** The hanging drop; `wobble` (default 1) scales how much it trembles. */
+    drop: { pos: Vec3; r: number; wobble?: number };
     lights: Light[];
 };
 
@@ -212,6 +213,17 @@ export function project(p: Vec3, pos: Vec3, basis: Basis, fovDeg: number, w: num
     const x = w / 2 + ux * h;
     const y = h / 2 - uy * h;
     return { x, y, depth: z, visible: x > -80 && x < w + 80 && y > -80 && y < h + 80 };
+}
+
+/** The view ray through a screen position (CSS px), normalised. */
+export function screenRay(sx: number, sy: number, pos: Vec3, basis: Basis, fovDeg: number, w: number, h: number): Vec3 {
+    const k = 2 * Math.tan((fovDeg * Math.PI) / 360);
+    const ux = (sx - w / 2) / h, uy = -(sy - h / 2) / h;
+    return norm([
+        basis.f[0] + (ux * basis.r[0] + uy * basis.u[0]) * k,
+        basis.f[1] + (ux * basis.r[1] + uy * basis.u[1]) * k,
+        basis.f[2] + (ux * basis.r[2] + uy * basis.u[2]) * k,
+    ]);
 }
 
 /** The point on the water under a screen position, or null above the horizon. */

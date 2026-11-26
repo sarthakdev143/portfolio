@@ -35,7 +35,7 @@ uniform int uLightN;
 uniform vec3 uLampCol;
 
 uniform vec3 uSkyTop, uSkyHor, uFog, uSunDir, uSunCol, uDeep, uInk;
-uniform float uFogA, uFogD, uStars, uExposure, uMist;
+uniform float uFogA, uFogD, uStars, uExposure, uMist, uDropWob;
 
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p) {
@@ -50,6 +50,14 @@ float fbm(vec2 p) {
 }
 
 float fbm2(vec2 p) { return 0.62 * vnoise(p) + 0.38 * vnoise(p * 2.03 + vec2(17.1, 9.2)); }
+
+// Value noise and its gradient, analytically.
+vec3 noised(vec2 x) {
+  vec2 i = floor(x), f = fract(x);
+  vec2 u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+  float a = h21(i), b = h21(i + vec2(1, 0)), c = h21(i + vec2(0, 1)), d = h21(i + vec2(1, 1));
+  return vec3(a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y, du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx));
+}
 
 // The sky along a ray. Reflections skip the cloud streaks (they're lost in the ripples).
 vec3 sky(vec3 rd, bool clouds) {
@@ -75,27 +83,46 @@ vec3 sky(vec3 rd, bool clouds) {
 }
 
 // A standing word: a vertical plane at z = -M.y, cap height M.x, x offset M.z.
-// Returns (coverage, distance).
-vec2 monHit(vec3 ro, vec3 rd, sampler2D tex, vec4 M, float asp, float on) {
-  if (on <= 0.0 || rd.z > -1e-4) return vec2(0.0, 1e9);
+// Returns (coverage, distance, blurred coverage, the word's height); bias softens it
+// (reflections are softer than the thing reflected).
+vec4 monHit(vec3 ro, vec3 rd, sampler2D tex, vec4 M, float asp, float on, float bias) {
+  if (on <= 0.0 || rd.z > -1e-4) return vec4(0.0, 1e9, 0.0, 1.0);
   float t = (-M.y - ro.z) / rd.z;
-  if (t <= 0.0) return vec2(0.0, 1e9);
+  if (t <= 0.0) return vec4(0.0, 1e9, 0.0, 1.0);
   vec3 p = ro + rd * t;
   float w = M.x * asp;
   vec2 uv = vec2((p.x - M.z) / w + 0.5, p.y / M.x + M.w);
-  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || p.y < 0.0) return vec2(0.0, 1e9);
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || p.y < 0.0) return vec4(0.0, 1e9, 0.0, 1.0);
   // Texels per screen pixel, plus a little: the word's edges stay soft at any render
   // scale instead of stair-stepping when the canvas is upscaled.
   float tpp = 512.0 * t * 2.0 * uTanHalf / (M.x * uRes.y);
-  float lod = clamp(log2(max(tpp, 1e-4)) + 0.6, 0.0, 5.0);
-  return vec2(textureLod(tex, vec2(uv.x, 1.0 - uv.y), lod).r * on, t);
+  float lod = clamp(log2(max(tpp, 1e-4)) + 0.6 + bias, 0.0, 6.0);
+  vec2 st = vec2(uv.x, 1.0 - uv.y);
+  float cov = textureLod(tex, st, lod).r;
+  return vec4(cov * on, t, 0.0, M.x * 0.94);
 }
-vec2 monuments(vec3 ro, vec3 rd) {
-  vec2 a = monHit(ro, rd, uMonTex0, uMon0, uMonAsp0, uMonOn0);
-  vec2 b = monHit(ro, rd, uMonTex1, uMon1, uMonAsp1, uMonOn1);
+vec4 monuments(vec3 ro, vec3 rd, float bias) {
+  vec4 a = monHit(ro, rd, uMonTex0, uMon0, uMonAsp0, uMonOn0, bias);
+  vec4 b = monHit(ro, rd, uMonTex1, uMon1, uMonAsp1, uMonOn1, bias);
   float cov = 1.0 - (1.0 - a.x) * (1.0 - b.x);
-  float t = min(a.x > 0.002 ? a.y : 1e9, b.x > 0.002 ? b.y : 1e9);
-  return vec2(cov, t);
+  bool useA = a.x > 0.002 && (b.x <= 0.002 || a.y < b.y);
+  vec4 n = useA ? a : b;
+  return vec4(cov, (a.x > 0.002 || b.x > 0.002) ? n.y : 1e9, n.z, n.w);
+}
+
+// The words are stone: weathered, darker where the lake has wet them, a little sky on
+// their upper faces.
+vec3 monColor(vec3 ro, vec3 rd, vec4 m) {
+  vec3 p = ro + rd * m.y;
+  float h = clamp(p.y / max(m.w, 0.1), 0.0, 1.0);
+  vec3 c = uInk;
+  float streak = vnoise(vec2(p.x * 1.7, p.y * 0.12));
+  float grain = vnoise(p.xy * 7.0);
+  c *= 0.84 + 0.24 * streak + 0.08 * grain;
+  c *= mix(0.72, 1.06, smoothstep(0.0, 0.5, h));
+  c *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.32, p.y));
+  c += uSkyTop * 0.07 * h;
+  return c;
 }
 
 vec3 fogApply(vec3 c, vec3 ro, vec3 rd, float t) {
@@ -119,13 +146,15 @@ vec3 lamps(vec3 ro, vec3 rd, float tmax) {
     float tp = dot(w, rd);
     if (tp < 0.0 || tp > tmax) continue;
     float ang = sqrt(max(dot(w, w) - tp * tp, 0.0)) / tp;
-    acc += uLampCol * L.w * (exp(-pow(ang / 0.0022, 2.0)) * 2.2 + 0.035 / (1.0 + pow(ang / 0.006, 2.0)));
+    // A flame, not a bulb: each lantern breathes on its own rhythm.
+    float fl = 0.86 + 0.14 * sin(uTime * 9.0 + float(i) * 2.3) * sin(uTime * 3.7 + float(i));
+    acc += uLampCol * L.w * fl * (exp(-pow(ang / 0.0018, 2.0)) * 2.6 + 0.03 / (1.0 + pow(ang / 0.0055, 2.0)));
   }
   return acc;
 }
 
 vec3 dropRadii() {
-  float w = sin(uTime * 2.1) * 0.035 + sin(uTime * 3.7 + 1.0) * 0.012;
+  float w = (sin(uTime * 2.1) * 0.035 + sin(uTime * 3.7 + 1.0) * 0.012) * uDropWob;
   return uDrop.w * vec3(1.0 + w, 1.0 - 2.0 * w + 0.05, 1.0 + w);
 }
 vec2 dropHit(vec3 ro, vec3 rd) {
@@ -145,19 +174,19 @@ vec3 flatWater(vec3 ro, vec3 rd, float t) {
   vec3 rr = reflect(rd, vec3(0.0, 1.0, 0.0));
   float F = 0.02 + 0.98 * pow(1.0 - abs(rd.y), 5.0);
   vec3 refl = sky(rr, false);
-  vec2 m = monuments(p, rr);
-  refl = mix(refl, fogApply(uInk, p, rr, m.y), m.x);
+  vec4 m = monuments(p, rr, 1.6);
+  if (m.x > 0.0) refl = mix(refl, fogApply(monColor(p, rr, m), p, rr, m.y), m.x);
   return mix(uDeep, refl * 0.92, F);
 }
 
-// Everything except the drop, seen along a ray.
-vec3 env(vec3 ro, vec3 rd) {
+// Everything except the drop, seen along a ray; bias softens the words (reflections).
+vec3 env(vec3 ro, vec3 rd, float bias) {
   float tw = rd.y < -1e-4 ? -ro.y / rd.y : 1e9;
-  vec2 m = monuments(ro, rd);
+  vec4 m = monuments(ro, rd, bias);
   vec3 c;
   if (tw < 1e8) c = fogApply(flatWater(ro, rd, tw), ro, rd, tw);
   else c = sky(rd, false);
-  if (m.x > 0.0 && m.y < tw) c = mix(c, fogApply(uInk, ro, rd, m.y), m.x);
+  if (m.x > 0.0 && m.y < tw) c = mix(c, fogApply(monColor(ro, rd, m), ro, rd, m.y), m.x);
   return c;
 }
 
@@ -165,7 +194,7 @@ vec3 shadeDrop(vec3 ro, vec3 rd, vec2 th) {
   vec3 p = ro + rd * th.x, n = dropN(p);
   float cosi = clamp(dot(-rd, n), 0.0, 1.0);
   float F = 0.02 + 0.98 * pow(1.0 - cosi, 5.0);
-  vec3 refl = env(p, reflect(rd, n));
+  vec3 refl = env(p, reflect(rd, n), 0.4);
   vec3 r1 = refract(rd, n, 1.0 / 1.333);
   vec3 o2 = p + r1 * 1e-3;
   vec2 t2 = dropHit(o2, r1);
@@ -173,7 +202,7 @@ vec3 shadeDrop(vec3 ro, vec3 rd, vec2 th) {
   vec3 n2 = dropN(p2);
   vec3 r2 = refract(r1, -n2, 1.333);
   if (dot(r2, r2) < 0.5) r2 = reflect(r1, -n2);
-  vec3 refr = env(p2, r2) * vec3(0.93, 0.97, 0.98);
+  vec3 refr = env(p2, r2, 0.4) * vec3(0.93, 0.97, 0.98);
   vec3 c = mix(refr, refl, F);
   float s = max(dot(reflect(rd, n), uSunDir), 0.0);
   c += uSunCol * (pow(s, 900.0) * 6.0 + pow(s, 60.0) * 0.25);
@@ -197,15 +226,26 @@ vec2 waterSlope(vec2 p, float dist) {
     vec4 R = uRip[i];
     float age = uTime - R.z;
     if (age < 0.0 || age > 9.0) continue;
+    float amp = exp(-age * 0.42) * R.w;
+    if (amp < 0.0015) continue;
     vec2 d = p - R.xy;
     float r = length(d) + 1e-4;
     float x = r - age * 0.9;
     float w = 0.22 + age * 0.16;
+    if (abs(x) > 3.0 * w) continue;
     float k = 11.0 / (1.0 + age * 0.25);
-    float e = exp(-x * x / (w * w)) * exp(-age * 0.42) * R.w / (1.0 + r * 0.35);
+    float e = exp(-x * x / (w * w)) * amp / (1.0 + r * 0.35);
     g += e * k * cos(k * x) * d / r;
   }
-  return g / (1.0 + dist * 0.035);
+  g /= (1.0 + dist * 0.035);
+  float fade = exp(-dist * 0.06);
+  if (fade > 0.02) {
+    float gust = smoothstep(0.3, 0.8, vnoise(p * 0.07 + vec2(uTime * 0.015, -uTime * 0.01)));
+    vec2 q = p * 1.5 + vec2(uTime * 0.16, uTime * 0.1);
+    vec2 m = noised(q).yz * 0.75 + noised(q * 2.3 + vec2(-uTime * 0.27, uTime * 0.19)).yz * 0.8;
+    g += m * 0.0105 * fade * (0.35 + 1.3 * gust);
+  }
+  return g;
 }
 
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
@@ -217,7 +257,7 @@ void main() {
   vec3 col;
   vec2 dh = dropHit(ro, rd);
   float tw = rd.y < -1e-4 ? -ro.y / rd.y : 1e9;
-  vec2 m = monuments(ro, rd);
+  vec4 m = monuments(ro, rd, 0.0);
   float tHit = min(tw, m.x > 0.0 ? m.y : 1e9);
 
   if (dh.x > 0.0 && dh.x < 1e8 && dh.x < tHit) {
@@ -235,31 +275,82 @@ void main() {
     vec3 refl;
     vec2 rdh = dropHit(p, rr);
     if (rdh.x > 0.0 && rdh.x < 1e8) refl = shadeDrop(p, rr, rdh);
-    else refl = env(p + vec3(0.0, 1e-3, 0.0), rr);
+    else refl = env(p + vec3(0.0, 1e-3, 0.0), rr, 1.7);
     refl += lamps(p, rr, 1e9);
     vec3 body = uDeep * (0.85 + 0.3 * vnoise(p.xz * 0.5));
     for (int i = 0; i < ${MAX_LIGHTS}; i++) {
       if (i >= uLightN) break;
       vec4 L = uLights[i];
       float d2 = dot(p.xz - L.xz, p.xz - L.xz);
-      body += uLampCol * L.w * 0.06 / (1.0 + d2 * 3.0);
+      body += uLampCol * L.w * 0.07 / (1.0 + d2 * 2.5);
     }
     col = mix(body, refl * 0.92, F);
+    // The drop's shadow and the light it gathers, on the water below it.
+    if (uDrop.w > 0.0 && uDrop.y > -uDrop.w) {
+      float hgt = max(uDrop.y, 0.0);
+      vec2 dd = p.xz - uDrop.xz;
+      float sh = exp(-dot(dd, dd) / (uDrop.w * uDrop.w * (1.8 + hgt * 1.6))) * exp(-hgt * 0.5);
+      col *= 1.0 - 0.2 * sh;
+      vec2 cc = dd + uSunDir.xz * hgt * 0.15;
+      col += uSunCol * exp(-dot(cc, cc) / (uDrop.w * uDrop.w * 0.06)) * 0.16 * exp(-hgt * 0.7);
+    }
     float s = max(dot(rr, uSunDir), 0.0);
     col += uSunCol * pow(s, 380.0) * 2.2 * smoothstep(0.0, 1.0, length(g) * 30.0);
-    if (m.x > 0.0 && m.y < tw) col = mix(col, uInk, m.x);
+    if (m.x > 0.0 && m.y < tw) col = mix(col, monColor(ro, rd, m), m.x);
     col = fogApply(col, ro, rd, min(tw, m.x > 0.0 ? m.y : tw));
   } else {
     col = sky(rd, true);
-    if (m.x > 0.0) col = mix(col, fogApply(uInk, ro, rd, m.y), m.x);
+    if (m.x > 0.0) col = mix(col, fogApply(monColor(ro, rd, m), ro, rd, m.y), m.x);
   }
   col += lamps(ro, rd, tHit);
 
   col = aces(col * uExposure);
   col = pow(col, vec3(1.0 / 2.2));
-  vec2 q = gl_FragCoord.xy / uRes;
+  outColor = vec4(col, 1.0);
+}
+`;
+
+/**
+ * The scene, drawn small for speed, brought up to the screen: a Catmull-Rom (bicubic)
+ * filter in five bilinear taps keeps edges clean instead of stair-stepped, then the
+ * lens's falloff and a whisper of dither, at the screen's own resolution.
+ */
+export const UPSCALE = /* glsl */ `#version 300 es
+precision highp float;
+out vec4 outColor;
+uniform sampler2D uSrc;
+uniform vec2 uSrcRes;
+uniform vec2 uOutRes;
+uniform float uTime;
+
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+
+vec3 catmullRom(vec2 uv) {
+  vec2 pos = uv * uSrcRes;
+  vec2 c = floor(pos - 0.5) + 0.5;
+  vec2 f = pos - c;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+  vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+  vec2 w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w12 = w1 + w2;
+  vec2 o12 = w2 / w12;
+  vec2 t0 = (c - 1.0) / uSrcRes, t3 = (c + 2.0) / uSrcRes, t12 = (c + o12) / uSrcRes;
+  vec3 r = vec3(0.0);
+  r += texture(uSrc, vec2(t12.x, t0.y)).rgb * w12.x * w0.y;
+  r += texture(uSrc, vec2(t0.x, t12.y)).rgb * w0.x * w12.y;
+  r += texture(uSrc, vec2(t12.x, t12.y)).rgb * w12.x * w12.y;
+  r += texture(uSrc, vec2(t3.x, t12.y)).rgb * w3.x * w12.y;
+  r += texture(uSrc, vec2(t12.x, t3.y)).rgb * w12.x * w3.y;
+  float wsum = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
+  return max(r / wsum, 0.0);
+}
+
+void main() {
+  vec2 q = gl_FragCoord.xy / uOutRes;
+  vec3 col = catmullRom(q);
   col *= 0.9 + 0.1 * pow(16.0 * q.x * q.y * (1.0 - q.x) * (1.0 - q.y), 0.25);
-  col += (h21(gl_FragCoord.xy + fract(uTime) * 311.0) - 0.5) * 0.012;
+  col += (h21(gl_FragCoord.xy + fract(uTime) * 311.0) - 0.5) * (1.5 / 255.0);
   outColor = vec4(col, 1.0);
 }
 `;

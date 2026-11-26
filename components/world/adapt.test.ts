@@ -10,8 +10,8 @@ describe("the lake's render scale", () => {
         expect(r.scale).toBeGreaterThan(0.8);
     });
 
-    it("drops when frames fall well behind the display", () => {
-        const r = nextScale({ ...base, frames: run(30), vsync: 16.7 });
+    it("drops when frames fall below about 30 fps", () => {
+        const r = nextScale({ ...base, frames: run(40), vsync: 16.7 });
         expect(r.scale).toBeLessThan(0.8);
     });
 
@@ -28,6 +28,12 @@ describe("the lake's render scale", () => {
         expect(r.scale).toBe(0.8); // inside the dead band: hold
         const worse = nextScale({ ...base, frames: run(36), vsync: 25 });
         expect(worse.scale).toBeLessThan(0.8);
+    });
+
+    it("sharpens a soft picture when there is headroom, even on a faster display", () => {
+        // 60 Hz display, the GPU managing 38 fps: climb back toward sharp, then hold.
+        expect(nextScale({ ...base, scale: 0.65, frames: run(26), vsync: 16.7 }).scale).toBe(0.7);
+        expect(nextScale({ ...base, scale: 0.85, frames: run(26), vsync: 16.7 }).scale).toBe(0.85);
     });
 
     it("stays inside its limits", () => {

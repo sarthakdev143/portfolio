@@ -1,75 +1,43 @@
 "use client";
 // components/hud/Hud.tsx
-// The frame around the lake: wordmark, the scrubber, the chapters, sound, and the
-// lake's clock. Its ink follows the sky (html[data-ink], set by the lake).
-import { useEffect, useRef, useSyncExternalStore } from "react";
-import { lakeBus } from "@/components/world/bus";
+// The frame around the lake, three things only: the wordmark, the scrubber (where you
+// are, by name), and sound. Its ink follows the sky (html[data-ink], set by the lake).
+import { useSyncExternalStore } from "react";
 import { lakeSound } from "@/components/world/sound";
-import { clockLabel, lightLabel } from "@/components/world/state";
-import { scrambleInto } from "@/components/world/scramble";
 import Scrubber from "./Scrubber";
-import Reticle from "./Reticle";
-
-const NAV = [
-    { href: "#work", label: "Work" },
-    { href: "#index", label: "Index" },
-    { href: "#record", label: "Record" },
-    { href: "#contact", label: "Contact" },
-];
+import Cursor from "./Cursor";
+import HoverScramble from "./HoverScramble";
 
 function SoundToggle() {
     const on = useSyncExternalStore(lakeSound.subscribe, lakeSound.isEnabled, () => false);
     return (
-        <button type="button" className="hud-sound" aria-pressed={on} onClick={() => lakeSound.toggle()}>
+        <button type="button" className="hud-sound" aria-pressed={on} onClick={() => lakeSound.toggle()} aria-label={on ? "Sound on" : "Sound off"}>
             <span className="hud-bars" data-on={on} aria-hidden="true">
                 <i />
                 <i />
                 <i />
                 <i />
+                <i />
             </span>
-            Sound <span className="hud-dim">{on ? "On" : "Off"}</span>
+            <span className="hud-sound-word" aria-hidden="true">
+                Sound
+            </span>
         </button>
-    );
-}
-
-function LakeClock() {
-    const snap = useSyncExternalStore(lakeBus.subscribe, lakeBus.get, lakeBus.server);
-    const lightRef = useRef<HTMLSpanElement>(null);
-    const light = lightLabel(snap.minutes);
-    const shown = useRef(light);
-    useEffect(() => {
-        const el = lightRef.current;
-        if (!el || shown.current === light) return;
-        shown.current = light;
-        return scrambleInto(el, light, 420);
-    }, [light]);
-    return (
-        <p className="hud-clock" aria-hidden="true">
-            <span className="hud-dim">Lake time</span> {clockLabel(snap.minutes)} <span className="hud-dim">·</span>{" "}
-            <span ref={lightRef}>{light}</span>
-        </p>
     );
 }
 
 export default function Hud() {
     return (
         <>
-            <header className="hud">
+            <header className="hud" data-hud="">
                 <a href="#top" className="hud-mark" aria-label="Sarthak Parulekar, back to the top">
-                    Sarthak Parulekar
+                    <span>Sarthak</span> <span>Parulekar</span>
                 </a>
                 <Scrubber />
-                <nav className="hud-nav" aria-label="Chapters">
-                    {NAV.map((n) => (
-                        <a key={n.href} href={n.href}>
-                            {n.label}
-                        </a>
-                    ))}
-                    <SoundToggle />
-                </nav>
+                <SoundToggle />
             </header>
-            <LakeClock />
-            <Reticle />
+            <Cursor />
+            <HoverScramble />
         </>
     );
 }

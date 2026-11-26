@@ -9,8 +9,8 @@ export default function SiteFooter() {
     const year = new Date().getFullYear();
     return (
         <footer className="foot">
-            <p className="kicker">
-                © {year} {SITE_CONFIG.name} <span className="dim">· {SITE_CONFIG.location}</span>
+            <p className="kicker dim">
+                © {year} {SITE_CONFIG.name}
             </p>
             <details id="privacy" className="foot-privacy">
                 <summary className="kicker">Privacy</summary>
@@ -26,7 +26,6 @@ export default function SiteFooter() {
                 </div>
             </details>
             <TerminalLink />
-            <p className="kicker dim">One fragment shader · no meshes · lake time is scroll</p>
         </footer>
     );
 }
