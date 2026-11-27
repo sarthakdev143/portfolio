@@ -15,6 +15,8 @@ export type PlateMeta = {
     aspect: number;
     grid: [number, number];
     far: number;
+    /** A moving plate: <plate>.webm / .mp4 loop over the same (locked-off) view. */
+    video?: boolean;
 };
 
 const VERT = /* glsl */ `
@@ -78,9 +80,11 @@ export class Plate {
     readonly mesh: THREE.Mesh;
     private mat: THREE.ShaderMaterial;
     private camPos: THREE.Vector3;
+    private video: HTMLVideoElement | null;
 
-    private constructor(meta: PlateMeta, depth: Float32Array, tex: THREE.Texture) {
+    private constructor(meta: PlateMeta, depth: Float32Array, tex: THREE.Texture, video: HTMLVideoElement | null = null) {
         this.meta = meta;
+        this.video = video;
         const [gw, gh] = meta.grid;
         const cam = new THREE.PerspectiveCamera(meta.fov, meta.aspect, 0.1, 400);
         cam.position.set(...meta.cam);
@@ -164,6 +168,17 @@ export class Plate {
     static async load(name: string): Promise<Plate | null> {
         try {
             const meta = (await (await fetch(`/plates/${name}.json`)).json()) as PlateMeta;
+            if (meta.video) {
+                const [bin, video] = await Promise.all([
+                    fetch(`/plates/${name}.depth.bin`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("depth")))),
+                    Plate.loop(name),
+                ]);
+                const vt = new THREE.VideoTexture(video);
+                vt.colorSpace = THREE.SRGBColorSpace;
+                vt.generateMipmaps = false;
+                vt.minFilter = THREE.LinearFilter;
+                return new Plate(meta, new Float32Array(bin), vt, video);
+            }
             const [bin, bmp] = await Promise.all([
                 fetch(`/plates/${name}.depth.bin`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("depth")))),
                 fetch(`/plates/${name}.jpg`)
@@ -182,6 +197,27 @@ export class Plate {
         }
     }
 
+    /** A muted, looping, inline video, ready to play through. */
+    private static loop(name: string): Promise<HTMLVideoElement> {
+        return new Promise((resolve, reject) => {
+            const v = document.createElement("video");
+            v.muted = true;
+            v.loop = true;
+            v.playsInline = true;
+            v.preload = "auto";
+            v.crossOrigin = "anonymous";
+            for (const [ext, type] of [["webm", "video/webm"], ["mp4", "video/mp4"]]) {
+                const src = document.createElement("source");
+                src.src = `/plates/${name}.${ext}`;
+                src.type = type;
+                v.appendChild(src);
+            }
+            v.addEventListener("canplay", () => resolve(v), { once: true });
+            v.addEventListener("error", () => reject(new Error("video")), { once: true });
+            v.load();
+        });
+    }
+
     /** How present the plate is: 1 while its section is read, fading over the glide;
      *  gone halfway to the next stop (reach), so neighbours never double up. */
     update(cameraDepth: number, camera: THREE.Camera, reach = 6.5) {
@@ -190,6 +226,11 @@ export class Plate {
         this.mat.uniforms.uFade.value = fade;
         this.mat.uniforms.uMove.value = camera.position.distanceTo(this.camPos);
         this.mesh.visible = fade > 0.001;
+        // A moving plate only decodes while it can be seen.
+        if (this.video) {
+            if (this.mesh.visible && this.video.paused) void this.video.play().catch(() => undefined);
+            else if (!this.mesh.visible && !this.video.paused) this.video.pause();
+        }
         return fade;
     }
 
@@ -209,6 +250,11 @@ export class Plate {
     }
 
     dispose() {
+        if (this.video) {
+            this.video.pause();
+            this.video.removeAttribute("src");
+            this.video.load();
+        }
         this.mesh.geometry.dispose();
         (this.mat.uniforms.uMap.value as THREE.Texture).dispose();
         this.mat.dispose();
