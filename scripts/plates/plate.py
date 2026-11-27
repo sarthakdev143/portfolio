@@ -176,7 +176,15 @@ def fetch(asset):
 def model(asset, size, x, y, z, ry=0.0, rx=0.0, rz=0.0, drop=()):
     """Like the site's place(): largest side = size, base standing at y, turned ry."""
     bpy.ops.object.select_all(action="DESELECT")
-    bpy.ops.import_scene.gltf(filepath=fetch(asset))
+    try:
+        bpy.ops.import_scene.gltf(filepath=fetch(asset))
+    except RuntimeError as err:
+        # One prop that won't import (seen with cannon_01 on Linux only) shouldn't cost
+        # the whole plate.
+        print(f"skipping {asset}: {str(err).splitlines()[-1]}", flush=True)
+        for o in list(bpy.context.selected_objects):
+            bpy.data.objects.remove(o, do_unlink=True)
+        return None
     objs = [o for o in bpy.context.selected_objects]
     for o in objs:
         if o.type == "MESH" and any(d in o.name.lower() for d in drop):
