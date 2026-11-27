@@ -1,7 +1,8 @@
 /* ─────────────────────────────────────────────────────────────────────────────
    The dive (app/page.tsx). The ocean canvas sits behind everything; a soft scrim
-   keeps the text column readable at every depth; project cards are solid enough to
-   read on their own. One easing for everything.
+   keeps the text column readable at every depth, and a soft dark pool behind each
+   block of words (no cards) keeps it legible over a bright plate. One easing for
+   everything.
    ───────────────────────────────────────────────────────────────────────────── */
 
 :root {
@@ -357,11 +358,11 @@ html[data-intro="film"] .dv-header {
 }
 
 .dv-subtitle {
-  margin: 44px 0 14px;
+  margin: 48px 0 14px;
   font: 500 12.5px/1 var(--font-mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--dv-faint);
+  color: var(--dv-dim);
 }
 
 .dv-body {
@@ -466,11 +467,6 @@ html[data-intro="film"] .dv-header {
   border-color: transparent;
 }
 
-.dv-btn[data-copied] {
-  border-color: var(--dv-aqua);
-  color: var(--dv-aqua);
-}
-
 :where(.dv) :focus-visible {
   outline: 2px solid var(--dv-aqua);
   outline-offset: 3px;
@@ -552,37 +548,146 @@ html:not([data-ocean="on"]) .dv-hero-clone {
   display: none;
 }
 
-.dv-bottle-by {
-  margin: 0 0 8px;
-  font: 500 12px/1.4 var(--font-mono);
-  color: var(--dv-faint);
-}
-
 .dv-ascent {
   height: 170vh;
-}
-
-/* ── About ──────────────────────────────────────────────────────────────────── */
-
-.dv-carvings {
-  position: absolute;
-  top: 12vh;
-  right: var(--pad);
-  bottom: 12vh;
-  width: min(44vw, 640px);
-}
-
-.dv-carvings .dv-hint {
-  margin: 0;
-  padding: 9px 14px;
-  border-radius: 999px;
-  background: rgba(1, 10, 17, 0.62);
-  color: var(--dv-dim);
 }
 
 .dv-hero .dv-eyebrow {
   color: #d3fff6;
   text-shadow: 0 1px 14px rgba(0, 0, 0, 0.7);
+}
+
+/* ── The editorial sections: About, More work, Experience, Proof, Contact ─────
+   The featured projects' house style carried through: no boxes. A soft dark pool behind
+   the words (the radial of .dv-feat::before, a little wider) keeps them legible over a
+   bright plate, and small text carries a faint dark halo to hold up at the pool's rim.
+   Hairline rules, mono for the small print, one aqua accent. Columns stay on the left
+   so the scene's subjects (ruins, monuments, bottles) keep the right of the frame. */
+
+/* The pools and sweeps reach past the edges; never let them widen the page. (clip, not
+   hidden: hidden would make the section a scroll container and break the reveals.) */
+.dv-about,
+.dv-more-sec,
+.dv-exp,
+.dv-proof-sec,
+.dv-contact-sec {
+  overflow-x: clip;
+}
+
+.dv-col-mid {
+  width: min(720px, 100%);
+}
+
+.dv-col-contact {
+  width: min(640px, 100%);
+}
+
+.dv-shade {
+  position: relative;
+  text-shadow: 0 0 14px rgba(1, 9, 15, 0.55);
+}
+
+.dv-shade::before {
+  content: "";
+  position: absolute;
+  inset: -14% -20% -14% -26%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgba(1, 9, 15, 0.74), rgba(1, 9, 15, 0.6) 48%, rgba(1, 9, 15, 0.34) 76%, rgba(1, 9, 15, 0));
+}
+
+/* A hairline down the left that runs the full height on hover (as .dv-feat::after). */
+.dv-ruled {
+  padding-left: clamp(18px, 1.6vw, 28px);
+}
+
+.dv-ruled::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 0;
+  width: 1px;
+  pointer-events: none;
+  background: linear-gradient(180deg, var(--dv-aqua), rgba(127, 243, 222, 0.14) 45%, rgba(127, 243, 222, 0));
+  transform-origin: top;
+  transform: scaleY(0.4);
+  transition: transform 900ms var(--dv-ease);
+}
+
+.dv-ruled:hover::after,
+.dv-ruled:focus-within::after {
+  transform: scaleY(1);
+}
+
+/* A title with its count beside it, small and raised (purely visual: aria-hidden). */
+.dv-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.dv-count {
+  padding-top: clamp(6px, 0.8vw, 13px);
+  font: 500 12.5px/1 var(--font-mono);
+  letter-spacing: 0.14em;
+  color: var(--dv-aqua);
+}
+
+/* A rule under a row that runs out in aqua on hover or focus (More work, the bottles). */
+.dv-more li::after,
+.dv-bottles li::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--dv-aqua), rgba(127, 243, 222, 0.2));
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 700ms var(--dv-ease);
+}
+
+.dv-more li:hover::after,
+.dv-more li:focus-within::after,
+.dv-bottles li:hover::after,
+.dv-bottles li:focus-within::after,
+.dv-bottles li[data-open]::after {
+  transform: none;
+}
+
+/* ── About ──────────────────────────────────────────────────────────────────── */
+
+/* Narrow enough at mid widths that the column never runs under the carvings. */
+.dv-about .dv-col {
+  width: min(600px, 46vw);
+}
+
+.dv-about-lede {
+  margin: 0 0 18px;
+  font-size: clamp(19px, 1.5vw, 23px);
+  line-height: 1.45;
+  color: var(--dv-ink);
+  text-wrap: pretty;
+}
+
+/* Above the column's pool (.dv-col is a stacking context), so no pool dims a carving. */
+.dv-carvings {
+  position: absolute;
+  z-index: 1;
+  top: 12vh;
+  right: var(--pad);
+  bottom: 12vh;
+  width: min(44vw, 640px);
+  counter-reset: carving;
+}
+
+.dv-carvings .dv-hint {
+  margin: 0;
+  color: var(--dv-dim);
+  text-shadow: 0 0 12px rgba(1, 9, 15, 0.85), 0 1px 3px rgba(1, 9, 15, 0.6);
 }
 
 .dv-carvings ul {
@@ -593,19 +698,54 @@ html:not([data-ocean="on"]) .dv-hero-clone {
   list-style: none;
 }
 
+/* Cut into the stone at rest (a shadow on the upper lip of each letter); glowing in the
+   light. --lit (0–1) is written by Carvings.tsx from the pointer's distance. */
 .dv-carving {
   --lit: 0;
   position: absolute;
   max-width: 15em;
+  counter-increment: carving;
   font-weight: 650;
   font-size: clamp(15px, 1.25vw, 20px);
   font-stretch: 78%;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   line-height: 1.3;
-  color: rgba(232, 244, 238, calc(0.1 + var(--lit) * 0.9));
-  text-shadow: 0 0 calc(var(--lit) * 24px) rgba(127, 243, 222, calc(var(--lit) * 0.7));
+  color: rgba(232, 244, 238, calc(0.16 + var(--lit) * 0.84));
+  text-shadow:
+    0 -1px 0 rgba(1, 9, 15, calc(0.45 - var(--lit) * 0.45)),
+    0 0 calc(var(--lit) * 22px) rgba(127, 243, 222, calc(var(--lit) * 0.34));
   transition: color 220ms linear;
+}
+
+/* Its numeral, in the margin of the stone. The empty alt keeps it out of screen readers. */
+.dv-carving::before {
+  content: counter(carving, upper-roman);
+  content: counter(carving, upper-roman) / "";
+  display: block;
+  margin-bottom: 8px;
+  font: 500 11px/1 var(--font-mono);
+  letter-spacing: 0.22em;
+  color: rgba(127, 243, 222, calc(0.32 + var(--lit) * 0.68));
+  text-shadow: none;
+}
+
+/* In the light, a dark wash gathers behind the words so they read on bright water: a
+   feathered rectangle (two crossed fades), since a radial would leave the corners bare. */
+.dv-carving::after {
+  content: "";
+  position: absolute;
+  inset: -24px -36px;
+  z-index: -1;
+  pointer-events: none;
+  background: rgba(1, 9, 15, 0.74);
+  -webkit-mask:
+    linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent),
+    linear-gradient(transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  opacity: var(--lit);
+  transition: opacity 220ms linear;
 }
 
 @media (hover: none) {
@@ -1048,118 +1188,225 @@ html:not([data-ocean="on"]) .dv-hero-clone {
 
 /* ── More work ──────────────────────────────────────────────────────────────── */
 
+/* An index: number, name, one line, where it goes. Hovering one row brings it forward
+   and lets the others recede. */
 .dv-more {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   padding: 0;
   list-style: none;
   border-top: 1px solid var(--dv-line);
 }
 
-.dv-more a {
+.dv-more li {
   position: relative;
-  display: grid;
-  grid-template-columns: 170px minmax(0, 1fr) 20px;
-  align-items: baseline;
-  gap: 18px;
-  padding: 16px 0;
   border-bottom: 1px solid var(--dv-line);
-  transition: padding 420ms var(--dv-ease), background 420ms var(--dv-ease);
 }
 
-.dv-more b {
-  font-weight: 700;
-  font-size: 19px;
-  font-stretch: 84%;
+.dv-more a {
+  display: grid;
+  grid-template-columns: 2.4rem minmax(0, 11.5rem) minmax(0, 1fr) 1.25rem;
+  align-items: baseline;
+  gap: 6px 20px;
+  padding: 20px 0 19px;
+  transition: opacity 420ms var(--dv-ease);
 }
 
-.dv-more span {
+.dv-more-n {
+  font: 500 11.5px/1 var(--font-mono);
+  letter-spacing: 0.14em;
+  color: var(--dv-aqua);
+}
+
+.dv-more-name {
+  min-width: 0;
+  font-weight: 720;
+  font-size: clamp(22px, 1.9vw, 29px);
+  font-stretch: 76%;
+  line-height: 1.02;
+  letter-spacing: -0.005em;
+  color: var(--dv-ink);
+  overflow-wrap: anywhere;
+  transition: transform 600ms var(--dv-ease);
+}
+
+.dv-more-what {
+  min-width: 0;
   font-size: 15.5px;
   line-height: 1.5;
   color: var(--dv-dim);
 }
 
-.dv-more i {
+.dv-more-go {
+  justify-self: end;
   font-style: normal;
-  color: var(--dv-faint);
-  transition: transform 420ms var(--dv-ease), color 220ms;
+  color: var(--dv-dim);
+  transition: transform 500ms var(--dv-ease), color 240ms;
 }
 
-.dv-more a:hover,
-.dv-more a:focus-visible {
-  padding-left: 10px;
-  background: linear-gradient(90deg, rgba(127, 243, 222, 0.08), transparent);
+.dv-more a:hover .dv-more-name,
+.dv-more a:focus-visible .dv-more-name {
+  transform: translateX(6px);
 }
 
-.dv-more a:hover i,
-.dv-more a:focus-visible i {
+.dv-more a:hover .dv-more-go,
+.dv-more a:focus-visible .dv-more-go {
   color: var(--dv-aqua);
   transform: translateX(4px);
 }
 
+.dv-more a[data-ext]:hover .dv-more-go,
+.dv-more a[data-ext]:focus-visible .dv-more-go {
+  transform: translate(3px, -3px);
+}
+
+@media (hover: hover) {
+  .dv-more:has(a:hover) a:not(:hover) {
+    opacity: 0.6;
+  }
+}
+
 /* ── Experience ─────────────────────────────────────────────────────────────── */
 
+/* A timeline: a hairline spine, a node per role. Hover or focus runs the spine aqua
+   beside the role; once its monument is lit the node fills and sends out one ring. */
 .dv-jobs {
-  margin: 10px 0 0;
+  position: relative;
+  margin: 14px 0 0;
   padding: 0;
   list-style: none;
 }
 
+.dv-jobs::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(190, 236, 244, 0.3), rgba(190, 236, 244, 0.3) 80%, rgba(190, 236, 244, 0));
+}
+
 .dv-jobs li {
+  --role: clamp(21px, 1.8vw, 27px);
   position: relative;
-  padding: 16px 0 16px 18px;
-  border-bottom: 1px solid var(--dv-line);
+  padding: 22px 0 22px 36px;
+  background: linear-gradient(var(--dv-line), var(--dv-line)) 36px 100% / calc(100% - 36px) 1px no-repeat;
   cursor: default;
-  transition: background 420ms var(--dv-ease);
 }
 
 .dv-jobs li::before {
   content: "";
   position: absolute;
+  left: 4px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(127, 243, 222, 0), var(--dv-aqua) 28%, var(--dv-aqua) 72%, rgba(127, 243, 222, 0));
+  transform: scaleY(0);
+  transition: transform 700ms var(--dv-ease);
+}
+
+.dv-jobs li:hover::before,
+.dv-jobs li:focus-visible::before {
+  transform: none;
+}
+
+.dv-job-node {
+  position: absolute;
   left: 0;
-  top: 18px;
-  bottom: 18px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--dv-line);
-  transition: background 400ms, box-shadow 400ms;
+  top: calc(22px + var(--role) * 0.55 - 4.5px);
+  width: 9px;
+  height: 9px;
+  border: 1px solid rgba(226, 240, 244, 0.55);
+  border-radius: 50%;
+  background: #04121b;
+  transition: background-color 400ms var(--dv-ease), border-color 400ms var(--dv-ease);
 }
 
-.dv-jobs li[data-lit]::before {
+.dv-job-node::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--dv-aqua);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dv-jobs li:hover .dv-job-node,
+.dv-jobs li:focus-visible .dv-job-node {
+  border-color: var(--dv-aqua);
+}
+
+.dv-jobs li[data-lit] .dv-job-node {
+  border-color: var(--dv-aqua);
   background: var(--dv-aqua);
-  box-shadow: 0 0 14px var(--dv-aqua);
+  box-shadow: 0 0 12px rgba(127, 243, 222, 0.7);
 }
 
-.dv-jobs li:hover,
-.dv-jobs li:focus-visible {
-  background: linear-gradient(90deg, rgba(127, 243, 222, 0.07), transparent);
+/* The moment a monument wakes: one ring goes out from its node (once, transform and
+   opacity only). */
+.dv-jobs li[data-lit] .dv-job-node::after {
+  animation: dv-ring 1100ms var(--dv-ease) both;
+}
+
+@keyframes dv-ring {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.4);
+  }
 }
 
 .dv-job-head {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "role when" "co co";
   align-items: baseline;
-  gap: 4px 12px;
-  margin: 0 0 6px;
+  gap: 6px 20px;
+  margin: 0 0 8px;
 }
 
-.dv-job-head b {
+.dv-job-role {
+  grid-area: role;
+  min-width: 0;
   font-weight: 700;
-  font-size: 19px;
+  font-size: var(--role);
+  font-stretch: 80%;
+  line-height: 1.1;
+  letter-spacing: -0.005em;
+  color: var(--dv-ink);
 }
 
-.dv-job-head span {
-  color: var(--dv-aqua);
+.dv-job-co {
+  grid-area: co;
   font-weight: 600;
+  font-size: 16px;
+  color: var(--dv-aqua);
 }
 
-.dv-job-head time {
-  margin-left: auto;
+.dv-job-when {
+  grid-area: when;
   font: 500 12px/1 var(--font-mono);
-  color: var(--dv-faint);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--dv-dim);
+  transition: color 300ms;
+}
+
+.dv-jobs li:hover .dv-job-when,
+.dv-jobs li:focus-visible .dv-job-when {
+  color: var(--dv-ink);
 }
 
 .dv-job-line {
   margin: 0;
+  max-width: 54ch;
   font-size: 15.5px;
   line-height: 1.55;
   color: var(--dv-dim);
@@ -1167,36 +1414,45 @@ html:not([data-ocean="on"]) .dv-hero-clone {
 
 .dv-skills {
   display: grid;
-  gap: 10px;
   margin: 0;
+  border-top: 1px solid var(--dv-line);
 }
 
 .dv-skills div {
   display: grid;
-  grid-template-columns: 90px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 16px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--dv-line);
 }
 
 .dv-skills dt {
   font: 500 12px/1.6 var(--font-mono);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--dv-faint);
+  color: var(--dv-dim);
+  transition: color 300ms;
 }
 
 .dv-skills dd {
   margin: 0;
   font-size: 15.5px;
-  line-height: 1.5;
+  line-height: 1.6;
+  color: var(--dv-ink);
+}
+
+.dv-skills div:hover dt {
+  color: var(--dv-aqua);
 }
 
 /* ── Proof ──────────────────────────────────────────────────────────────────── */
 
+/* "Code merged into" runs on into the organisations, set as type with a small mark. */
 .dv-orgs {
   display: flex;
   flex-wrap: wrap;
   gap: 14px 30px;
-  margin: 8px 0 30px;
+  margin: 12px 0 36px;
   padding: 0;
   list-style: none;
 }
@@ -1204,15 +1460,19 @@ html:not([data-ocean="on"]) .dv-hero-clone {
 .dv-orgs li {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-weight: 650;
-  font-size: 18px;
+  gap: 11px;
+  font-weight: 700;
+  font-size: clamp(22px, 2vw, 30px);
+  font-stretch: 78%;
+  line-height: 1.1;
+  letter-spacing: -0.005em;
 }
 
 .dv-orgs img {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
   background: #fff;
   filter: grayscale(1) contrast(1.1);
   opacity: 0.85;
@@ -1224,97 +1484,140 @@ html:not([data-ocean="on"]) .dv-hero-clone {
   opacity: 1;
 }
 
+/* The pull requests as a ledger: a ruled row each, opening onto the maintainer's note. */
 .dv-bottles {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
+  border-top: 1px solid var(--dv-line);
 }
 
 .dv-bottles li {
-  border: 1px solid var(--dv-line);
-  border-radius: 16px;
-  background: var(--dv-card);
-  overflow: hidden;
-  transition: border-color 300ms;
-}
-
-.dv-bottles li[data-open],
-.dv-bottles li:hover {
-  border-color: rgba(127, 243, 222, 0.4);
+  position: relative;
+  border-bottom: 1px solid var(--dv-line);
 }
 
 .dv-bottles button {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
-  grid-template-areas: "logo repo" "logo title" "logo cta";
-  column-gap: 14px;
-  row-gap: 4px;
+  grid-template-columns: 32px minmax(0, 1fr) 28px;
+  grid-template-areas: "logo repo mark" "logo title mark" "logo cta mark";
+  column-gap: 16px;
+  row-gap: 5px;
   width: 100%;
-  padding: 16px 18px;
+  padding: 18px 0;
   border: 0;
   background: none;
   color: inherit;
   text-align: left;
+  text-shadow: inherit;
   cursor: pointer;
 }
 
 .dv-bottles img {
   grid-area: logo;
-  width: 40px;
-  height: 40px;
-  border-radius: 9px;
+  width: 32px;
+  height: 32px;
+  margin-top: 2px;
+  border-radius: 7px;
   background: #fff;
+  filter: grayscale(1) contrast(1.1);
+  opacity: 0.85;
+  transition: filter 400ms, opacity 400ms;
+}
+
+.dv-bottles li:hover img,
+.dv-bottles li:focus-within img,
+.dv-bottles li[data-open] img {
+  filter: none;
+  opacity: 1;
 }
 
 .dv-bottle-repo {
   grid-area: repo;
-  font: 500 12.5px/1.3 var(--font-mono);
+  min-width: 0;
+  font: 500 12.5px/1.35 var(--font-mono);
   color: var(--dv-aqua);
+  overflow-wrap: anywhere;
 }
 
 .dv-bottle-repo em {
+  margin-left: 8px;
   font-style: normal;
-  color: var(--dv-faint);
-  margin-left: 6px;
+  color: var(--dv-dim);
 }
 
 .dv-bottle-title {
   grid-area: title;
-  font-size: 16px;
+  min-width: 0;
+  font-size: 17px;
   line-height: 1.4;
+  color: var(--dv-ink);
+  text-wrap: pretty;
 }
 
 .dv-bottle-cta {
   grid-area: cta;
   font: 500 11.5px/1.6 var(--font-mono);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--dv-faint);
+  color: var(--dv-dim);
+  transition: color 240ms;
+}
+
+/* A plus that turns to a cross when the note is open (empty alt: not read aloud). */
+.dv-bottles button::after {
+  content: "+";
+  content: "+" / "";
+  grid-area: mark;
+  align-self: center;
+  justify-self: end;
+  font: 300 26px/1 var(--font-display);
+  color: var(--dv-dim);
+  transition: transform 500ms var(--dv-ease), color 240ms;
+}
+
+.dv-bottles button:hover .dv-bottle-cta,
+.dv-bottles button:focus-visible .dv-bottle-cta,
+.dv-bottles button:hover::after,
+.dv-bottles button:focus-visible::after {
+  color: var(--dv-aqua);
+}
+
+.dv-bottles button[aria-expanded="true"]::after {
+  color: var(--dv-aqua);
+  transform: rotate(45deg);
 }
 
 .dv-bottle-note {
-  padding: 0 18px 18px 72px;
+  padding: 0 0 24px 48px;
   animation: dv-in 420ms var(--dv-ease);
 }
 
 .dv-bottle-note blockquote {
-  margin: 0 0 10px;
+  margin: 0 0 14px;
+  padding-left: 16px;
+  border-left: 1px solid var(--dv-aqua);
 }
 
 .dv-bottle-note blockquote p {
   margin: 0;
-  font-size: 17px;
-  line-height: 1.5;
+  max-width: 40ch;
+  font-size: clamp(18px, 1.45vw, 21px);
+  line-height: 1.45;
   font-style: italic;
+  color: var(--dv-ink);
 }
 
 .dv-bottle-note footer {
-  margin-top: 6px;
-  font: 500 12px/1 var(--font-mono);
-  color: var(--dv-faint);
+  margin-top: 8px;
+  font: 500 12px/1.4 var(--font-mono);
+  color: var(--dv-dim);
+}
+
+.dv-bottle-by {
+  margin: 0 0 8px;
+  font: 500 12px/1.4 var(--font-mono);
+  color: var(--dv-dim);
 }
 
 /* ── Contact ────────────────────────────────────────────────────────────────── */
@@ -1327,98 +1630,342 @@ html:not([data-ocean="on"]) .dv-hero-clone {
   padding-bottom: 6vh;
 }
 
+.dv-contact {
+  margin-top: 26px;
+}
+
 .dv-mail {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 14px 18px;
-  margin: 8px 0 20px;
+  align-items: baseline;
+  gap: 6px 26px;
+  margin: 0 0 10px;
 }
 
+/* The address, large, with a hairline under it that draws through in aqua on hover. */
 .dv-mail-link {
+  min-width: 0;
+  padding-bottom: 6px;
   font-weight: 600;
-  font-size: clamp(24px, 2.8vw, 42px);
+  font-size: clamp(26px, 3vw, 46px);
+  font-stretch: 88%;
+  line-height: 1.15;
   letter-spacing: -0.01em;
-  border-bottom: 2px solid rgba(127, 243, 222, 0.5);
-  transition: border-color 300ms;
+  overflow-wrap: anywhere;
+  background:
+    linear-gradient(var(--dv-aqua), var(--dv-aqua)) 0 100% / 0% 2px no-repeat,
+    linear-gradient(rgba(127, 243, 222, 0.4), rgba(127, 243, 222, 0.4)) 0 100% / 100% 1px no-repeat;
+  transition: background-size 700ms var(--dv-ease);
 }
 
-.dv-mail-link:hover {
-  border-color: var(--dv-aqua);
+.dv-mail-link:hover,
+.dv-mail-link:focus-visible {
+  background-size: 100% 2px, 100% 1px;
+}
+
+.dv-copy,
+.dv-social {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 0;
+  font: 500 12.5px/1 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.dv-copy::after,
+.dv-social::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 7px;
+  height: 1px;
+  background: currentColor;
+  transform-origin: left;
+  transform: scaleX(0.3);
+  opacity: 0.6;
+  transition: transform 600ms var(--dv-ease), opacity 240ms;
+}
+
+.dv-copy:hover::after,
+.dv-copy:focus-visible::after,
+.dv-copy[data-copied]::after,
+.dv-social:hover::after,
+.dv-social:focus-visible::after {
+  transform: none;
+  opacity: 1;
+}
+
+.dv-copy {
+  border: 0;
+  background: none;
+  color: var(--dv-dim);
+  text-shadow: inherit;
+  cursor: pointer;
+  transition: color 240ms;
+}
+
+.dv-copy:hover,
+.dv-copy:focus-visible {
+  color: var(--dv-ink);
+}
+
+/* Copied: the word turns aqua and a small light comes on beside it. */
+.dv-copy[data-copied] {
+  color: var(--dv-aqua);
+}
+
+.dv-copy::before {
+  content: "";
+  position: absolute;
+  left: -15px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--dv-aqua);
+  transform: scale(0);
+  transition: transform 360ms var(--dv-ease);
+}
+
+.dv-copy[data-copied]::before {
+  transform: none;
 }
 
 .dv-socials {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin: 0 0 28px;
+  gap: 0 30px;
+  margin: 0 0 40px;
   padding: 0;
   list-style: none;
 }
 
+.dv-social {
+  color: var(--dv-ink);
+}
+
+.dv-social span {
+  display: inline-block;
+  color: var(--dv-aqua);
+  transition: transform 500ms var(--dv-ease);
+}
+
+.dv-social:hover span,
+.dv-social:focus-visible span {
+  transform: translate(2px, -2px);
+}
+
+.dv-social-down:hover span,
+.dv-social-down:focus-visible span {
+  transform: translateY(3px);
+}
+
+/* The two forms: no card. Underline tabs, underline fields; the ink of the lake theme
+   (globals.css) re-pointed at the dive's light ink. */
 .dv-forms {
   --ink: var(--dv-ink);
   --ink-dim: var(--dv-dim);
-  --rule: rgba(226, 240, 244, 0.26);
-  padding: 22px 24px 26px;
-  border: 1px solid var(--dv-line);
-  border-radius: 20px;
-  background: var(--dv-card);
+  --rule: rgba(226, 240, 244, 0.46);
   color: var(--dv-ink);
 }
 
 .dv-tabs {
   display: flex;
-  gap: 6px;
-  margin-bottom: 18px;
-  padding: 4px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.3);
-  width: fit-content;
+  flex-wrap: wrap;
+  gap: 0 30px;
+  margin-bottom: 26px;
+  border-bottom: 1px solid var(--dv-line);
 }
 
 .dv-tabs [role="tab"] {
-  padding: 11px 18px;
+  position: relative;
+  padding: 16px 0 15px;
   border: 0;
-  border-radius: 999px;
-  background: transparent;
+  background: none;
   color: var(--dv-dim);
   font: 500 12.5px/1 var(--font-mono);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
+  text-shadow: inherit;
   cursor: pointer;
-  transition: background 300ms var(--dv-ease), color 300ms;
+  transition: color 300ms;
+}
+
+.dv-tabs [role="tab"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--dv-aqua);
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 500ms var(--dv-ease);
+}
+
+.dv-tabs [role="tab"]:hover {
+  color: var(--dv-ink);
+}
+
+.dv-tabs [role="tab"]:not([aria-selected="true"]):hover::after {
+  transform: scaleX(0.18);
 }
 
 .dv-tabs [aria-selected="true"] {
-  background: var(--dv-ink);
-  color: #032029;
+  color: var(--dv-ink);
+}
+
+.dv-tabs [aria-selected="true"]::after {
+  transform: none;
+}
+
+.dv-forms .form {
+  gap: 22px;
+}
+
+.dv-forms .kicker {
+  font-size: 11.5px;
+  color: var(--dv-dim);
+  transition: color 300ms;
+}
+
+.dv-forms .field:focus-within > .kicker {
+  color: var(--dv-aqua);
 }
 
 .dv-forms .field input,
 .dv-forms .field textarea,
 .dv-forms .field select {
+  padding: 8px 0 10px;
   font-size: 17px;
   color: var(--dv-ink);
+}
+
+.dv-forms .field input:hover,
+.dv-forms .field textarea:hover,
+.dv-forms .field select:hover {
+  border-bottom-color: rgba(226, 240, 244, 0.7);
+}
+
+/* Focus: the underline draws through in aqua. */
+.dv-forms .field input,
+.dv-forms .field textarea {
+  background-image: linear-gradient(var(--dv-aqua), var(--dv-aqua));
+}
+
+.dv-forms .field input:focus-visible,
+.dv-forms .field textarea:focus-visible,
+.dv-forms .field select:focus-visible {
+  border-bottom-color: var(--dv-aqua);
+}
+
+.dv-forms .field input::placeholder,
+.dv-forms .field textarea::placeholder {
+  color: var(--dv-faint);
 }
 
 .dv-forms .field select option {
   color: #0b1a22;
 }
 
-.dv-forms .kicker {
-  color: var(--dv-dim);
+.dv-forms .field [aria-invalid="true"] {
+  border-bottom-color: #ffb4a0;
 }
 
-.dv-forms .cta {
+.dv-forms .form-error {
+  font-size: 12px;
+  color: #ffb4a0;
+}
+
+.dv-forms .form-foot {
+  gap: 14px 24px;
+  margin-top: 4px;
+}
+
+.dv-forms .body {
+  font-size: 17px;
+}
+
+/* Send / Sign: the one filled-in action on the page bottom, an aqua hairline pill. */
+.dv-forms .cta:not(.cta-quiet) {
+  padding: 16px 24px;
+  border: 1px solid rgba(127, 243, 222, 0.6);
+  border-radius: 999px;
+  color: var(--dv-ink);
+  font-size: 12.5px;
+  letter-spacing: 0.14em;
+  transition: background-color 300ms var(--dv-ease), border-color 300ms var(--dv-ease), opacity 240ms;
+}
+
+.dv-forms .cta:not(.cta-quiet)::after {
+  display: none;
+}
+
+.dv-forms .cta:not(.cta-quiet):hover,
+.dv-forms .cta:not(.cta-quiet):focus-visible {
+  border-color: var(--dv-aqua);
+  background-color: rgba(127, 243, 222, 0.12);
+}
+
+.dv-forms .cta span {
+  display: inline-block;
   color: var(--dv-aqua);
+  transition: transform 500ms var(--dv-ease);
 }
 
+.dv-forms .cta:hover span,
+.dv-forms .cta:focus-visible span {
+  transform: translateX(4px);
+}
+
+.dv-forms .cta-quiet {
+  font-size: 12px;
+}
+
+/* The colophon under the last section: the lake theme's dark ink re-pointed at the dive's. */
 .dv-contact-sec .foot {
+  --ink: var(--dv-ink);
+  --ink-dim: var(--dv-dim);
+  --rule: var(--dv-line);
   position: static;
   width: 100%;
-  margin-top: 10vh;
-  color: var(--dv-faint);
+  margin-top: 12vh;
+  color: var(--dv-dim);
+  text-shadow: 0 0 12px rgba(1, 9, 15, 0.75);
+}
+
+/* ── Reveals ────────────────────────────────────────────────────────────────── */
+
+/* As each block comes up into view it rises a little out of the water. Scroll-driven
+   (no script, on the compositor), only where the browser supports it and the visitor
+   hasn't asked for less motion; everywhere else the words are simply there. Never on a
+   shaded block itself, so its pool stays under every neighbour's text. */
+@keyframes dv-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0);
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    :is(.dv-about, .dv-proof-sec, .dv-contact-sec) .dv-title,
+    :is(.dv-about, .dv-more-sec, .dv-exp, .dv-proof-sec, .dv-contact-sec) :is(.dv-head, .dv-body, .dv-about-lede, .dv-subtitle, .dv-orgs, .dv-skills, .dv-mail, .dv-socials, .dv-tabs),
+    .dv-more li,
+    .dv-jobs li,
+    .dv-bottles li {
+      animation: dv-rise linear both;
+      animation-timeline: view();
+      animation-range: cover 0% cover 32%;
+    }
+  }
 }
 
 /* ── Small screens ──────────────────────────────────────────────────────────── */
@@ -1428,15 +1975,13 @@ html:not([data-ocean="on"]) .dv-hero-clone {
     background: linear-gradient(0deg, rgba(1, 8, 14, 0.72) 0%, rgba(1, 8, 14, 0.5) 55%, rgba(1, 8, 14, 0.3) 100%);
   }
 
-  .dv-more a,
-  .dv-jobs li {
-    background: linear-gradient(90deg, rgba(2, 12, 20, 0.6), rgba(2, 12, 20, 0.25));
+  .dv-tabs {
+    gap: 0 22px;
   }
 
   .dv-tabs [role="tab"] {
-    padding: 10px 12px;
-    font-size: 11px;
-    letter-spacing: 0.06em;
+    font-size: 12px;
+    letter-spacing: 0.08em;
     white-space: nowrap;
   }
 
@@ -1462,17 +2007,59 @@ html:not([data-ocean="on"]) .dv-hero-clone {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .dv-about {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .dv-about .dv-col {
+    width: 100%;
+  }
+
+  /* The carvings become a ruled list under the words: numeral, then the fact. */
   .dv-carvings {
     position: relative;
     inset: auto;
     width: 100%;
-    margin-top: 28px;
-    min-height: 260px;
+    margin-top: 40px;
   }
 
-  .dv-about {
-    flex-direction: column;
-    align-items: flex-start;
+  .dv-carvings::before {
+    content: "";
+    position: absolute;
+    inset: -6% -8%;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(closest-side, rgba(1, 9, 15, 0.72), rgba(1, 9, 15, 0.56) 55%, rgba(1, 9, 15, 0));
+  }
+
+  .dv-carvings ul {
+    position: static;
+    margin-top: 16px;
+    border-top: 1px solid var(--dv-line);
+  }
+
+  /* Here they're plain content: full ink, whatever the light (no hidden state). */
+  .dv-carving {
+    position: static;
+    display: grid;
+    grid-template-columns: 2.6rem minmax(0, 1fr);
+    align-items: baseline;
+    max-width: none;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--dv-line);
+    font-size: 15px;
+    color: var(--dv-ink);
+    text-shadow: 0 0 12px rgba(1, 9, 15, 0.7);
+  }
+
+  .dv-carving::before {
+    margin: 0;
+    color: var(--dv-aqua);
+  }
+
+  .dv-carving::after {
+    display: none;
   }
 
   .dv-scout li {
@@ -1480,34 +2067,101 @@ html:not([data-ocean="on"]) .dv-hero-clone {
   }
 
   .dv-more a {
-    grid-template-columns: minmax(0, 1fr) 20px;
+    grid-template-columns: 2rem minmax(0, 1fr) 1.25rem;
+    grid-template-areas: "n name go" ". what .";
+    padding: 18px 0 17px;
   }
 
-  .dv-more span {
-    grid-column: 1;
+  .dv-more-n {
+    grid-area: n;
   }
 
-  .dv-bottles {
+  .dv-more-name {
+    grid-area: name;
+  }
+
+  .dv-more-what {
+    grid-area: what;
+  }
+
+  .dv-more-go {
+    grid-area: go;
+  }
+
+  .dv-jobs li {
+    --role: 21px;
+    padding-left: 30px;
+    background-position: 30px 100%;
+    background-size: calc(100% - 30px) 1px;
+  }
+
+  .dv-job-head {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "role" "co" "when";
+  }
+
+  .dv-job-when {
+    margin-top: 4px;
+    white-space: normal;
+  }
+
+  .dv-skills div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .dv-orgs {
+    gap: 12px 22px;
+  }
+
+  .dv-bottles button {
+    grid-template-columns: 28px minmax(0, 1fr) 22px;
+    column-gap: 12px;
+  }
+
+  .dv-bottles img {
+    width: 28px;
+    height: 28px;
+  }
+
+  .dv-bottle-note {
+    padding-left: 40px;
   }
 
   .dv-pair > .dv-feat:nth-child(2) {
     margin-top: 12vh;
   }
 
-  .dv-feat::before {
+  .dv-feat::before,
+  .dv-shade::before {
     inset: -6% -8%;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .dv-hint::before,
-  .dv-reel-caption span {
+  .dv-reel-caption span,
+  .dv-bottle-note,
+  .dv-jobs li[data-lit] .dv-job-node::after {
     animation: none;
   }
 
   .dv-header,
-  .dv-feat::after {
+  .dv-feat::after,
+  .dv-ruled::after,
+  .dv-more li::after,
+  .dv-bottles li::after,
+  .dv-more-name,
+  .dv-more-go,
+  .dv-jobs li::before,
+  .dv-bottles button::after,
+  .dv-mail-link,
+  .dv-copy::before,
+  .dv-copy::after,
+  .dv-social::after,
+  .dv-social span,
+  .dv-tabs [role="tab"]::after,
+  .dv-forms .cta span {
     transition: none;
   }
 }

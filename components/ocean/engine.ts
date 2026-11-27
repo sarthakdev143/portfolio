@@ -431,6 +431,7 @@ void main(){
             fly.rotation.set(0.2, 0.4, 0.2);
             fly.visible = false;
             fly.userData.live = true;
+            fly.userData.ownVisibility = true; // shown only while it rises (see updateBottles)
             g.add(fly);
             this.flyer = fly;
         });
@@ -947,7 +948,7 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.36 * 
         });
         this.surface.visible = d > -70;
         // Seen down through the surface, kelp reads as spikes: it's only drawn underwater.
-        for (const k of this.kelp) k.visible = this.camera.position.y < 0;
+        for (const k of this.kelp) if (this.camera.position.y >= 0) k.visible = false;
         this.snow.visible = d < 0.5;
 
         for (const s of this.swimmers) if (s.obj.parent?.visible !== false) s.update(t, s);
@@ -1053,6 +1054,7 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.36 * 
      */
     private updatePlates(d: number) {
         let fade = 0;
+        let lead = Infinity;
         // Phones get plates rendered from their own (narrow) pose.
         const variant = this.camera.aspect < 0.8 ? "-n" : "";
         const torchDir = this.torch.target.position.clone().sub(this.torch.position).normalize();
@@ -1085,6 +1087,7 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.36 * 
             // None on the way back up.
             const f = p.update(this.ascending ? Infinity : d, this.camera, reachOf(depth));
             p.light(this.torch.position, torchDir, this.torch.intensity / 260, this.relicLamp.position, this.relicLamp.color, this.relicLamp.intensity / 108);
+            if (f > fade) lead = depth;
             fade = Math.max(fade, f);
         }
         this.plateFade = fade;
@@ -1095,10 +1098,19 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.36 * 
         // hasn't loaded (or failed) keeps its own scenery.
         for (const st of this.stages) {
             const plated = PLATES.find((pl) => pl.depth === st.depth);
-            if (!plated) continue;
+            if (!plated) {
+                // A section without a plate (the surface) steps aside while a plate near
+                // it is up: the plate already shows what of it is in view.
+                const hide = fade > 0.02 && Math.abs(st.depth - lead) < 20;
+                for (const c of st.group.children) c.visible = !hide;
+                continue;
+            }
             const ready = this.plates.get(plated.name + variant) instanceof Plate;
             const near = !this.ascending && Math.abs(d - st.depth) < reachOf(st.depth);
-            for (const c of st.group.children) c.visible = ready ? near && c.userData.live === true : !this.ascending;
+            for (const c of st.group.children) {
+                if (c.userData.ownVisibility) continue;
+                c.visible = ready ? near && c.userData.live === true : !this.ascending;
+            }
         }
     }
 

@@ -101,12 +101,12 @@ export default function Home() {
                 </section>
 
                 <section id="about" className="dv-sec dv-about" data-depth={DEPTHS.about} aria-labelledby="about-title">
-                    <div className="dv-col">
+                    <div className="dv-col dv-shade dv-ruled">
                         <h2 id="about-title" className="dv-title">
                             {ABOUT.title}
                         </h2>
-                        {ABOUT.lines.map((l) => (
-                            <p key={l} className="dv-body">
+                        {ABOUT.lines.map((l, i) => (
+                            <p key={l} className={i === 0 ? "dv-about-lede" : "dv-body"}>
                                 {l}
                             </p>
                         ))}
@@ -138,19 +138,29 @@ export default function Home() {
                 </section>
 
                 <section id="more" className="dv-sec dv-more-sec" data-depth={DEPTHS.more} aria-labelledby="more-title">
-                    <div className="dv-col">
-                        <h2 id="more-title" className="dv-title">
-                            More work
-                        </h2>
+                    <div className="dv-col dv-col-mid dv-shade">
+                        <div className="dv-head">
+                            <h2 id="more-title" className="dv-title">
+                                More work
+                            </h2>
+                            <span className="dv-count" aria-hidden="true">
+                                {String(MORE_WORK.length).padStart(2, "0")}
+                            </span>
+                        </div>
                         <MoreList items={MORE_WORK} />
                     </div>
                 </section>
 
                 <section id="experience" className="dv-sec dv-exp" data-depth={DEPTHS.experience} aria-labelledby="exp-title">
-                    <div className="dv-col">
-                        <h2 id="exp-title" className="dv-title">
-                            {EXPERIENCE_INTRO.title}
-                        </h2>
+                    <div className="dv-col dv-col-mid dv-shade">
+                        <div className="dv-head">
+                            <h2 id="exp-title" className="dv-title">
+                                {EXPERIENCE_INTRO.title}
+                            </h2>
+                            <span className="dv-count" aria-hidden="true">
+                                {String(JOBS.length).padStart(2, "0")}
+                            </span>
+                        </div>
                         <p className="dv-body">{EXPERIENCE_INTRO.line}</p>
                         <JobList jobs={JOBS} />
                         <h3 className="dv-subtitle">Skills</h3>
@@ -166,7 +176,7 @@ export default function Home() {
                 </section>
 
                 <section id="proof" className="dv-sec dv-proof-sec" data-depth={DEPTHS.proof} aria-labelledby="proof-title">
-                    <div className="dv-col dv-col-wide">
+                    <div className="dv-col dv-col-mid dv-shade">
                         <h2 id="proof-title" className="dv-title">
                             {PROOF_INTRO.title}
                         </h2>
@@ -185,7 +195,7 @@ export default function Home() {
                 </section>
 
                 <section id="contact" className="dv-sec dv-contact-sec" data-depth={DEPTHS.contact} aria-labelledby="contact-title">
-                    <div className="dv-col">
+                    <div className="dv-col dv-col-contact dv-shade">
                         <h2 id="contact-title" className="dv-title dv-title-xl">
                             {CONTACT.title}
                         </h2>

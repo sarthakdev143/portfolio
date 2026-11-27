@@ -7,29 +7,40 @@ import { oceanBus } from "@/components/ocean/bus";
 import type { Job, MergedPR, MoreWork } from "@/lib/dive";
 import { track } from "@/lib/track";
 
+/** An index of the smaller projects: number, name, one line, and where it goes. */
 export function MoreList({ items }: { items: MoreWork[] }) {
     return (
         <ul className="dv-more">
-            {items.map((p, i) => (
-                <li key={p.name}>
-                    <a
-                        href={p.href}
-                        {...(p.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                        onPointerEnter={() => oceanBus.emit({ type: "jelly", index: i })}
-                        onPointerLeave={() => oceanBus.emit({ type: "jelly", index: null })}
-                        onFocus={() => oceanBus.emit({ type: "jelly", index: i })}
-                        onBlur={() => oceanBus.emit({ type: "jelly", index: null })}
-                    >
-                        <b>{p.name}</b>
-                        <span>{p.what}</span>
-                        <i aria-hidden="true">{p.href.startsWith("http") ? "↗" : "→"}</i>
-                    </a>
-                </li>
-            ))}
+            {items.map((p, i) => {
+                const ext = p.href.startsWith("http");
+                return (
+                    <li key={p.name}>
+                        <a
+                            href={p.href}
+                            {...(ext ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                            data-ext={ext || undefined}
+                            onPointerEnter={() => oceanBus.emit({ type: "jelly", index: i })}
+                            onPointerLeave={() => oceanBus.emit({ type: "jelly", index: null })}
+                            onFocus={() => oceanBus.emit({ type: "jelly", index: i })}
+                            onBlur={() => oceanBus.emit({ type: "jelly", index: null })}
+                        >
+                            <span className="dv-more-n" aria-hidden="true">
+                                {String(i + 1).padStart(2, "0")}
+                            </span>
+                            <b className="dv-more-name">{p.name}</b>{" "}
+                            <span className="dv-more-what">{p.what}</span>
+                            <i className="dv-more-go" aria-hidden="true">
+                                {ext ? "↗" : "→"}
+                            </i>
+                        </a>
+                    </li>
+                );
+            })}
         </ul>
     );
 }
 
+/** The roles as a timeline: a node per job on a hairline spine, lit once its monument is. */
 export function JobList({ jobs }: { jobs: Job[] }) {
     const [lit, setLit] = useState<boolean[]>(() => jobs.map(() => false));
     const on = (i: number) => {
@@ -55,10 +66,11 @@ export function JobList({ jobs }: { jobs: Job[] }) {
                         onFocus={() => on(i)}
                         onClick={() => on(i)}
                     >
+                        <span className="dv-job-node" aria-hidden="true" />
                         <p className="dv-job-head">
-                            <b>{j.role}</b>
-                            <span>{j.company}</span>
-                            <time>{j.period}</time>
+                            <b className="dv-job-role">{j.role}</b>{" "}
+                            <span className="dv-job-co">{j.company}</span>{" "}
+                            <time className="dv-job-when">{j.period}</time>
                         </p>
                         <p className="dv-job-line">{j.line}</p>
                     </li>
@@ -71,6 +83,7 @@ export function JobList({ jobs }: { jobs: Job[] }) {
     );
 }
 
+/** The merged pull requests as a ledger: one ruled row each, opening onto the maintainer's note. */
 export function Bottles({ prs }: { prs: MergedPR[] }) {
     const [open, setOpen] = useState<number | null>(null);
     return (
@@ -87,12 +100,12 @@ export function Bottles({ prs }: { prs: MergedPR[] }) {
                         onPointerEnter={() => oceanBus.emit({ type: "bottle", index: i })}
                         onPointerLeave={() => oceanBus.emit({ type: "bottle", index: null })}
                     >
-                        {/* eslint-disable-next-line @next/next/no-img-element -- a 40 px org avatar */}
+                        {/* eslint-disable-next-line @next/next/no-img-element -- a 32 px org avatar */}
                         <img src={p.logo} alt="" width={40} height={40} loading="lazy" />
                         <span className="dv-bottle-repo">
                             {p.repo} <em>★ {p.stars}</em>
-                        </span>
-                        <span className="dv-bottle-title">{p.title}</span>
+                        </span>{" "}
+                        <span className="dv-bottle-title">{p.title}</span>{" "}
                         <span className="dv-bottle-cta" aria-hidden="true">
                             {open === i ? "Close" : "Read the note"}
                         </span>

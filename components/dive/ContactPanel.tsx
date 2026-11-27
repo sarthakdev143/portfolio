@@ -38,24 +38,24 @@ export default function ContactPanel() {
                 <a href={`mailto:${SITE_CONFIG.email}`} className="dv-mail-link">
                     {SITE_CONFIG.email}
                 </a>
-                <button type="button" className="dv-btn" onClick={copy} data-copied={copied || undefined}>
+                <button type="button" className="dv-copy" onClick={copy} data-copied={copied || undefined}>
                     {copied ? "Copied" : "Copy"}
                 </button>
             </div>
             <ul className="dv-socials">
                 <li>
-                    <a className="dv-btn" href={SITE_CONFIG.socials.github} target="_blank" rel="noopener noreferrer">
-                        GitHub ↗
+                    <a className="dv-social" href={SITE_CONFIG.socials.github} target="_blank" rel="noopener noreferrer">
+                        GitHub <span aria-hidden="true">↗</span>
                     </a>
                 </li>
                 <li>
-                    <a className="dv-btn" href={SITE_CONFIG.socials.linkedin} target="_blank" rel="noopener noreferrer">
-                        LinkedIn ↗
+                    <a className="dv-social" href={SITE_CONFIG.socials.linkedin} target="_blank" rel="noopener noreferrer">
+                        LinkedIn <span aria-hidden="true">↗</span>
                     </a>
                 </li>
                 <li>
-                    <a className="dv-btn" href={SITE_CONFIG.resumePath} onClick={() => track("resume_click", { from: "contact" })}>
-                        Résumé ↓
+                    <a className="dv-social dv-social-down" href={SITE_CONFIG.resumePath} onClick={() => track("resume_click", { from: "contact" })}>
+                        Résumé <span aria-hidden="true">↓</span>
                     </a>
                 </li>
             </ul>
