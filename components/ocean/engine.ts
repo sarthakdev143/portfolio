@@ -486,7 +486,8 @@ void main(){ float r = length(vUv - 0.5) * 2.0; float a = exp(-r * r * 5.0) * uA
 
     private addJellies(g: THREE.Group) {
         const { bell, tentacles } = jellyGeometry();
-        const colors = ["#8fe9ff", "#ffb4e6", "#b9a6ff", "#8fffd6", "#ffd59a", "#9fd0ff", "#ff9ec4"];
+        // Bioluminescence, not confectionery: pale cyans and blue-whites.
+        const colors = ["#9fe9ff", "#c8f4ff", "#8ff3e2", "#b6dcff", "#e6fbff", "#7fdcef", "#a8f0ff"];
         for (let i = 0; i < 12; i++) {
             const color = new THREE.Color(colors[i % colors.length]);
             const mat = new THREE.ShaderMaterial({
@@ -500,7 +501,7 @@ void main(){ vec3 p = position; float pulse = sin(uTime * 1.7 + uPhase);
 uniform vec3 uCol; uniform float uHi; varying vec3 vN; varying vec3 vV; varying vec3 vWp; varying float vY;
 void main(){ float rim = pow(1.0 - abs(dot(normalize(vN), vV)), 2.2);
   float d = length(vWp - uCamPos);
-  float a = (0.08 + rim * 0.9 + (1.0 - vY) * 0.08) * (0.55 + uGlow * 0.6 + uHi * 1.2);
+  float a = (0.05 + rim * 0.62 + (1.0 - vY) * 0.06) * (0.42 + uGlow * 0.45 + uHi * 1.3);
   gl_FragColor = vec4(uCol * a * exp(-d * uDensity * 0.7), 1.0);
   #include <colorspace_fragment>
 }`,
@@ -517,7 +518,7 @@ void main(){ vec3 p = position; float t = -p.y; vT = t;
   vec4 wp = modelMatrix * vec4(p,1.0); vWp = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
                 fragmentShader: /* glsl */ `${OCEAN_DECLS}
 uniform vec3 uCol; uniform float uHi; varying float vT; varying vec3 vWp;
-void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (0.6 + uGlow * 0.5 + uHi);
+void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.36 * (0.5 + uGlow * 0.4 + uHi);
   gl_FragColor = vec4(uCol * a * exp(-d * uDensity * 0.7), 1.0);
   #include <colorspace_fragment>
 }`,

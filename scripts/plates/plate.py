@@ -531,7 +531,7 @@ def projects():
     for x, y, z, s, a in [(26, d - 12, -48, 22, "namaqualand_boulder_02"), (-22, d - 12.5, -58, 26, "namaqualand_boulder_04"), (14, d - 12.4, -70, 18, "rock_09"), (40, d - 12, -30, 14, "rock_07")]:
         model(a, s, x, y, z, ry=random.uniform(0, 6))
     focus = T(6, d - 6, -26)
-    sun_beam(focus, height=30, energy=4.2e6, cone=48)
+    sun_beam(focus, height=30, energy=3.6e6, cone=88)
     sky_glow(focus, 1.2e4)
 
 def pair1():
@@ -574,7 +574,7 @@ def more():
     model("namaqualand_boulder_06", 20, -20, d - 14, -44, ry=1.0)
     model("rock_09", 6, 12, d - 14, -18, ry=2.0)
     focus = T(14, d - 8, -30)
-    sun_beam(focus, height=30, energy=5e6, cone=55)
+    sun_beam(focus, height=30, energy=4.4e6, cone=86)
     sky_glow(focus, 2.5e4)
 
 def experience():
@@ -612,8 +612,17 @@ def proof_scene():
     dn.strength = 0.25
     m = bpy.data.materials.new("Bank")
     m.use_nodes = True
-    m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*sand, 1)
-    m.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 1.0
+    pbk = m.node_tree.nodes["Principled BSDF"]
+    pbk.inputs["Base Color"].default_value = (*sand, 1)
+    pbk.inputs["Roughness"].default_value = 1.0
+    wv = m.node_tree.nodes.new("ShaderNodeTexWave")
+    wv.inputs["Scale"].default_value = 2.2
+    wv.inputs["Distortion"].default_value = 6.0
+    wv.inputs["Detail"].default_value = 3.0
+    bk = m.node_tree.nodes.new("ShaderNodeBump")
+    bk.inputs["Strength"].default_value = 0.45
+    m.node_tree.links.new(wv.outputs["Fac"], bk.inputs["Height"])
+    m.node_tree.links.new(bk.outputs["Normal"], pbk.inputs["Normal"])
     finish(bank, m)
     bpy.ops.object.shade_smooth()
     model("treasure_chest", 2.2, 8.5, -97.75, -9, ry=-0.4)
@@ -624,6 +633,8 @@ def proof_scene():
     for x, y, z, s in [(-2.5, -99.8, -6, 3), (14.5, -99.8, -9, 3.5), (-9, -101.6, -20, 6), (22, -101.6, -24, 7), (-14, -101.6, -6, 4)]:
         model("boulder_01", s, x, y, z, ry=random.uniform(0, 6))
     model("ceramic_vase_02", 1.0, -0.5, -98.4, -9, rz=1.2)
+    for x, z, s_ in ((3, -11, 1.6), (12.5, -12, 2.2), (-4, -2, 1.3)):
+        model("rock_09", s_, x, -98.6, z, ry=random.uniform(0, 6))
     model("Barrel_01", 1.4, 16, -99.6, -14, ry=0.7, rz=1.5)
     focus = T(6, -98, -8)
     sun_beam(focus, height=36, energy=2.2e6, cone=55)
@@ -639,7 +650,7 @@ def contact():
     model("ceramic_vase_02", 0.8, 9.5, -102, -12, ry=0.5)
     model("lambis_shell", 0.55, 6, -101.9, -4, ry=1.4)
     focus = T(4, -101.5, -8)
-    sun_beam(focus, height=30, energy=2.6e6, cone=38)
+    sun_beam(focus, height=30, energy=2.4e6, cone=84)
     sky_glow(focus, 1e4)
     point("Glow", T(4, -100, -6), 350, (0.4, 0.95, 0.85), 1.5)
 
