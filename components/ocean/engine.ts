@@ -45,6 +45,7 @@ const PLATES: { name: string; depth: number }[] = (["about", "projects", "pair1"
 
 /** How far from its stop a plate (and its section's live things) reaches: halfway to
  *  the nearest other stop, so neighbours never double up. */
+const DEEPEST = Math.min(...Object.values(DEPTHS));
 const reachOf = (depth: number) => Math.min(...Object.values(DEPTHS).filter((x) => x !== depth).map((x) => Math.abs(x - depth))) / 2;
 
 const toLinear = (c: [number, number, number]) => new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
@@ -884,6 +885,19 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.36 * 
         const wide = this.camera.aspect >= 0.8;
         const above = THREE.MathUtils.smoothstep(d, -3, 1.5);
         const slide = 1 - this.plateFade;
+        {
+            const narrow = this.camera.aspect < 0.8;
+            const baseFov = narrow ? 62 : 48;
+            // Half-widths the plates cover opaquely (wide: ~40 deg, narrow: ~23 deg), less a
+            // little for the pointer's turn.
+            const half = THREE.MathUtils.degToRad(narrow ? 21 : 37.5);
+            const limit = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(half) / this.camera.aspect));
+            const fov = THREE.MathUtils.lerp(baseFov, Math.min(baseFov, limit), this.plateFade);
+            if (Math.abs(fov - this.camera.fov) > 0.01) {
+                this.camera.fov = fov;
+                this.camera.updateProjectionMatrix();
+            }
+        }
         const cx = (wide ? 0 : 1.5) + this.look.x * 0.7 * slide;
         const camZ = THREE.MathUtils.lerp(wide ? 6 : 9, wide ? 12 : 15, above);
         this.camera.position.set(cx, d + (this.look.y * 0.35 + Math.sin(t * 0.35) * 0.08) * slide, camZ);
@@ -1068,7 +1082,7 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.36 * 
             }
             const off = Math.abs(d - depth);
             const p = this.plates.get(name);
-            if (p === undefined && off < 32) {
+            if (p === undefined && off < 18 && !this.ascending) {
                 this.plates.set(name, "loading");
                 void Plate.load(name).then((pl) => {
                     if (this.disposed) return pl?.dispose();
@@ -1081,14 +1095,14 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.36 * 
                 continue;
             }
             if (!(p instanceof Plate)) continue;
-            if (off > 70) {
+            if (off > 26) {
                 this.scene.remove(p.mesh);
                 p.dispose();
                 this.plates.delete(name);
                 continue;
             }
-            // None on the way back up.
-            const f = p.update(this.ascending ? Infinity : d, this.camera, reachOf(depth));
+            // On the way back up only the last stop's plate shows, fading as it falls away.
+            const f = p.update(this.ascending && depth !== DEEPEST ? Infinity : d, this.camera, this.ascending ? 1.6 : reachOf(depth));
             p.light(this.torch.position, torchDir, this.torch.intensity / 260, this.relicLamp.position, this.relicLamp.color, this.relicLamp.intensity / 108);
             if (f > fade) lead = depth;
             fade = Math.max(fade, f);
@@ -1109,7 +1123,7 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.36 * 
                 continue;
             }
             const ready = this.plates.get(plated.name + variant) instanceof Plate;
-            const near = !this.ascending && Math.abs(d - st.depth) < reachOf(st.depth);
+            const near = (!this.ascending || st.depth === DEEPEST) && Math.abs(d - st.depth) < reachOf(st.depth);
             for (const c of st.group.children) {
                 if (c.userData.ownVisibility) continue;
                 c.visible = ready ? near && c.userData.live === true : !this.ascending;

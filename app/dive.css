@@ -698,10 +698,12 @@ html:not([data-ocean="on"]) .dv-hero-clone {
   list-style: none;
 }
 
-/* Cut into the stone at rest (a shadow on the upper lip of each letter); glowing in the
-   light. --lit (0–1) is written by Carvings.tsx from the pointer's distance. */
+/* Cut into the stone, and legible at rest (--glow never drops below 0.65, with its dark
+   wash behind); in the light they brighten fully and take an aqua glow. --lit (0–1) is
+   written by Carvings.tsx from the pointer's distance. */
 .dv-carving {
   --lit: 0;
+  --glow: max(var(--lit), 0.65);
   position: absolute;
   max-width: 15em;
   counter-increment: carving;
@@ -711,7 +713,7 @@ html:not([data-ocean="on"]) .dv-hero-clone {
   letter-spacing: 0.16em;
   text-transform: uppercase;
   line-height: 1.3;
-  color: rgba(232, 244, 238, calc(0.16 + var(--lit) * 0.84));
+  color: rgba(232, 244, 238, calc(0.16 + var(--glow) * 0.84));
   text-shadow:
     0 -1px 0 rgba(1, 9, 15, calc(0.45 - var(--lit) * 0.45)),
     0 0 calc(var(--lit) * 22px) rgba(127, 243, 222, calc(var(--lit) * 0.34));
@@ -726,7 +728,7 @@ html:not([data-ocean="on"]) .dv-hero-clone {
   margin-bottom: 8px;
   font: 500 11px/1 var(--font-mono);
   letter-spacing: 0.22em;
-  color: rgba(127, 243, 222, calc(0.32 + var(--lit) * 0.68));
+  color: rgba(127, 243, 222, calc(0.32 + var(--glow) * 0.68));
   text-shadow: none;
 }
 
@@ -744,7 +746,7 @@ html:not([data-ocean="on"]) .dv-hero-clone {
     linear-gradient(transparent, #000 24px, #000 calc(100% - 24px), transparent);
   -webkit-mask-composite: source-in;
   mask-composite: intersect;
-  opacity: var(--lit);
+  opacity: var(--glow);
   transition: opacity 220ms linear;
 }
 
@@ -1934,7 +1936,8 @@ html:not([data-ocean="on"]) .dv-hero-clone {
   --ink: var(--dv-ink);
   --ink-dim: var(--dv-dim);
   --rule: var(--dv-line);
-  position: static;
+  position: relative; /* above the form's layers, and the privacy panel hangs from it */
+  z-index: 6;
   width: 100%;
   margin-top: 12vh;
   color: var(--dv-dim);
@@ -2163,5 +2166,24 @@ html:not([data-ocean="on"]) .dv-hero-clone {
   .dv-tabs [role="tab"]::after,
   .dv-forms .cta span {
     transition: none;
+  }
+}
+
+/* The footer's privacy notes open upward over the contact form: above its layers, solid. */
+.foot-privacy-body {
+  z-index: 40;
+  background: rgb(3, 11, 17);
+  box-shadow: 0 24px 60px rgba(0, 6, 12, 0.6);
+}
+
+/* On narrow screens the panel hangs from the footer's left edge, not from the link
+   (which sits mid-row), so none of it runs off the side. */
+@media (max-width: 860px) {
+  .foot-privacy {
+    position: static;
+  }
+
+  .foot-privacy-body {
+    width: 100%;
   }
 }

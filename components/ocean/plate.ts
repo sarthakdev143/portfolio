@@ -54,8 +54,8 @@ void main() {
   vec3 tl = uTorchPos - vWorld;
   float td = length(tl);
   tl /= td;
-  float cone = smoothstep(0.93, 0.99, dot(-tl, uTorchDir));
-  c += c * vec3(1.0, 0.9, 0.74) * uTorch * cone * (0.25 + 0.75 * max(dot(n, tl), 0.0)) * 5.0 / (1.0 + td * td * 0.012);
+  float cone = smoothstep(0.9, 0.985, dot(-tl, uTorchDir));
+  c += c * vec3(1.0, 0.88, 0.7) * uTorch * cone * (0.3 + 0.7 * max(dot(n, tl), 0.0)) * 12.0 / (1.0 + td * td * 0.012);
   vec3 ll = uLampPos - vWorld;
   float ld2 = dot(ll, ll);
   c += c * uLamp * (0.3 + 0.7 * max(dot(n, normalize(ll)), 0.0)) * 3.0 / (1.0 + ld2 * 0.06);
