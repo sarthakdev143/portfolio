@@ -82,15 +82,21 @@ export default function Home() {
                 </section>
 
                 <section id="projects" className="dv-sec dv-projects-intro" data-depth={DEPTHS.projects} aria-labelledby="projects-title">
-                    <div className="dv-col">
-                        <p className="dv-eyebrow">Selected work · 4 featured, 7 more</p>
-                        <h2 id="projects-title" className="dv-title dv-title-xl">
-                            {PROJECTS_INTRO.title}
-                        </h2>
-                        <p className="dv-body">{PROJECTS_INTRO.line}</p>
-                        <p className="dv-hint" aria-hidden="true">
-                            Move through the school of fish
+                    <div className="dv-opener">
+                        <p className="dv-ch-index">
+                            <span>Selected work</span>
+                            <i aria-hidden="true" />
+                            4 featured · 7 more
                         </p>
+                        <h2 id="projects-title" className="dv-opener-title">
+                            <span>{PROJECTS_INTRO.title}</span>
+                        </h2>
+                        <div className="dv-opener-foot">
+                            <p className="dv-opener-line">{PROJECTS_INTRO.line}</p>
+                            <p className="dv-hint" aria-hidden="true">
+                                Move through the school of fish
+                            </p>
+                        </div>
                     </div>
                 </section>
 

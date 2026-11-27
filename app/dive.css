@@ -2239,6 +2239,102 @@ html[data-sheet] .dv-header {
   }
 }
 
+/* ── The Projects opener: a chapter title across the frame ── */
+.dv-opener {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 18px;
+  width: 100%;
+}
+
+.dv-opener::before {
+  content: "";
+  position: absolute;
+  inset: -20% -10% -24% -16%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgba(1, 9, 15, 0.55), rgba(1, 9, 15, 0.3) 60%, rgba(1, 9, 15, 0) 100%);
+}
+
+.dv-opener-title {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(96px, 17vw, 300px);
+  font-stretch: 64%;
+  line-height: 0.8;
+  letter-spacing: -0.035em;
+  text-shadow: 0 4px 60px rgba(0, 0, 0, 0.35);
+}
+
+.dv-opener-title span {
+  display: inline-block;
+  padding-bottom: 0.05em;
+}
+
+.dv-opener-foot {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px 40px;
+  padding-top: 22px;
+  max-width: 1180px;
+}
+
+.dv-opener-foot::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--dv-aqua), rgba(127, 243, 222, 0.12) 70%, rgba(127, 243, 222, 0));
+  transform-origin: left;
+}
+
+.dv-opener-line {
+  margin: 0;
+  max-width: 34ch;
+  font-size: clamp(20px, 1.7vw, 27px);
+  line-height: 1.35;
+  color: var(--dv-ink);
+  text-wrap: pretty;
+}
+
+.dv-opener-foot .dv-hint {
+  margin: 0;
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .dv-opener-title {
+      overflow: clip;
+      overflow-clip-margin: 0.1em;
+    }
+
+    .dv-opener-title span {
+      animation: dv-mask linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 100%;
+    }
+
+    .dv-opener .dv-ch-index i,
+    .dv-opener-foot::before {
+      animation: dv-draw linear both;
+      animation-timeline: view();
+      animation-range: entry 10% cover 40%;
+    }
+
+    .dv-opener-line {
+      animation: dv-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 20% entry 100%;
+    }
+  }
+}
+
 /* ── Small screens ──────────────────────────────────────────────────────────── */
 
 @media (max-width: 860px) {

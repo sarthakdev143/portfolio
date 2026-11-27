@@ -1125,7 +1125,9 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.36 * 
                 continue;
             }
             const ready = this.plates.get(plated.name + variant) instanceof Plate;
-            const near = (!this.ascending || st.depth === DEEPEST) && Math.abs(d - st.depth) < reachOf(st.depth);
+            // Live things (the shark, the fish, the jellies) stay a little past their plate's
+            // reach, so the glide between two stops is never empty water.
+            const near = (!this.ascending || st.depth === DEEPEST) && Math.abs(d - st.depth) < reachOf(st.depth) * 1.35;
             for (const c of st.group.children) {
                 if (c.userData.ownVisibility) continue;
                 c.visible = ready ? near && c.userData.live === true : !this.ascending;
