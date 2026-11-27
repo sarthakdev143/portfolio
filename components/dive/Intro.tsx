@@ -110,11 +110,10 @@ export default function Intro({ film }: { film: Film }) {
     return (
         <div className="dv-intro" data-phase={phase} aria-hidden={phase !== "load" ? undefined : true}>
             {/* The frame draws itself round the screen: top, right, bottom, left. */}
-            <div className="dv-intro-frame" aria-hidden="true" style={{ "--p": frame } as React.CSSProperties}>
-                <i data-side="t" />
-                <i data-side="r" />
-                <i data-side="b" />
-                <i data-side="l" />
+            <div className="dv-intro-frame" aria-hidden="true">
+                {(["t", "r", "b", "l"] as const).map((side, i) => (
+                    <i key={side} data-side={side} style={{ transform: `scale${i % 2 ? "Y" : "X"}(${Math.min(1, Math.max(0, frame * 4 - i))})` }} />
+                ))}
             </div>
             <p className="dv-intro-corner dv-intro-tl">Sarthak Parulekar</p>
             <p className="dv-intro-corner dv-intro-tr">Portfolio — 2026</p>

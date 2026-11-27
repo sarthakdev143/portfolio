@@ -93,16 +93,16 @@ html:not([data-ocean]) .dv-intro,
   inset: 22px;
 }
 
+/* Each side's length is set from the progress in Intro.tsx: top, right, bottom, left. */
 .dv-intro-frame i {
   position: absolute;
   background: rgba(190, 236, 244, 0.42);
-  transition: transform 300ms linear;
 }
 
-.dv-intro-frame [data-side="t"] { left: 0; right: 0; top: 0; height: 1px; transform-origin: left; transform: scaleX(clamp(0, calc(var(--p) * 4), 1)); }
-.dv-intro-frame [data-side="r"] { top: 0; bottom: 0; right: 0; width: 1px; transform-origin: top; transform: scaleY(clamp(0, calc(var(--p) * 4 - 1), 1)); }
-.dv-intro-frame [data-side="b"] { left: 0; right: 0; bottom: 0; height: 1px; transform-origin: right; transform: scaleX(clamp(0, calc(var(--p) * 4 - 2), 1)); }
-.dv-intro-frame [data-side="l"] { top: 0; bottom: 0; left: 0; width: 1px; transform-origin: bottom; transform: scaleY(clamp(0, calc(var(--p) * 4 - 3), 1)); }
+.dv-intro-frame [data-side="t"] { left: 0; right: 0; top: 0; height: 1px; transform-origin: left; }
+.dv-intro-frame [data-side="r"] { top: 0; bottom: 0; right: 0; width: 1px; transform-origin: top; }
+.dv-intro-frame [data-side="b"] { left: 0; right: 0; bottom: 0; height: 1px; transform-origin: right; }
+.dv-intro-frame [data-side="l"] { top: 0; bottom: 0; left: 0; width: 1px; transform-origin: bottom; }
 
 .dv-intro-corner {
   position: absolute;
@@ -205,6 +205,17 @@ html:not([data-ocean]) .dv-intro,
 }
 
 /* The page comes in from the light once the opening is done. */
+/* No scrollbar over the opening; it comes back behind the flash. */
+html[data-intro="load"],
+html[data-intro="film"] {
+  scrollbar-width: none;
+}
+
+html[data-intro="load"]::-webkit-scrollbar,
+html[data-intro="film"]::-webkit-scrollbar {
+  display: none;
+}
+
 html[data-intro="load"] .dv-header,
 html[data-intro="film"] .dv-header {
   opacity: 0;
