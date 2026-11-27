@@ -272,9 +272,8 @@ void main(){
             g.add(base);
         });
 
-        // ── About: ruins on a sunlit ledge, kelp, a statue ──
-        // (Off to the right of the sea god's bust, so no column crosses his face.)
-        this.stage(DEPTHS.about, ["gothic_statue", "boulder_01"], (g) => {
+        // ── About: ruins on a sunlit ledge, kelp, the trident ──
+        this.stage(DEPTHS.about, ["boulder_01"], (g) => {
             const plat = new THREE.Mesh(blockGeometry(14, 1.2, 8, 0.03, 8), stoneWarm());
             plat.position.set(16.5, -14.6, -12);
             g.add(plat);
@@ -334,7 +333,7 @@ void main(){
         this.stage(DEPTHS.more, [], (g) => this.addJellies(g));
 
         // ── Experience: a drowned city, a monument per job around a relic ──
-        this.stage(DEPTHS.experience, ["gothic_statue", "lion_head"], (g) => {
+        this.stage(DEPTHS.experience, ["lion_head"], (g) => {
             const plaza = new THREE.Mesh(blockGeometry(30, 1.2, 30, 0.02, 12), stoneWarm());
             plaza.position.set(8, -83, -16);
             g.add(plaza);
@@ -621,12 +620,6 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.36 * 
         // The trident from the opening film, rising from its plinth through the surface.
         const trident = get("trident");
         if (trident && st.depth === DEPTHS.surface) place(this.wet(trident, "#b49a64", 0.8), 16, 12.5, -13.2, -15, 0.4, 0.05, -0.12);
-        const statue = get("gothic_statue");
-        if (statue && st.depth === DEPTHS.about) place(this.wet(statue, "#c8c2ad"), 4.2, 2.8, -14, -10.5, 0.5);
-        if (statue && st.depth === DEPTHS.experience) {
-            place(this.wet(statue, "#b7b19f"), 5.2, -1.5, -82.4, -20, 0.8);
-            place(this.wet(statue, "#b7b19f"), 5.2, 17.5, -82.4, -21, -0.8);
-        }
         const boulder = get("boulder_01");
         if (boulder) {
             const spots: Record<number, number[][]> = {

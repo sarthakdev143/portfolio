@@ -338,6 +338,42 @@ def block(x, y, z, sx, sy, sz, mat, bevel=0.06, rz=0.0):
     ob.rotation_euler = (0, -rz, 0)
     return finish(ob, mat, bevel)
 
+# A turned vessel's outline, (radius, height) as fractions of its height.
+AMPHORA = [(0.0, 0.0), (0.16, 0.0), (0.11, 0.05), (0.27, 0.18), (0.4, 0.4), (0.38, 0.57), (0.27, 0.71), (0.12, 0.82), (0.11, 0.93), (0.18, 0.99), (0.14, 1.01), (0.0, 1.01)]
+URN = [(0.0, 0.0), (0.3, 0.0), (0.3, 0.06), (0.14, 0.1), (0.12, 0.3), (0.2, 0.36), (0.42, 0.55), (0.48, 0.75), (0.44, 0.86), (0.5, 0.9), (0.52, 0.96), (0.46, 0.98), (0.0, 0.98)]
+
+def vessel(x, ybase, z, h, mat, profile=AMPHORA, rx=0.0, ry=0.0, rz=0.0):
+    """A turned vessel (an amphora, an urn) standing at (x, ybase, z), h tall; rx/rz tip it."""
+    bm = bmesh.new()
+    vs = [bm.verts.new((r * h, 0.0, zz * h)) for r, zz in profile]
+    es = [bm.edges.new((vs[i], vs[i + 1])) for i in range(len(vs) - 1)]
+    bmesh.ops.spin(bm, geom=vs + es, cent=(0, 0, 0), axis=(0, 0, 1), angle=2 * math.pi, steps=56, use_duplicate=False)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new("Vessel")
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("Vessel", me)
+    sc.collection.objects.link(ob)
+    ob.location = T(x, ybase, z)
+    ob.rotation_euler = (rx, -rz, ry)
+    for p_ in me.polygons:
+        p_.use_smooth = True
+    return finish(ob, mat)
+
+_bronze = None
+def bronze():
+    """Old bronze: dark, a green patina in its hollows."""
+    global _bronze
+    if _bronze is None:
+        _bronze = bpy.data.materials.new("Bronze")
+        _bronze.use_nodes = True
+        pb = _bronze.node_tree.nodes["Principled BSDF"]
+        pb.inputs["Base Color"].default_value = (0.32, 0.36, 0.26, 1)
+        pb.inputs["Metallic"].default_value = 0.7
+        pb.inputs["Roughness"].default_value = 0.45
+    return _bronze
+
 def column(x, ybase, z, height, r, mat, broken=0.0):
     """A fluted, slightly tapering column on a plinth with a capital, or snapped off."""
     block(x, ybase + 0.22, z, r * 2.7, 0.44, r * 2.7, mat)
@@ -532,7 +568,9 @@ def about():
     block(13.65, -6.25, -13.5, 4.4, 0.8, 1.3, pale)
     bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.5, depth=4, location=T(20.5, -13.6, -8.5), rotation=(0, math.pi / 2, 1.1))
     finish(bpy.context.object, pale)
-    model("gothic_statue", 4.2, 2.8, -15.5, -10.5, ry=0.5)
+    clay = stone_mat("Clay", (0.56, 0.38, 0.27), 0.5, 0.7)
+    vessel(1.6, -14.75, -9.2, 2.4, clay, rx=math.pi / 2 - 0.12, ry=0.9)
+    vessel(5.4, -15.95, -11.6, 1.9, clay, rx=0.16, rz=-0.1)
     film_trident(12.5, -13.2, -15, 16, rx=0.05, ry=0.4, rz=-0.12)
     for x, y, z, s in [(1, -15.9, -15, 3), (16, -15.9, -17, 4), (12, -15.9, -6, 1.8), (-7, -15.9, -22, 5), (26, -15.9, -20, 6)]:
         model("rock_07", s, x, y, z, ry=random.uniform(0, 6))
@@ -610,8 +648,9 @@ def experience():
         column(-1 + i * 3.6, -82.4, -30, 9, 0.65, pale, broken=0.5 if i % 3 == 1 else 0)
     block(8, -72.6, -30, 21, 1.2, 1.8, pale, 0.05, rz=0.06)
     pediment(8, -72.0, -30.8 + 1.6, 20, 3.2, 1.6, dark, tilt=0.06)
-    model("gothic_statue", 5.2, -1.5, -82.4, -20, ry=0.8)
-    model("gothic_statue", 5.2, 17.5, -82.4, -21, ry=-0.8)
+    for x, z in ((-1.5, -20), (17.5, -21)):
+        block(x, -81.9, z, 2.0, 1.0, 2.0, pale, 0.05)
+        vessel(x, -81.4, z, 3.6, bronze(), URN)
     model("lion_head", 2.6, 8, -71.8, -29, ry=0.0)
     focus = T(8, -79, -16)
     sun_beam(focus, height=36, energy=2.4e6, cone=55)
