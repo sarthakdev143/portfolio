@@ -278,7 +278,7 @@ def pair1():
     seabed(d - 8.6)
     model("dutch_ship_medium", 21, 11, d - 8.2, -20, ry=-0.7, rx=0.06, rz=0.32, drop=("sail",), sheets=("rigging",))
     model("cannon_01", 2.4, 3.6, d - 7.5, -11, ry=1.1, rz=0.25)
-    model("treasure_chest", 1.6, 6.6, d - 7.4, -10, ry=0.6, rz=0.1)
+    model("treasure_chest", 1.6, 6.6, d - 8.45, -10, ry=0.6, rz=0.1)  # on the sand
     for x, y, z, s in [(2, -43, -12, 4), (17, -43.5, -10, 5), (5, -43.2, -25, 6), (-6, -43.4, -18, 5), (24, -43.6, -26, 7)]:
         model("boulder_01", s, x, y, z, ry=random.uniform(0, 6))
     focus = T(8, d - 7, -16)
