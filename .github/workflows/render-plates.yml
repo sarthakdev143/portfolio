@@ -51,11 +51,11 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: scripts/plates/.cache
-          key: polyhaven-models-${{ matrix.plate }}-v1
+          key: polyhaven-models-${{ matrix.plate }}-v2
       - name: Render
         run: |
           cfg=scripts/plates/plates.json
-          ./blender/blender -b -P scripts/plates/plate.py -- --plate ${{ matrix.plate }} --res $(jq -r .res $cfg) --samples $(jq -r .samples $cfg) --out plates
+          ./blender/blender -b --python-exit-code 1 -P scripts/plates/plate.py -- --plate ${{ matrix.plate }} --res $(jq -r .res $cfg) --samples $(jq -r .samples $cfg) --out plates
       - uses: actions/upload-artifact@v4
         with:
           name: plate-${{ matrix.plate }}

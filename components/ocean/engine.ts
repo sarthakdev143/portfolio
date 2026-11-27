@@ -52,6 +52,9 @@ export class OceanEngine {
     private stages: Stage[] = [];
     private swimmers: Swimmer[] = [];
     private plates = new Map<string, Plate | "loading" | null>();
+    /** How present the nearest plate is (0-1): while one is up, the pointer turns the
+     *  camera instead of moving it, which keeps a plate's perspective exact. */
+    private plateFade = 0;
     private start = performance.now();
     private last = performance.now();
     private frames: number[] = [];
@@ -860,9 +863,10 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
         this.look.lerp(this.pointer, 1 - Math.exp(-dt * 2.5));
         const wide = this.camera.aspect >= 0.8;
         const above = THREE.MathUtils.smoothstep(d, -3, 1.5);
-        const cx = (wide ? 0 : 1.5) + this.look.x * 0.7;
+        const slide = 1 - this.plateFade;
+        const cx = (wide ? 0 : 1.5) + this.look.x * 0.7 * slide;
         const camZ = THREE.MathUtils.lerp(wide ? 6 : 9, wide ? 12 : 15, above);
-        this.camera.position.set(cx, d + this.look.y * 0.35 + Math.sin(t * 0.35) * 0.08, camZ);
+        this.camera.position.set(cx, d + (this.look.y * 0.35 + Math.sin(t * 0.35) * 0.08) * slide, camZ);
         const lookY = THREE.MathUtils.lerp(d - (wide ? 1.8 : 2.6), 0.4, above);
         const lookZ = THREE.MathUtils.lerp(-10, -40, above);
         const aimX = wide ? 3.4 : THREE.MathUtils.lerp(1.2, 5.5, above);
@@ -1024,6 +1028,7 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
      * static scenery; live things (the shark, the fish) stay.
      */
     private updatePlates(d: number) {
+        let fade = 0;
         for (const { name, depth } of PLATES) {
             const off = Math.abs(d - depth);
             const p = this.plates.get(name);
@@ -1043,10 +1048,16 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
                 this.plates.delete(name);
                 continue;
             }
-            p.update(d, this.camera);
-            const st = this.stages.find((s) => s.depth === depth);
-            if (st) for (const c of st.group.children) if (!c.userData.live) c.visible = false;
+            const f = p.update(d, this.camera);
+            fade = Math.max(fade, f);
+            // The plate owns the view while it's up: its section's scenery is in the
+            // picture already, and its neighbours' would poke through it.
+            for (const st of this.stages) {
+                if (Math.abs(st.depth - depth) > 20) continue;
+                for (const c of st.group.children) if (!c.userData.live) c.visible = st.depth !== depth && f < 0.02;
+            }
         }
+        this.plateFade = fade;
     }
 
     dispose() {

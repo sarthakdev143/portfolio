@@ -73,12 +73,16 @@ export class Plate {
         const far = new Float32Array(n);
         const edge = new Float32Array(n);
         const p = new THREE.Vector3();
+        // Open water reads as open water at any distance; keep its far points under the
+        // surface (y = 0), where the sea's own surface would otherwise draw over them.
+        const ceiling = -1.5;
         for (let j = 0; j < gh; j++) {
             for (let i = 0; i < gw; i++) {
                 const k = j * gw + i;
                 const u = i / (gw - 1), v = j / (gh - 1);
                 const d = depth[k];
                 p.set((u * 2 - 1) * tanX * d, (1 - v * 2) * tanY * d, -d).applyMatrix4(cam.matrixWorld);
+                if (p.y > ceiling) p.lerpVectors(this.camPos, p, (this.camPos.y - ceiling) / (this.camPos.y - p.y));
                 pos.set([p.x, p.y, p.z], k * 3);
                 uv.set([u, 1 - v], k * 2);
                 far[k] = Math.min(1, Math.log(Math.max(1, d)) / Math.log(meta.far));
