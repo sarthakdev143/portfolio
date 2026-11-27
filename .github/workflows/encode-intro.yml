@@ -1,0 +1,46 @@
+# Encodes the opening film from the frames a "Render intro" run already produced, without
+# rendering again. Set RUN to that run's id and push this file.
+name: Encode intro
+
+on:
+  push:
+    branches: [feat/deep-dive]
+    paths:
+      - .github/workflows/encode-intro.yml
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  RUN: "45987601856"
+  FPS: "24"
+
+jobs:
+  encode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: frames
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+      - name: ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+      - name: Encode
+        run: |
+          n=$(ls frames/f*.png | wc -l); echo "frames: $n"
+          ffmpeg -hide_banner -loglevel error -framerate $FPS -i frames/f%04d.png -c:v libvpx-vp9 -b:v 0 -crf 32 -deadline good -cpu-used 1 -row-mt 1 -pix_fmt yuv420p intro.webm
+          ffmpeg -hide_banner -loglevel error -framerate $FPS -i frames/f%04d.png -c:v libx264 -preset slow -crf 21 -pix_fmt yuv420p -movflags +faststart intro.mp4
+          ffmpeg -hide_banner -loglevel error -i frames/f0001.png -q:v 4 intro-poster.jpg
+          ls -la intro.*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: intro-video
+          path: |
+            intro.webm
+            intro.mp4
+            intro-poster.jpg
+          retention-days: 14
