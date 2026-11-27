@@ -7,6 +7,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { nextScale } from "./adapt";
 import { Post } from "./post";
+import { Plate } from "./plate";
 import { DEPTHS, FLOOR, waterAt } from "./depth";
 import { makeOceanUniforms, oceanify, stoneTexture, type OceanUniforms } from "./materials";
 import { BACKDROP_FRAG, BACKDROP_VERT, MAX_RIPPLES, SNOW_FRAG, SNOW_VERT, SURFACE_FRAG, SURFACE_VERT, OCEAN_DECLS, OCEAN_FUNCS } from "./shaders";
@@ -36,6 +37,9 @@ type Swimmer = {
     update: (t: number, s: Swimmer) => void;
 };
 
+/** Sections whose backdrop is a Cycles plate (public/plates, from scripts/plates). */
+const PLATES: { name: string; depth: number }[] = [{ name: "pair1", depth: DEPTHS.pair1 }];
+
 const toLinear = (c: [number, number, number]) => new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
 
 export class OceanEngine {
@@ -47,6 +51,7 @@ export class OceanEngine {
     private cache = new Map<string, Promise<THREE.Group>>();
     private stages: Stage[] = [];
     private swimmers: Swimmer[] = [];
+    private plates = new Map<string, Plate | "loading" | null>();
     private start = performance.now();
     private last = performance.now();
     private frames: number[] = [];
@@ -766,6 +771,7 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
                 sw.u.uSwimAmp.value = 0.22;
             },
         };
+        mesh.userData.live = true;
         this.swimmers.push({ obj: mesh, u: su, update: paths[kind] });
     }
 
@@ -894,6 +900,8 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
             this.torch.target.updateMatrixWorld();
         }
 
+        this.updatePlates(d);
+
         if (!this.preloading && t > 2.5) {
             this.preloading = true;
             void this.preloadAll();
@@ -1010,8 +1018,40 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
         }
     }
 
+    /**
+     * The Cycles plates: loaded as their section comes near, faded in and out over the
+     * glide, freed once far away. While a plate is up it replaces its section's own
+     * static scenery; live things (the shark, the fish) stay.
+     */
+    private updatePlates(d: number) {
+        for (const { name, depth } of PLATES) {
+            const off = Math.abs(d - depth);
+            const p = this.plates.get(name);
+            if (p === undefined && off < 32) {
+                this.plates.set(name, "loading");
+                void Plate.load(name).then((pl) => {
+                    if (this.disposed) return pl?.dispose();
+                    this.plates.set(name, pl);
+                    if (pl) this.scene.add(pl.mesh);
+                });
+                continue;
+            }
+            if (!(p instanceof Plate)) continue;
+            if (off > 70) {
+                this.scene.remove(p.mesh);
+                p.dispose();
+                this.plates.delete(name);
+                continue;
+            }
+            p.update(d, this.camera);
+            const st = this.stages.find((s) => s.depth === depth);
+            if (st) for (const c of st.group.children) if (!c.userData.live) c.visible = false;
+        }
+    }
+
     dispose() {
         this.disposed = true;
+        for (const p of this.plates.values()) if (p instanceof Plate) p.dispose();
         this.scene.traverse((o) => {
             const m = o as THREE.Mesh;
             if (m.geometry) m.geometry.dispose();

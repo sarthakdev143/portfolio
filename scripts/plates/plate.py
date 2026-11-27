@@ -156,11 +156,21 @@ def fetch(asset):
         return gl
     get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "portfolio-plate-render/1.0"}), timeout=120)
     g = json.load(get(f"https://api.polyhaven.com/files/{asset}"))["gltf"]["2k"]["gltf"]
-    for rel, f in [(f"{asset}_2k.gltf", g)] + list(g["include"].items()):
+    # Every file is checked against the size the API lists (a cut-off download makes the
+    # importer fail deep inside), and retried; the .gltf goes last, so its presence means
+    # a complete model.
+    for rel, f in list(g["include"].items()) + [(f"{asset}_2k.gltf", g)]:
         dst = os.path.join(base, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
+        for attempt in range(4):
+            data = get(f["url"]).read()
+            if len(data) == f["size"]:
+                break
+            print(f"{rel}: got {len(data)} of {f['size']} bytes, retrying", flush=True)
+        else:
+            raise RuntimeError(f"couldn't download {rel}")
         with open(dst, "wb") as fh:
-            fh.write(get(f["url"]).read())
+            fh.write(data)
     return gl
 
 def model(asset, size, x, y, z, ry=0.0, rx=0.0, rz=0.0, drop=()):
