@@ -41,6 +41,7 @@ LOOK = {
     "floor": 0.02,         # light between the caustic lines
     "ceiling": 3.0,        # brightness of the surface seen from below
     "rim": 350.0,          # a light behind him, for his outline
+    "face": 600.0,         # a soft key from above-front, so the face reads under the brow
 }
 LOOK.update(json.loads(args.look or "{}"))
 print("look:", json.dumps(LOOK), flush=True)
@@ -153,6 +154,18 @@ sc.collection.objects.link(rim_obj)
 rim_obj.location = (1.5, 11, 12)
 rim_obj.rotation_euler = (Vector((0, -1.5, 3)) - rim_obj.location).to_track_quat("-Z", "Y").to_euler()
 rim_obj.visible_volume_scatter = False
+
+# A soft key from above and to the left of the camera: it models the face (the beam from
+# straight above leaves it under the brow). Like the rim, it lights the stone, not the water.
+key = bpy.data.lights.new("FaceKey", "AREA")
+key.energy = LOOK["face"]
+key.size = 9
+key.color = (0.72, 0.93, 1.0)
+key_obj = bpy.data.objects.new("FaceKey", key)
+sc.collection.objects.link(key_obj)
+key_obj.location = (-7, -17, 11)
+key_obj.rotation_euler = (Vector((0, -2, 2)) - key_obj.location).to_track_quat("-Z", "Y").to_euler()
+key_obj.visible_volume_scatter = False
 
 # The surface seen from below. Only a cone straight up is bright (Snell's window: past
 # about 48 degrees from vertical the surface mirrors the dark below), so the surface has
