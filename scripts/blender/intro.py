@@ -1,7 +1,7 @@
 # scripts/blender/intro.py
 # The opening film, rendered offline in Blender (Cycles) on GitHub Actions:
 # deep water, shafts of light from a moving surface, the shattered fragments of a
-# carved marble statue of Sarthak rising out of the dark and locking back together,
+# classical marble bust (a sea god) rising out of the dark and locking back together,
 # its cracks flaring with light as it completes, the trident rising beside him, and
 # the camera climbing to the bright surface, where the live site takes over.
 #
@@ -48,8 +48,7 @@ LOOK.update(json.loads(args.look or "{}"))
 print("look:", json.dumps(LOOK), flush=True)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-HEIGHT = os.path.join(ROOT, "public", "ocean", "god-height.png")
-ALBEDO = os.path.join(ROOT, "public", "ocean", "god-albedo.jpg")
+BUST_CACHE = os.path.join(ROOT, "scripts", "blender", ".cache", "marble_bust_01")
 FPS, LAST = 30, 210
 random.seed(26)
 
@@ -229,74 +228,51 @@ surf.data.materials.append(sm)
 for attr in ("visible_shadow", "visible_diffuse", "visible_glossy", "visible_transmission", "visible_volume_scatter"):
     setattr(surf, attr, False)
 
-# ── The statue: Sarthak's face and shoulders, carved from his portrait ─────────
-img_h = bpy.data.images.load(HEIGHT)
-img_a = bpy.data.images.load(ALBEDO)
-img_h.colorspace_settings.name = "Non-Color"
-SW, SH, DEPTH = 11.0, 13.75, 3.4
-hp = list(img_h.pixels[:])  # RGBA floats, bottom row first
-iw, ih_ = img_h.size
-def height_at(u, v):
-    x = min(iw - 1, max(0, int(u * (iw - 1))))
-    y = min(ih_ - 1, max(0, int(v * (ih_ - 1))))
-    return hp[(y * iw + x) * 4]
+# ── The statue: a classical marble bust, the sea god ───────────────────────────
+# Poly Haven's "Marble Bust 01" (CC0, photoscanned), fetched once and cached.
+def fetch_bust():
+    import urllib.request
+    gl = os.path.join(BUST_CACHE, "marble_bust_01_2k.gltf")
+    if os.path.exists(gl):
+        return gl
+    get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "portfolio-film-render/1.0"}), timeout=60)
+    g = json.load(get("https://api.polyhaven.com/files/marble_bust_01"))["gltf"]["2k"]["gltf"]
+    for rel, f in [("marble_bust_01_2k.gltf", g)] + list(g["include"].items()):
+        dst = os.path.join(BUST_CACHE, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        with open(dst, "wb") as fh:
+            fh.write(get(f["url"]).read())
+    return gl
 
-bpy.ops.mesh.primitive_grid_add(x_subdivisions=200, y_subdivisions=250, size=1, calc_uvs=True)
-statue = bpy.context.object
-statue.scale = (SW, SH, 1)
-bpy.ops.object.transform_apply(scale=True)
-tex = bpy.data.textures.new("GodHeight", type="IMAGE")
-tex.image = img_h
-tex.extension = "EXTEND"
-dm = statue.modifiers.new("Carve", "DISPLACE")
-dm.texture = tex
-dm.texture_coords = "UV"
-dm.strength = DEPTH
-dm.mid_level = 0.0
-bpy.ops.object.modifier_apply(modifier="Carve")
+bpy.ops.object.select_all(action="DESELECT")
+bpy.ops.import_scene.gltf(filepath=fetch_bust())
+meshes = [o for o in bpy.context.selected_objects if o.type == "MESH"]
+for o in bpy.context.selected_objects:
+    if o.type != "MESH":
+        o.select_set(False)
+bpy.context.view_layer.objects.active = meshes[0]
+if len(meshes) > 1:
+    bpy.ops.object.join()
+statue = bpy.context.view_layer.objects.active
+statue.parent = None
+bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+# Stand it at the origin, 14 units tall (the camera's framing is built round that).
+H = 14.0
+co = [v.co for v in statue.data.vertices]
+lo = Vector((min(c.x for c in co), min(c.y for c in co), min(c.z for c in co)))
+hi = Vector((max(c.x for c in co), max(c.y for c in co), max(c.z for c in co)))
+k = H / (hi.z - lo.z)
+mid = (lo + hi) / 2
+for v in statue.data.vertices:
+    v.co = (v.co - Vector((mid.x, mid.y, lo.z))) * k - Vector((0, 0, H / 2))
+statue.data.update()
+print(f"bust: {len(statue.data.polygons)} faces, {round((hi.x - lo.x) * k, 1)} x {round((hi.y - lo.y) * k, 1)} x {H}", flush=True)
 
-# Only the figure is stone: drop every face over the portrait's backdrop.
-bm_ = bmesh.new()
-bm_.from_mesh(statue.data)
-uvl = bm_.loops.layers.uv.active
-def face_uv(f):
-    u = sum(l[uvl].uv.x for l in f.loops) / len(f.loops)
-    v = sum(l[uvl].uv.y for l in f.loops) / len(f.loops)
-    return u, v
-# By each face's lowest corner, so no face straddles the edge of the figure (those
-# stretched into spikes).
-bmesh.ops.delete(bm_, geom=[f for f in bm_.faces if min(v.co.z for v in f.verts) < 0.12 * DEPTH], context="FACES")
-bm_.to_mesh(statue.data)
-bm_.free()
-bm_ = bmesh.new()
-bm_.from_mesh(statue.data)
-bm_.faces.ensure_lookup_table()
-uvl = bm_.loops.layers.uv.active
-
-# Fracture: ~110 cells scattered over the figure; every face joins its nearest cell.
-seeds = []
-while len(seeds) < 110:
-    u, v = random.random(), random.random()
-    if height_at(u, v) >= 0.2:
-        seeds.append((u, v))
-tree = kdtree.KDTree(len(seeds))
-for k, (u, v) in enumerate(seeds):
-    tree.insert((u, v * (SH / SW), 0), k)
-tree.balance()
-# By position: every copy of the mesh lists its faces in the same order.
-cells = [tree.find((face_uv(f)[0], face_uv(f)[1] * (SH / SW), 0))[1] for f in bm_.faces]
-bm_.free()
-
-mm = bpy.data.materials.new("Marble")
-mm.use_nodes = True
-t = mm.node_tree
-pr = t.nodes["Principled BSDF"]
-pr.inputs["Roughness"].default_value = 0.38
-pr.inputs["Subsurface Weight"].default_value = 0.2
+# Marble, a little translucent under the skin.
+mm = statue.data.materials[0]
+pr = next(n for n in mm.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+pr.inputs["Subsurface Weight"].default_value = 0.15
 pr.inputs["Subsurface Radius"].default_value = (0.6, 0.5, 0.4)
-ia = t.nodes.new("ShaderNodeTexImage")
-ia.image = img_a
-t.links.new(ia.outputs["Color"], pr.inputs["Base Color"])
 
 # The broken edges: dark stone that flares aqua as the pieces lock together.
 cm = bpy.data.materials.new("Crack")
@@ -309,10 +285,23 @@ node_key(cp.inputs["Emission Strength"], 1, 0.0)
 node_key(cp.inputs["Emission Strength"], 112, 0.0)
 node_key(cp.inputs["Emission Strength"], 124, 70.0)
 node_key(cp.inputs["Emission Strength"], 150, 0.0)
-statue.data.materials.append(mm)
-statue.data.materials.append(cm)
 
+# Fracture: ~110 cells over the surface (seeds on faces, by area); every face joins its
+# nearest seed.
 base_me = statue.data
+bm_ = bmesh.new()
+bm_.from_mesh(base_me)
+faces = list(bm_.faces)
+areas = [f.calc_area() for f in faces]
+seeds = [f.calc_center_median().copy() for f in random.choices(faces, weights=areas, k=110)]
+tree = kdtree.KDTree(len(seeds))
+for i, c in enumerate(seeds):
+    tree.insert(c, i)
+tree.balance()
+# By position: every copy of the mesh lists its faces in the same order.
+cells = [tree.find(f.calc_center_median())[1] for f in faces]
+bm_.free()
+
 pieces = []
 print(f"statue faces: {len(base_me.polygons)}, cells: {len(seeds)}", flush=True)
 for k in range(len(seeds)):
@@ -339,18 +328,16 @@ for k in range(len(seeds)):
 bpy.data.objects.remove(statue, do_unlink=True)
 print(f"fragments: {len(pieces)}", flush=True)
 
-# Stand every piece up (face toward -Y), give each its own centre, then fly it in.
+# Give each piece its own centre, then fly it in from the dark, lowest pieces first.
 for ob in pieces:
     bpy.context.view_layer.objects.active = ob
     ob.select_set(True)
     bpy.ops.object.modifier_apply(modifier="Thick")
     bpy.ops.object.shade_smooth()
-    ob.rotation_euler = (math.radians(90), 0, 0)
-    bpy.ops.object.transform_apply(rotation=True)
     bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY", center="BOUNDS")
     ob.select_set(False)
     final = ob.location.copy()
-    height01 = (final.z + SH / 2) / SH
+    height01 = (final.z + H / 2) / H
     start = final + Vector((random.uniform(-16, 16), random.uniform(-8, 18), random.uniform(-34, -14)))
     f0 = int(10 + height01 * 58 + random.uniform(0, 12))
     f1 = f0 + int(random.uniform(30, 44))
@@ -471,6 +458,11 @@ if args.fps != FPS:
     sc.frame_end = sc.render.frame_map_new
 sc.render.use_motion_blur = True
 sc.render.motion_blur_shutter = 0.5
+if os.environ.get("INTRO_PREVIEW") == "1":
+    water.hide_render = True
+    sc.cycles.samples = 4
+    sc.cycles.use_denoising = False
+    sc.render.resolution_x, sc.render.resolution_y = 384, 216
 if os.environ.get("INTRO_DRY") == "1":
     sc.frame_set(205)
     print(f"exposure at 205: {sc.view_settings.exposure:.2f}", flush=True)

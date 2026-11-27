@@ -42,3 +42,6 @@ next-env.d.ts
 
 # package
 package-lock.json
+
+# Downloaded models for the Blender renders
+scripts/blender/.cache/
