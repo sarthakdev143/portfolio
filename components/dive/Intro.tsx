@@ -11,9 +11,9 @@ import { track } from "@/lib/track";
 
 type Film = { webm: string; mp4: string; poster: string } | null;
 
-// The film hands over to the site's own flash a little before its last frame: the flash
-// is the wash of light the film ends on.
-const HANDOFF = 6.0;
+// The film hands over to the site's own flash as its last moments wash out to light:
+// the flash carries that wash on into the page.
+const HANDOFF = 6.6;
 // Once everything else has loaded, wait this long at most for the film (phones often
 // won't fetch video ahead of play); past it, go in without the film.
 const FILM_GRACE = 3000;
