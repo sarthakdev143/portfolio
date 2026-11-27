@@ -24,7 +24,6 @@ import {
     rand,
     relicRingGeometry,
     reseed,
-    tridentGeometry,
 } from "./geometry";
 
 const ASSET = (name: string) => `/ocean/${name}.glb`;
@@ -264,15 +263,8 @@ void main(){
         const stonePale = () => this.stoneMat("pale", "#a8a596", 1, 3);
         const stoneDark = () => this.stoneMat("dark", "#6f6a5e", 3, 5);
 
-        // ── Surface: the water god beneath, his trident breaking the surface ──
-        this.stage(DEPTHS.surface, ["marble_bust_01"], (g) => {
-            const trident = new THREE.Mesh(
-                tridentGeometry(14),
-                oceanify(new THREE.MeshLambertMaterial({ color: "#6d6a4f", emissive: "#0a0f0c" }), this.u, { caustics: 0.8 }),
-            );
-            trident.position.set(12.5, -13.2, -15);
-            trident.rotation.set(0.05, 0.4, -0.12);
-            g.add(trident);
+        // ── Surface: the sea god's trident, from the opening film, breaking the surface ──
+        this.stage(DEPTHS.surface, ["trident"], (g) => {
             const base = new THREE.Mesh(blockGeometry(9, 3, 7, 0.08, 6), stoneDark());
             base.position.set(8, -15.5, -17);
             g.add(base);
@@ -624,10 +616,9 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.36 * 
             g.add(o);
             return o;
         };
-        // The sea god from the opening film, just under the surface: tilted back, his face
-        // turned up toward the light.
-        const bust = get("marble_bust_01");
-        if (bust && st.depth === DEPTHS.surface) place(this.wet(bust, "#dcd8cc"), 14, 5.2, -14.6, -19, -0.25, -0.43, 0.02);
+        // The trident from the opening film, rising from its plinth through the surface.
+        const trident = get("trident");
+        if (trident && st.depth === DEPTHS.surface) place(this.wet(trident, "#b49a64", 0.8), 16, 12.5, -13.2, -15, 0.4, 0.05, -0.12);
         const statue = get("gothic_statue");
         if (statue && st.depth === DEPTHS.about) place(this.wet(statue, "#c8c2ad"), 4.2, 2.8, -14, -10.5, 0.5);
         if (statue && st.depth === DEPTHS.experience) {

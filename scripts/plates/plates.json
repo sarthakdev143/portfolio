@@ -1,21 +1,7 @@
 {
   "plates": [
     "about",
-    "projects",
-    "pair1",
-    "pair2",
-    "more",
-    "experience",
-    "proof",
-    "contact",
-    "about-n",
-    "projects-n",
-    "pair1-n",
-    "pair2-n",
-    "more-n",
-    "experience-n",
-    "proof-n",
-    "contact-n"
+    "about-n"
   ],
   "res": "2400x1600",
   "samples": 32

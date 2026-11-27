@@ -473,6 +473,26 @@ def trident(x, y, z, length, rx=0.0, ry=0.0, rz=0.0):
     ob.rotation_euler = (rx, -rz, ry)
     return ob
 
+def film_trident(x, y, z, size, rx=0.0, ry=0.0, rz=0.0):
+    """The opening film's trident (scripts/trident_model.py), foot at (x, y, z)."""
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    from trident_model import build_trident
+    ob = build_trident(sc.collection)
+    lo = min(v.co.z for v in ob.data.vertices)
+    hi = max(v.co.z for v in ob.data.vertices)
+    k = size / (hi - lo)
+    ob.scale = (k, k, k)
+    ob.rotation_euler = (rx, -rz, ry)
+    ob.location = T(x, y, z) - Vector((0, 0, lo * k))
+    m = bpy.data.materials.new("FilmBronze")
+    m.use_nodes = True
+    pb = m.node_tree.nodes["Principled BSDF"]
+    pb.inputs["Base Color"].default_value = (0.5, 0.4, 0.24, 1)
+    pb.inputs["Metallic"].default_value = 0.85
+    pb.inputs["Roughness"].default_value = 0.38
+    ob.data.materials.append(m)
+    return ob
+
 def point(name, loc, energy, color, radius=1.0):
     l = bpy.data.lights.new(name, "POINT")
     l.energy, l.color, l.shadow_soft_size = energy, color, radius
@@ -513,8 +533,7 @@ def about():
     bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.5, depth=4, location=T(20.5, -13.6, -8.5), rotation=(0, math.pi / 2, 1.1))
     finish(bpy.context.object, pale)
     model("gothic_statue", 4.2, 2.8, -15.5, -10.5, ry=0.5)
-    model("marble_bust_01", 14, 5.2, -14.6, -19, ry=-0.25, rx=-0.43, rz=0.02)
-    trident(12.5, -13.2, -15, 14, rx=0.05, ry=0.4, rz=-0.12)
+    film_trident(12.5, -13.2, -15, 16, rx=0.05, ry=0.4, rz=-0.12)
     for x, y, z, s in [(1, -15.9, -15, 3), (16, -15.9, -17, 4), (12, -15.9, -6, 1.8), (-7, -15.9, -22, 5), (26, -15.9, -20, 6)]:
         model("rock_07", s, x, y, z, ry=random.uniform(0, 6))
     kelp(18, -15.6, -19, 22, 18, 6, 4, 8)
