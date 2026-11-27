@@ -260,11 +260,12 @@ void main(){
         });
 
         // ── About: ruins on a sunlit ledge, kelp, a statue ──
+        // (Off to the right of the carved face, so no column crosses it.)
         this.stage(DEPTHS.about, ["gothic_statue", "boulder_01"], (g) => {
             const plat = new THREE.Mesh(blockGeometry(14, 1.2, 8, 0.03, 8), stoneWarm());
-            plat.position.set(9, -14.6, -12);
+            plat.position.set(16.5, -14.6, -12);
             g.add(plat);
-            const xs = [4.5, 7.8, 11.1, 14.4];
+            const xs = [12, 15.3, 18.6, 21.9];
             xs.forEach((x, i) => {
                 const broken = i === 2 ? 0.55 : i === 3 ? 0.3 : 0;
                 const c = new THREE.Mesh(columnGeometry(7.2, 0.52, broken), stonePale());
@@ -273,13 +274,13 @@ void main(){
                 g.add(c);
             });
             const beam = new THREE.Mesh(blockGeometry(4.4, 0.8, 1.3, 0.04), stonePale());
-            beam.position.set(6.15, -6.25, -13.5);
+            beam.position.set(13.65, -6.25, -13.5);
             g.add(beam);
             const fallen = new THREE.Mesh(columnGeometry(4, 0.5, 0.15), stonePale());
             fallen.rotation.set(Math.PI / 2, 0, 1.1);
-            fallen.position.set(13, -13.4, -8.5);
+            fallen.position.set(20.5, -13.4, -8.5);
             g.add(fallen);
-            this.addKelp(g, 34, new THREE.Vector3(9, -14.6, -16), 16, 9);
+            this.addKelp(g, 34, new THREE.Vector3(16.5, -14.6, -16), 16, 9);
         });
 
         // ── Projects: open water, a school of fish, a whale passing far off ──

@@ -205,14 +205,13 @@ html:not([data-ocean]) .dv-intro,
 }
 
 /* The page comes in from the light once the opening is done. */
-/* No scrollbar over the opening; it comes back behind the flash. */
-html[data-intro="load"],
-html[data-intro="film"] {
+/* No scrollbar over the opening (from the first paint, before any script runs); it
+   comes back behind the flash. */
+html:has(.dv-intro:not([data-phase="flash"])) {
   scrollbar-width: none;
 }
 
-html[data-intro="load"]::-webkit-scrollbar,
-html[data-intro="film"]::-webkit-scrollbar {
+html:has(.dv-intro:not([data-phase="flash"]))::-webkit-scrollbar {
   display: none;
 }
 
