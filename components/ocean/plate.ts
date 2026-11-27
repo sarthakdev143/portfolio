@@ -193,6 +193,11 @@ export class Plate {
         return fade;
     }
 
+    /** The picture itself (so it can go up to the GPU before it's needed). */
+    get texture(): THREE.Texture {
+        return this.mat.uniforms.uMap.value as THREE.Texture;
+    }
+
     /** The live lights that should show on the picture. */
     light(torchPos: THREE.Vector3, torchDir: THREE.Vector3, torch: number, lampPos: THREE.Vector3, lampColor: THREE.Color, lamp: number) {
         const u = this.mat.uniforms;

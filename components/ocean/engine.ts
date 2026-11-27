@@ -1073,7 +1073,10 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.36 * 
                 void Plate.load(name).then((pl) => {
                     if (this.disposed) return pl?.dispose();
                     this.plates.set(name, pl);
-                    if (pl) this.scene.add(pl.mesh);
+                    if (!pl) return;
+                    // Upload now, while the section is still ~30 m off, not mid-glide.
+                    this.renderer.initTexture(pl.texture);
+                    this.scene.add(pl.mesh);
                 });
                 continue;
             }
