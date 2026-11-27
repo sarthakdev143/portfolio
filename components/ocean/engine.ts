@@ -242,7 +242,7 @@ void main(){
         const stoneDark = () => this.stoneMat("dark", "#6f6a5e", 3, 5);
 
         // ── Surface: the water god beneath, his trident breaking the surface ──
-        this.stage(DEPTHS.surface, ["marble_bust_01"], (g) => {
+        this.stage(DEPTHS.surface, [], (g) => {
             const trident = new THREE.Mesh(
                 tridentGeometry(14),
                 oceanify(new THREE.MeshLambertMaterial({ color: "#6d6a4f", emissive: "#0a0f0c" }), this.u, { caustics: 0.8 }),
@@ -591,8 +591,7 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
             g.add(o);
             return o;
         };
-        const bust = get("marble_bust_01");
-        if (bust) place(this.wet(bust, "#e6eeec", 1), 10.5, 5.2, -13.8, -5, -0.5, -0.42);
+        if (st.depth === DEPTHS.surface) await this.buildGod(g).catch(() => undefined);
         const statue = get("gothic_statue");
         if (statue && st.depth === DEPTHS.about) place(this.wet(statue, "#c8c2ad"), 4.2, 2.8, -14, -10.5, 0.5);
         if (statue && st.depth === DEPTHS.experience) {
@@ -651,6 +650,51 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
             /* compile on first draw instead */
         }
         st.ready = true;
+    }
+
+    /**
+     * The water god: a colossal marble relief of Sarthak's face and shoulders, carved
+     * from his portrait (public/ocean/god-*.png|jpg: a height map and a marble albedo,
+     * made from a studio photo), lying just under the surface and looking up, his
+     * trident beside him.
+     */
+    private async buildGod(g: THREE.Group) {
+        const img = new Image();
+        img.src = "/ocean/god-height.png";
+        const loader = new THREE.TextureLoader();
+        const [, tex, cut] = await Promise.all([img.decode(), loader.loadAsync("/ocean/god-albedo.jpg"), loader.loadAsync("/ocean/god-height.png")]);
+        if (this.disposed) return;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 4;
+        const cw = img.naturalWidth, ch = img.naturalHeight;
+        const c = document.createElement("canvas");
+        c.width = cw;
+        c.height = ch;
+        const ctx = c.getContext("2d", { willReadFrequently: true })!;
+        ctx.drawImage(img, 0, 0);
+        const px = ctx.getImageData(0, 0, cw, ch).data;
+        const at = (x: number, y: number) => px[(Math.min(ch - 1, Math.max(0, y)) * cw + Math.min(cw - 1, Math.max(0, x))) * 4] / 255;
+        const W = 11, H = 13.75, depth = 3.4;
+        const geo = new THREE.PlaneGeometry(W, H, 144, 180);
+        const pos = geo.attributes.position as THREE.BufferAttribute;
+        const uv = geo.attributes.uv as THREE.BufferAttribute;
+        for (let i = 0; i < pos.count; i++) {
+            const fx = uv.getX(i) * (cw - 1), fy = (1 - uv.getY(i)) * (ch - 1);
+            const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+            const h = (at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx) * (1 - ty) + (at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx) * ty;
+            pos.setZ(i, h * depth);
+        }
+        geo.computeVertexNormals();
+        // Only the figure is stone: the backdrop of the portrait is cut away (the height
+        // map doubles as the mask), so he lies on the sand as a carved shape, not a slab.
+        const face = new THREE.Mesh(
+            geo,
+            oceanify(new THREE.MeshLambertMaterial({ map: tex, alphaMap: cut, alphaTest: 0.14, side: THREE.DoubleSide }), this.u, { caustics: 1 }),
+        );
+        // Nearly upright, facing up toward the surface: his face 1-6 m under the water.
+        face.position.set(5.2, -7.2, -19);
+        face.rotation.set(-0.43, -0.22, 0.02);
+        g.add(face);
     }
 
     /**

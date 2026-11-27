@@ -184,7 +184,7 @@ void main() {
     vec3 body = uShallow * (0.75 + 0.25 * oNoise(vWp.xz * 0.15 + uTime * 0.05));
     vec3 col = mix(body, refl, F);
     // Near: you see into the water; far: it's all reflection.
-    float a = mix(0.42, 1.0, clamp(F * 1.6 + smoothstep(25.0, 140.0, dist), 0.0, 1.0));
+    float a = mix(0.34, 1.0, clamp(F * 1.6 + smoothstep(25.0, 140.0, dist), 0.0, 1.0));
     col = mix(col, uSkyHor, clamp(1.0 - exp(-dist * 0.0035), 0.0, 1.0));
     outc = vec4(col, a);
   } else {
