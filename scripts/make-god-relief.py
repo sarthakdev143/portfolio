@@ -1,10 +1,13 @@
-# Turns a studio portrait into a carved-marble relief: a height map (head-and-shoulders
-# volume plus facial detail) and a marble albedo. Inputs/outputs are paths on argv.
+# Turns a studio portrait into a carved-marble relief: a height map and a marble albedo.
+# The shape comes from a monocular depth model (Depth Anything V2, small, run through ONNX
+# Runtime), so the nose, cheeks, brow and eye sockets sit where they really are rather
+# than where the photo happens to be bright or dark.
+#   python make-god-relief.py <portrait> <out-dir> <depth-anything-v2-small.onnx>
 import sys
 import numpy as np
 from PIL import Image, ImageFilter
 
-src, out_dir = sys.argv[1], sys.argv[2]
+src, out_dir, model = sys.argv[1], sys.argv[2], sys.argv[3]
 im = Image.open(src).convert("RGB")
 a = np.asarray(im).astype(np.float32) / 255.0
 H, W, _ = a.shape
@@ -60,17 +63,26 @@ for yy in range(int(OH * 0.66), OH):
 L = 0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]
 blur = lambda arr, r: np.asarray(Image.fromarray((np.clip(arr, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r))).astype(np.float32) / 255.0
 
-# Volume: the silhouette, softened many times over, reads as a rounded head and shoulders.
-dome = mk.copy()
-for r in (6, 12, 24, 36):
-    dome = 0.5 * dome + 0.5 * blur(dome, r)
-dome = dome * mk
-dome = dome / max(dome.max(), 1e-3)
-# Detail: frontal light means bright ~ forward (nose, cheekbones, brow), dark ~ recessed
-# (eye sockets, under the nose); and the fine strands of hair as texture.
-mid = blur(L, 4.5)
-fine = L - blur(L, 5)
-height = dome * 0.8 + (mid - mid[mk > 0.5].mean()) * 0.24 * mk + fine * 0.04 * mk
+# Depth: the model sees the crop at 518x644 (multiples of its 14px patch), ImageNet-normalised;
+# it returns relative inverse depth, larger = nearer.
+import onnxruntime as ort
+DW, DH = 518, 644
+x = np.asarray(Image.fromarray((rgb * 255).astype(np.uint8)).resize((DW, DH), Image.BICUBIC)).astype(np.float32) / 255.0
+x = (x - np.array([0.485, 0.456, 0.406], np.float32)) / np.array([0.229, 0.224, 0.225], np.float32)
+sess = ort.InferenceSession(model, providers=["CPUExecutionProvider"])
+pred = sess.run(None, {sess.get_inputs()[0].name: x.transpose(2, 0, 1)[None].astype(np.float32)})[0]
+pred = np.squeeze(pred).astype(np.float32)
+dep = np.asarray(Image.fromarray(pred).resize((OW, OH), Image.BICUBIC)).astype(np.float32)
+inside = dep[mk > 0.5]
+lo, hi = np.percentile(inside, 2), np.percentile(inside, 99.5)
+d = np.clip((dep - lo) / (hi - lo), 0, 1)
+# A little smoothing keeps stone-like planes; the hair keeps a trace of its strands.
+d = 0.7 * d + 0.3 * blur(d, 2)
+# Lift the features out of the head's overall curve, so the nose, brow and lips carve
+# as deeply as the hair (which the model puts nearest).
+d = np.clip(d + 0.55 * (d - blur(d, 14)) * mk, 0, 1)
+fine = L - blur(L, 4)
+height = mk * (0.16 + 0.84 * d) + fine * 0.025 * mk
 # The figure stands out of a rough stone ground.
 ground = 0.02 * (blur(np.random.default_rng(3).random((OH, OW)).astype(np.float32), 6) - 0.5)
 height = np.where(mk > 0.02, height, 0) + ground

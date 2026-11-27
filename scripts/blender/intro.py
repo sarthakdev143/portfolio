@@ -249,7 +249,9 @@ def face_uv(f):
     u = sum(l[uvl].uv.x for l in f.loops) / len(f.loops)
     v = sum(l[uvl].uv.y for l in f.loops) / len(f.loops)
     return u, v
-bmesh.ops.delete(bm_, geom=[f for f in bm_.faces if height_at(*face_uv(f)) < 0.14], context="FACES")
+# By each face's lowest corner, so no face straddles the edge of the figure (those
+# stretched into spikes).
+bmesh.ops.delete(bm_, geom=[f for f in bm_.faces if min(v.co.z for v in f.verts) < 0.12 * DEPTH], context="FACES")
 bm_.to_mesh(statue.data)
 bm_.free()
 bm_ = bmesh.new()
@@ -291,7 +293,7 @@ cp.inputs["Roughness"].default_value = 0.8
 cp.inputs["Emission Color"].default_value = (0.45, 1.0, 0.9, 1)
 node_key(cp.inputs["Emission Strength"], 1, 0.0)
 node_key(cp.inputs["Emission Strength"], 112, 0.0)
-node_key(cp.inputs["Emission Strength"], 124, 28.0)
+node_key(cp.inputs["Emission Strength"], 124, 70.0)
 node_key(cp.inputs["Emission Strength"], 150, 0.0)
 statue.data.materials.append(mm)
 statue.data.materials.append(cm)
@@ -427,7 +429,7 @@ shots = [
     (55, (8.0, -27, -6), (0, 0, -1)),
     (100, (-4.0, -24, 1.0), (0, 0, 1.0)),
     (138, (0.0, -19, 3.0), (0, 0, 2.8)),
-    (170, (0.5, -14, 4.5), (0, -1, 3.0)),
+    (170, (0.5, -16, 3.5), (0, -1, 1.5)),
     (LAST, (0.0, -20, 19.0), (0, -1, -1.0)),
 ]
 for f, c, l in shots:
