@@ -1,7 +1,7 @@
 # Renders the opening film (scripts/blender/intro.py) in Blender on GitHub's runners,
 # so the heavy lifting never touches a laptop. scripts/blender/render.json says what to
-# render: a few still frames to check the look, or the whole film split across jobs and
-# encoded to WebM and MP4.
+# render: a few still frames to check the look (each "variant" in its own parallel job),
+# or the whole film split across jobs and encoded to WebM and MP4.
 name: Render intro
 
 on:
@@ -29,7 +29,8 @@ jobs:
         run: |
           mode=$(jq -r .mode scripts/blender/render.json)
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
-          if [ "$mode" = "full" ]; then echo 'parts=[0,1,2,3,4,5,6]' >> "$GITHUB_OUTPUT"; else echo 'parts=[0]' >> "$GITHUB_OUTPUT"; fi
+          if [ "$mode" = "full" ]; then echo 'parts=[0,1,2,3,4,5,6]' >> "$GITHUB_OUTPUT"
+          else echo "parts=$(jq -c '[range(0; ((.variants // [{}]) | length))]' scripts/blender/render.json)" >> "$GITHUB_OUTPUT"; fi
 
   render:
     needs: plan
@@ -58,10 +59,12 @@ jobs:
           cfg=scripts/blender/render.json
           res=$(jq -r .res $cfg); samples=$(jq -r .samples $cfg); stills=$(jq -r '.stills // ""' $cfg)
           if [ "${{ needs.plan.outputs.mode }}" = "full" ]; then
+            look=$(jq -c '.look // {}' $cfg)
             start=$(( ${{ matrix.part }} * 30 + 1 )); end=$(( start + 29 ))
-            ./blender/blender -b -P scripts/blender/intro.py -- --start $start --end $end --res $res --samples $samples --out frames
+            ./blender/blender -b -P scripts/blender/intro.py -- --start $start --end $end --res $res --samples $samples --look "$look" --out frames
           else
-            ./blender/blender -b -P scripts/blender/intro.py -- --stills "$stills" --res $res --samples $samples --out frames
+            look=$(jq -c "(.look // {}) + ((.variants // [{}])[${{ matrix.part }}])" $cfg)
+            ./blender/blender -b -P scripts/blender/intro.py -- --stills "$stills" --res $res --samples $samples --look "$look" --out frames
           fi
       - uses: actions/upload-artifact@v4
         with:

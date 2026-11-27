@@ -6,8 +6,9 @@
 # the camera climbing to the bright surface, where the live site takes over.
 #
 #   blender -b -P scripts/blender/intro.py -- --start 1 --end 210 --out /tmp/frames \
-#       [--res 1280x720] [--samples 48] [--stills 1,45,90,130,170,205]
+#       [--res 1280x720] [--samples 48] [--stills 1,45,90,130,170,205] [--look '{"exposure": -0.5}']
 import argparse
+import json
 import math
 import os
 import random
@@ -25,7 +26,24 @@ ap.add_argument("--out", default="/tmp/frames")
 ap.add_argument("--res", default="1280x720")
 ap.add_argument("--samples", type=int, default=48)
 ap.add_argument("--stills", default="")
+ap.add_argument("--look", default="{}")
 args = ap.parse_args(argv)
+
+LOOK = {
+    "exposure": -0.5,      # film exposure, stops
+    "density": 0.04,       # water: how quickly it fades to dark
+    "aniso": 0.55,         # water: how much light scatters forward vs sideways
+    "sun": 4.0e5,          # the light from the surface
+    "cone": 42,            # its beam, degrees
+    "key": [-3.0, -5.0, 38.0],
+    "gobo": 9.0,           # caustic cells across the beam
+    "edge": 0.09,          # caustic line width
+    "floor": 0.02,         # light between the caustic lines
+    "ceiling": 3.0,        # brightness of the surface seen from below
+    "rim": 350.0,          # a light behind him, for his outline
+}
+LOOK.update(json.loads(args.look or "{}"))
+print("look:", json.dumps(LOOK), flush=True)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 HEIGHT = os.path.join(ROOT, "public", "ocean", "god-height.png")
@@ -55,6 +73,7 @@ sc.render.image_settings.file_format = "PNG"
 sc.render.image_settings.color_mode = "RGB"
 sc.view_settings.view_transform = "AgX"
 sc.view_settings.look = "AgX - Medium High Contrast"
+sc.view_settings.exposure = LOOK["exposure"]
 sc.render.film_transparent = False
 
 def ease(t):
@@ -82,10 +101,10 @@ wm.use_nodes = True
 nt = wm.node_tree
 nt.nodes.clear()
 vol = nt.nodes.new("ShaderNodeVolumePrincipled")
-vol.inputs["Color"].default_value = (0.12, 0.42, 0.52, 1)
-vol.inputs["Density"].default_value = 0.022
-vol.inputs["Anisotropy"].default_value = 0.86
-vol.inputs["Absorption Color"].default_value = (0.0, 0.08, 0.12, 1)
+vol.inputs["Color"].default_value = (0.1, 0.42, 0.5, 1)
+vol.inputs["Density"].default_value = LOOK["density"]
+vol.inputs["Anisotropy"].default_value = LOOK["aniso"]
+vol.inputs["Absorption Color"].default_value = (0.0, 0.05, 0.08, 1)
 out = nt.nodes.new("ShaderNodeOutputMaterial")
 nt.links.new(vol.outputs["Volume"], out.inputs["Volume"])
 water.data.materials.append(wm)
@@ -93,9 +112,9 @@ water.data.materials.append(wm)
 # The sun through a moving surface: a spot with a caustic "gobo" in its beam, so the
 # light breaks into shafts in the water and a net of caustics on the stone.
 sun = bpy.data.lights.new("Sun", "SPOT")
-sun.energy = 7.5e5
-sun.spot_size = math.radians(150)
-sun.spot_blend = 1.0
+sun.energy = LOOK["sun"]
+sun.spot_size = math.radians(LOOK["cone"])
+sun.spot_blend = 0.35
 sun.shadow_soft_size = 0.5
 sun.color = (0.86, 0.97, 1.0)
 sun.use_nodes = True
@@ -103,15 +122,15 @@ lt = sun.node_tree
 em = lt.nodes["Emission"]
 tc = lt.nodes.new("ShaderNodeTexCoord")
 mp = lt.nodes.new("ShaderNodeMapping")
-mp.inputs["Scale"].default_value = (2.4, 2.4, 2.4)
+mp.inputs["Scale"].default_value = (LOOK["gobo"],) * 3
 vor = lt.nodes.new("ShaderNodeTexVoronoi")
 vor.voronoi_dimensions = "4D"
 vor.feature = "DISTANCE_TO_EDGE"
 ramp = lt.nodes.new("ShaderNodeValToRGB")
 ramp.color_ramp.elements[0].position = 0.0
 ramp.color_ramp.elements[0].color = (1, 1, 1, 1)
-ramp.color_ramp.elements[1].position = 0.13
-ramp.color_ramp.elements[1].color = (0.025, 0.025, 0.025, 1)
+ramp.color_ramp.elements[1].position = LOOK["edge"]
+ramp.color_ramp.elements[1].color = (LOOK["floor"], LOOK["floor"], LOOK["floor"], 1)
 lt.links.new(tc.outputs["Normal"], mp.inputs["Vector"])
 lt.links.new(mp.outputs["Vector"], vor.inputs["Vector"])
 lt.links.new(vor.outputs["Distance"], ramp.inputs["Fac"])
@@ -120,60 +139,81 @@ node_key(vor.inputs["W"], 1, 0.0)
 node_key(vor.inputs["W"], LAST, 2.4)
 sun_obj = bpy.data.objects.new("Sun", sun)
 sc.collection.objects.link(sun_obj)
-sun_obj.location = (-6, -10, 36)
-sun_obj.rotation_euler = (math.radians(-12), math.radians(-8), 0)
+sun_obj.location = Vector(LOOK["key"])
+sun_obj.rotation_euler = (Vector((0, -1.5, 0)) - sun_obj.location).to_track_quat("-Z", "Y").to_euler()
 
-# A soft fill from below-front so the stone never goes black.
-fill = bpy.data.lights.new("Fill", "AREA")
-fill.energy = 700
-fill.size = 30
-fill.color = (0.25, 0.7, 0.85)
-fill_obj = bpy.data.objects.new("Fill", fill)
-sc.collection.objects.link(fill_obj)
-fill_obj.location = (0, -30, -14)
-fill_obj.rotation_euler = (math.radians(65), 0, 0)
-fill_obj.visible_volume_scatter = False
+# A rim light behind and above him: his outline against the dark. It lights the stone,
+# not the water.
+rim = bpy.data.lights.new("Rim", "AREA")
+rim.energy = LOOK["rim"]
+rim.size = 6
+rim.color = (0.55, 0.88, 1.0)
+rim_obj = bpy.data.objects.new("Rim", rim)
+sc.collection.objects.link(rim_obj)
+rim_obj.location = (1.5, 11, 12)
+rim_obj.rotation_euler = (Vector((0, -1.5, 3)) - rim_obj.location).to_track_quat("-Z", "Y").to_euler()
+rim_obj.visible_volume_scatter = False
 
-# The sun above the surface: what the climb at the end is climbing toward.
-bpy.ops.mesh.primitive_uv_sphere_add(radius=4, location=(-8, 26, 70))
-sun_disc = bpy.context.object
-sdm = bpy.data.materials.new("SunDisc")
-sdm.use_nodes = True
-sdn = sdm.node_tree
-sdn.nodes.clear()
-sde = sdn.nodes.new("ShaderNodeEmission")
-sde.inputs["Color"].default_value = (1.0, 0.97, 0.9, 1)
-sde.inputs["Strength"].default_value = 60.0
-sdo = sdn.nodes.new("ShaderNodeOutputMaterial")
-sdn.links.new(sde.outputs["Emission"], sdo.inputs["Surface"])
-sun_disc.data.materials.append(sdm)
-sun_disc.visible_shadow = False
-
-# The surface far above: bright, rippling.
+# The surface seen from below. Only a cone straight up is bright (Snell's window: past
+# about 48 degrees from vertical the surface mirrors the dark below), so the surface has
+# no edge to see. The sun sits in it as a hot spot, the ripples move, and it lights
+# nothing; it's there for the camera alone.
 bpy.ops.mesh.primitive_plane_add(size=400, location=(0, 0, 21.5))
 surf = bpy.context.object
 sm = bpy.data.materials.new("Surface")
 sm.use_nodes = True
 n2 = sm.node_tree
 n2.nodes.clear()
-ems = n2.nodes.new("ShaderNodeEmission")
-ems.inputs["Color"].default_value = (0.75, 0.95, 1.0, 1)
-ems.inputs["Strength"].default_value = 9.0
+def mnode(op, a=None, b=None):
+    m = n2.nodes.new("ShaderNodeMath")
+    m.operation = op
+    for i, v in enumerate((a, b)):
+        if v is None:
+            continue
+        if isinstance(v, (int, float)):
+            m.inputs[i].default_value = v
+        else:
+            n2.links.new(v, m.inputs[i])
+    return m.outputs[0]
+lw = n2.nodes.new("ShaderNodeLayerWeight")
+lw.inputs["Blend"].default_value = 0.5
+win = n2.nodes.new("ShaderNodeMapRange")
+win.inputs["From Min"].default_value = 0.3
+win.inputs["From Max"].default_value = 0.36
+win.inputs["To Min"].default_value = 1.0
+win.inputs["To Max"].default_value = 0.0
+n2.links.new(lw.outputs["Facing"], win.inputs["Value"])
 noi = n2.nodes.new("ShaderNodeTexNoise")
+noi.noise_dimensions = "4D"
 noi.inputs["Scale"].default_value = 0.9
+noi.inputs["Detail"].default_value = 4.0
+node_key(noi.inputs["W"], 1, 0.0)
+node_key(noi.inputs["W"], LAST, 1.6)
 cr = n2.nodes.new("ShaderNodeValToRGB")
-cr.color_ramp.elements[0].position = 0.45
+cr.color_ramp.elements[0].position = 0.42
+cr.color_ramp.elements[0].color = (0.35, 0.35, 0.35, 1)
 cr.color_ramp.elements[1].position = 0.62
-mul = n2.nodes.new("ShaderNodeMath")
-mul.operation = "MULTIPLY"
-mul.inputs[1].default_value = 14.0
-o2 = n2.nodes.new("ShaderNodeOutputMaterial")
 n2.links.new(noi.outputs["Fac"], cr.inputs["Fac"])
-n2.links.new(cr.outputs["Color"], mul.inputs[0])
-n2.links.new(mul.outputs["Value"], ems.inputs["Strength"])
+ripple = mnode("MULTIPLY", cr.outputs["Color"], LOOK["ceiling"])
+geo = n2.nodes.new("ShaderNodeNewGeometry")
+d = Vector((0.12, -0.2, -0.97)).normalized()  # toward the sun, seen from below
+dot = n2.nodes.new("ShaderNodeVectorMath")
+dot.operation = "DOT_PRODUCT"
+dot.inputs[1].default_value = d
+n2.links.new(geo.outputs["Incoming"], dot.inputs[0])
+facing_sun = mnode("MAXIMUM", dot.outputs["Value"], 0.0)
+core = mnode("MULTIPLY", mnode("POWER", facing_sun, 900.0), 90.0)
+halo = mnode("MULTIPLY", mnode("POWER", facing_sun, 30.0), 4.0)
+lit = mnode("ADD", mnode("ADD", ripple, core), halo)
+strength = mnode("ADD", mnode("MULTIPLY", lit, win.outputs["Result"]), 0.015)
+ems = n2.nodes.new("ShaderNodeEmission")
+ems.inputs["Color"].default_value = (0.78, 0.96, 1.0, 1)
+n2.links.new(strength, ems.inputs["Strength"])
+o2 = n2.nodes.new("ShaderNodeOutputMaterial")
 n2.links.new(ems.outputs["Emission"], o2.inputs["Surface"])
 surf.data.materials.append(sm)
-surf.visible_shadow = False
+for attr in ("visible_shadow", "visible_diffuse", "visible_glossy", "visible_transmission", "visible_volume_scatter"):
+    setattr(surf, attr, False)
 
 # ── The statue: Sarthak's face and shoulders, carved from his portrait ─────────
 img_h = bpy.data.images.load(HEIGHT)
@@ -387,8 +427,9 @@ shots = [
     (55, (8.0, -27, -6), (0, 0, -1)),
     (100, (-4.0, -24, 1.0), (0, 0, 1.0)),
     (138, (0.0, -19, 3.0), (0, 0, 2.8)),
-    (172, (0.0, -15.5, 6.0), (0, -1.5, 9.0)),
-    (LAST, (0.0, -12, 16.5), (-6, 18, 62)),
+    (180, (1.0, -10.5, -4.5), (0, -1.5, 8.0)),
+    (198, (0.8, -10.0, -1.0), (0, -1.5, 12.0)),
+    (LAST, (0.5, -7.0, 12.0), (0, -2.0, 60.0)),
 ]
 for f, c, l in shots:
     cam.location = c
