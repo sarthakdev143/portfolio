@@ -9,6 +9,7 @@ on:
     branches: [feat/deep-dive]
     paths:
       - scripts/blender/**
+      - scripts/trident_model.py
       - .github/workflows/render-intro.yml
 
 concurrency:

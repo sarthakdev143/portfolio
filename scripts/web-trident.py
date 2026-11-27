@@ -15,7 +15,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 ob = build_trident()
 # Lighter for the browser: the shaft's fine fluting is mostly in its normals.
 dec = ob.modifiers.new("Lighter", "DECIMATE")
-dec.ratio = 0.5
+dec.ratio = 0.3
 bpy.ops.object.modifier_apply(modifier="Lighter")
 m = bpy.data.materials.new("Bronze")
 m.use_nodes = True

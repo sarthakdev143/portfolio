@@ -228,132 +228,108 @@ for attr in ("visible_shadow", "visible_diffuse", "visible_glossy", "visible_tra
     setattr(surf, attr, False)
 
 # ── The hero: the sea god's trident ─────────────────────────────────────────────
-# Built here, not downloaded: a fluted, twisting shaft with bronze collars and a
-# pommel, a curved crossbar, and three barbed prongs. Aged bronze with verdigris.
-def tube(points, radius, name):
-    """A smooth bevelled tube along a path (capped), as a mesh."""
-    cu = bpy.data.curves.new(name, "CURVE")
-    cu.dimensions = "3D"
-    cu.bevel_depth = radius
-    cu.bevel_resolution = 6
-    cu.use_fill_caps = True
-    sp = cu.splines.new("POLY")
-    sp.points.add(len(points) - 1)
-    for p_, (x, y, z) in zip(sp.points, points):
-        p_.co = (x, y, z, 1)
-    ob = bpy.data.objects.new(name, cu)
-    sc.collection.objects.link(ob)
-    bpy.ops.object.select_all(action="DESELECT")
-    ob.select_set(True)
-    bpy.context.view_layer.objects.active = ob
-    bpy.ops.object.convert(target="MESH")
-    return bpy.context.view_layer.objects.active
-
-def build_trident():
-    parts = []
-    # The shaft: 12.6 long, eight flutes twisting round it, tapering toward the head.
-    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.2, depth=12.6, location=(0, 0, -1.9))
-    sh = bpy.context.object
-    bm = bmesh.new()
-    bm.from_mesh(sh.data)
-    vertical = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) > 1.0]
-    bmesh.ops.subdivide_edges(bm, edges=vertical, cuts=90, use_grid_fill=False)
-    for v in bm.verts:
-        ang = math.atan2(v.co.y, v.co.x)
-        t = (v.co.z + 6.3) / 12.6
-        k = (1 - 0.075 * (0.5 + 0.5 * math.cos(8 * ang + v.co.z * 1.4))) * (1 - 0.12 * t)
-        v.co.x *= k
-        v.co.y *= k
-    bm.to_mesh(sh.data)
-    bm.free()
-    parts.append(sh)
-    for z in (-6.6, -2.0, 2.6, 4.4):
-        bpy.ops.mesh.primitive_torus_add(location=(0, 0, z), major_radius=0.25, minor_radius=0.058, major_segments=48, minor_segments=12)
-        parts.append(bpy.context.object)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=0.3, location=(0, 0, -8.35))
-    parts.append(bpy.context.object)
-    bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=0.24, radius2=0.0, depth=0.55, location=(0, 0, -8.85), rotation=(math.pi, 0, 0))
-    parts.append(bpy.context.object)
-    # The head: a flared socket, a crossbar curving up at its ends, three prongs.
-    bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=0.24, radius2=0.36, depth=0.75, location=(0, 0, 4.8))
-    parts.append(bpy.context.object)
-    bar = [(x, 0, 5.15 + 0.38 * (x / 1.6) ** 2) for x in [i / 10 * 3.2 - 1.6 for i in range(11)]]
-    parts.append(tube(bar, 0.15, "Crossbar"))
-    parts.append(tube([(0, 0, 5.1), (0, 0, 8.3)], 0.12, "Prong"))
-    for s in (-1, 1):
-        parts.append(tube([(s * 1.6, 0, 5.5), (s * 1.68, 0, 6.4), (s * 1.62, 0, 7.3), (s * 1.5, 0, 7.85)], 0.105, "Prong"))
-    # Spearheads, each with a pair of barbs.
-    for x, top, tilt in ((0.0, 8.3, 0.0), (-1.5, 7.85, -0.08), (1.5, 7.85, 0.08)):
-        bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=0.27, radius2=0.0, depth=1.05, location=(x + tilt * 3, 0, top + 0.5), rotation=(0, tilt, 0))
-        parts.append(bpy.context.object)
-        for s in (-1, 1):
-            bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=0.08, radius2=0.0, depth=0.5, location=(x + s * 0.24, 0, top + 0.12), rotation=(0, -s * 2.5, 0))
-            parts.append(bpy.context.object)
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in parts:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = parts[0]
-    bpy.ops.object.join()
-    ob = bpy.context.object
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    bpy.ops.object.shade_smooth()
-    return ob
+# Built, not downloaded (scripts/trident_model.py, shared with the live site's hero and
+# the section plates): a heavy fluted shaft, bronze collars and a pommel, a crossbar
+# sweeping up into the outer prongs, three leaf blades with swept-back barbs.
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+from trident_model import build_trident  # noqa: E402
 
 def bronze_mat():
-    """Aged bronze, verdigris in its hollows; a warm glow along its edges, keyed."""
+    """Polished bronze, verdigris in patches; once healed, gold light in the flutes runs up
+    the shaft, and a soft glow holds along its edges."""
     m = bpy.data.materials.new("Bronze")
     m.use_nodes = True
     t_ = m.node_tree
     pb = t_.nodes["Principled BSDF"]
-    tc = t_.nodes.new("ShaderNodeTexCoord")
+    def math_(op, a, b=None):
+        n = t_.nodes.new("ShaderNodeMath")
+        n.operation = op
+        for i, v in enumerate((a, b)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                n.inputs[i].default_value = v
+            else:
+                t_.links.new(v, n.inputs[i])
+        return n
+    at = t_.nodes.new("ShaderNodeAttribute")
+    at.attribute_name = "rest"
+    vec = at.outputs["Vector"]
     nz = t_.nodes.new("ShaderNodeTexNoise")
     nz.inputs["Scale"].default_value = 2.4
     nz.inputs["Detail"].default_value = 10.0
-    t_.links.new(tc.outputs["Object"], nz.inputs["Vector"])
+    t_.links.new(vec, nz.inputs["Vector"])
     col = t_.nodes.new("ShaderNodeValToRGB")
-    col.color_ramp.elements[0].position = 0.44
-    col.color_ramp.elements[0].color = (0.6, 0.4, 0.2, 1)
-    col.color_ramp.elements[1].position = 0.62
-    col.color_ramp.elements[1].color = (0.2, 0.42, 0.36, 1)
+    col.color_ramp.elements[0].position = 0.5
+    col.color_ramp.elements[0].color = (0.8, 0.52, 0.24, 1)
+    col.color_ramp.elements[1].position = 0.7
+    col.color_ramp.elements[1].color = (0.17, 0.4, 0.33, 1)
     t_.links.new(nz.outputs["Fac"], col.inputs["Fac"])
     t_.links.new(col.outputs["Color"], pb.inputs["Base Color"])
     met = t_.nodes.new("ShaderNodeMapRange")
-    met.inputs["From Min"].default_value = 0.44
-    met.inputs["From Max"].default_value = 0.62
+    met.inputs["From Min"].default_value = 0.5
+    met.inputs["From Max"].default_value = 0.7
     met.inputs["To Min"].default_value = 1.0
-    met.inputs["To Max"].default_value = 0.35
+    met.inputs["To Max"].default_value = 0.3
     t_.links.new(nz.outputs["Fac"], met.inputs["Value"])
     t_.links.new(met.outputs["Result"], pb.inputs["Metallic"])
     rough = t_.nodes.new("ShaderNodeMapRange")
-    rough.inputs["To Min"].default_value = 0.26
-    rough.inputs["To Max"].default_value = 0.62
+    rough.inputs["To Min"].default_value = 0.2
+    rough.inputs["To Max"].default_value = 0.55
     t_.links.new(nz.outputs["Fac"], rough.inputs["Value"])
     t_.links.new(rough.outputs["Result"], pb.inputs["Roughness"])
     bn = t_.nodes.new("ShaderNodeTexNoise")
     bn.inputs["Scale"].default_value = 40.0
-    t_.links.new(tc.outputs["Object"], bn.inputs["Vector"])
+    t_.links.new(vec, bn.inputs["Vector"])
     bump = t_.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.18
+    bump.inputs["Strength"].default_value = 0.15
     t_.links.new(bn.outputs["Fac"], bump.inputs["Height"])
     t_.links.new(bump.outputs["Normal"], pb.inputs["Normal"])
+    # A soft glow along the edges once it is whole.
     lw = t_.nodes.new("ShaderNodeLayerWeight")
     lw.inputs["Blend"].default_value = 0.35
-    edge = t_.nodes.new("ShaderNodeMath")
-    edge.operation = "POWER"
-    edge.inputs[1].default_value = 1.6
-    t_.links.new(lw.outputs["Facing"], edge.inputs[0])
-    glow = t_.nodes.new("ShaderNodeMath")
-    glow.operation = "MULTIPLY"
-    t_.links.new(edge.outputs["Value"], glow.inputs[0])
-    node_key(glow.inputs[1], 1, 0.0)
-    node_key(glow.inputs[1], 148, 0.0)
-    node_key(glow.inputs[1], 172, 7.0)
-    node_key(glow.inputs[1], LAST, 4.0)
-    t_.links.new(glow.outputs["Value"], pb.inputs["Emission Strength"])
-    pb.inputs["Emission Color"].default_value = (1.0, 0.8, 0.45, 1)
+    edge = math_("MULTIPLY", math_("POWER", lw.outputs["Facing"], 1.6).outputs[0])
+    node_key(edge.inputs[1], 1, 0.0)
+    node_key(edge.inputs[1], 148, 0.0)
+    node_key(edge.inputs[1], 172, 1.8)
+    node_key(edge.inputs[1], LAST, 1.3)
+    # Gold in the flutes (the valleys of the shaft's twist), filling from the pommel up.
+    sep = t_.nodes.new("ShaderNodeSeparateXYZ")
+    t_.links.new(vec, sep.inputs[0])
+    x, y, z = sep.outputs["X"], sep.outputs["Y"], sep.outputs["Z"]
+    phase = math_("ADD", math_("MULTIPLY", math_("ARCTAN2", y, x).outputs[0], 8.0).outputs[0], math_("MULTIPLY", z, 1.4).outputs[0])
+    cosv = math_("COSINE", phase.outputs[0])
+    line = t_.nodes.new("ShaderNodeMapRange")
+    line.inputs["From Min"].default_value = 0.62
+    line.inputs["From Max"].default_value = 0.96
+    t_.links.new(cosv.outputs[0], line.inputs["Value"])
+    r = math_("SQRT", math_("ADD", math_("MULTIPLY", x, x).outputs[0], math_("MULTIPLY", y, y).outputs[0]).outputs[0])
+    on_shaft = math_("LESS_THAN", r.outputs[0], 0.33)
+    above = math_("GREATER_THAN", z, -6.3)
+    below = math_("LESS_THAN", z, 4.2)
+    fill = math_("LESS_THAN", z, -7.0)
+    node_key(fill.inputs[1], 1, -7.0)
+    node_key(fill.inputs[1], 146, -7.0)
+    node_key(fill.inputs[1], 172, 4.5)
+    m1 = math_("MULTIPLY", line.outputs["Result"], on_shaft.outputs[0])
+    m2 = math_("MULTIPLY", m1.outputs[0], math_("MULTIPLY", above.outputs[0], below.outputs[0]).outputs[0])
+    m3 = math_("MULTIPLY", m2.outputs[0], fill.outputs[0])
+    inlay = math_("MULTIPLY", m3.outputs[0])
+    node_key(inlay.inputs[1], 1, 0.0)
+    node_key(inlay.inputs[1], 146, 0.0)
+    node_key(inlay.inputs[1], 152, 14.0)
+    node_key(inlay.inputs[1], LAST, 9.0)
+    total = math_("ADD", edge.outputs[0], inlay.outputs[0])
+    t_.links.new(total.outputs[0], pb.inputs["Emission Strength"])
+    pb.inputs["Emission Color"].default_value = (1.0, 0.7, 0.32, 1)
     return m
 
-statue = build_trident()
+statue = build_trident(sc.collection)
+# Where every point sits on the whole trident: the bronze's patterns are drawn from this,
+# so a shard looks exactly like its place on the healed shaft.
+rest = statue.data.attributes.new("rest", "FLOAT_VECTOR", "POINT")
+for i, v in enumerate(statue.data.vertices):
+    rest.data[i].vector = v.co
 co = [v.co for v in statue.data.vertices]
 H = max(c.z for c in co) - min(c.z for c in co)
 print(f"trident: {len(statue.data.polygons)} faces, {round(H, 1)} tall", flush=True)
@@ -451,13 +427,20 @@ for ob in pieces:
     ob.select_set(False)
     final = ob.location.copy()
     height01 = min(1.0, max(0.0, (final.z + H / 2) / H))
-    start = final + Vector((random.uniform(-14, 14), random.uniform(-8, 16), random.uniform(-30, -12)))
-    f0 = int(10 + height01 * 58 + random.uniform(0, 12))
-    f1 = f0 + int(random.uniform(30, 44))
+    ang = random.uniform(0, 2 * math.pi)
+    rad = random.uniform(2.5, 8.5)
+    start = final + Vector((math.cos(ang) * rad, math.sin(ang) * rad * 0.8 + 1.5, random.uniform(-7, 3)))
+    f0 = int(12 + height01 * 56 + random.uniform(0, 12))
+    f1 = f0 + int(random.uniform(32, 46))
+    r0 = Vector((random.uniform(-2.5, 2.5), random.uniform(-2.5, 2.5), random.uniform(-2.5, 2.5)))
     ob.location = start
-    ob.rotation_euler = (random.uniform(-2.5, 2.5), random.uniform(-2.5, 2.5), random.uniform(-2.5, 2.5))
+    ob.rotation_euler = r0
     for prop in ("location", "rotation_euler"):
         ob.keyframe_insert(prop, frame=1)
+    # Adrift until its turn: rising a little, slowly turning.
+    ob.location = start + Vector((random.uniform(-0.6, 0.6), random.uniform(-0.6, 0.6), random.uniform(0.4, 1.4)))
+    ob.rotation_euler = r0 + Vector((random.uniform(-0.9, 0.9), random.uniform(-0.9, 0.9), random.uniform(-0.9, 0.9)))
+    for prop in ("location", "rotation_euler"):
         ob.keyframe_insert(prop, frame=f0)
     ob.location = final
     ob.rotation_euler = (0, 0, 0)
@@ -465,8 +448,11 @@ for ob in pieces:
         ob.keyframe_insert(prop, frame=f1)
     for fc in ob.animation_data.action.fcurves:
         for kp in fc.keyframe_points:
-            kp.interpolation = "EXPO"
-            kp.easing = "EASE_OUT"
+            if kp.co.x < 1.5:
+                kp.interpolation = "LINEAR"
+            else:
+                kp.interpolation = "QUART"
+                kp.easing = "EASE_IN_OUT"
     shown_from(ob, SWAP, False)
 
 # ── Marine snow and a few bubbles ──────────────────────────────────────────────
@@ -504,11 +490,11 @@ trk.track_axis = "TRACK_NEGATIVE_Z"
 trk.up_axis = "UP_Y"
 cam_data.dof.focus_object = target
 shots = [
-    (1, (6.0, -36, -12), (0, 0, -2)),
-    (60, (7.0, -27, -2), (0, 0, 1)),
-    (105, (-4.5, -17, 4), (0, 0, 5)),
-    (132, (-1.5, -9.5, 7.6), (0, 0, 7.4)),
-    (160, (2.0, -11, 5.5), (0, 0, 6.8)),
+    (1, (7.0, -25, 0.5), (0, 0, 2.0)),
+    (60, (6.0, -19.5, 3.5), (0, 0, 4.2)),
+    (105, (-4.0, -13.5, 6.2), (0, 0, 6.4)),
+    (132, (-1.4, -8.6, 8.4), (0, 0, 7.9)),
+    (160, (2.2, -10.5, 5.6), (0, 0, 6.6)),
     (186, (1.0, -12, 11.0), (0, 0, 17)),
     (LAST, (0.5, -11, 15.0), (0, 0, 21.2)),
 ]

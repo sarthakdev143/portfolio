@@ -8,6 +8,7 @@ on:
     branches: [feat/deep-dive]
     paths:
       - scripts/plates/**
+      - scripts/trident_model.py
       - .github/workflows/render-plates.yml
 
 concurrency:
