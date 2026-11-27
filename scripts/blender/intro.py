@@ -274,16 +274,19 @@ pr = next(n for n in mm.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
 pr.inputs["Subsurface Weight"].default_value = 0.15
 pr.inputs["Subsurface Radius"].default_value = (0.6, 0.5, 0.4)
 
-# The broken edges: dark stone that flares aqua as the pieces lock together.
+# The broken edges: dark stone while the pieces fly, a flare of light along every seam
+# as they lock together, then healed to marble: the god is whole again.
 cm = bpy.data.materials.new("Crack")
 cm.use_nodes = True
 cp = cm.node_tree.nodes["Principled BSDF"]
-cp.inputs["Base Color"].default_value = (0.08, 0.09, 0.09, 1)
-cp.inputs["Roughness"].default_value = 0.8
+cp.inputs["Roughness"].default_value = 0.6
 cp.inputs["Emission Color"].default_value = (0.45, 1.0, 0.9, 1)
+node_key(cp.inputs["Base Color"], 1, (0.08, 0.09, 0.09, 1))
+node_key(cp.inputs["Base Color"], 118, (0.08, 0.09, 0.09, 1))
+node_key(cp.inputs["Base Color"], 150, (0.62, 0.61, 0.57, 1))
 node_key(cp.inputs["Emission Strength"], 1, 0.0)
 node_key(cp.inputs["Emission Strength"], 112, 0.0)
-node_key(cp.inputs["Emission Strength"], 124, 70.0)
+node_key(cp.inputs["Emission Strength"], 124, 24.0)
 node_key(cp.inputs["Emission Strength"], 150, 0.0)
 
 # Fracture: ~110 cells over the surface (seeds on faces, by area); every face joins its
@@ -320,7 +323,7 @@ for k in range(len(seeds)):
     ob = bpy.data.objects.new(f"frag{k}", me)
     sc.collection.objects.link(ob)
     sol = ob.modifiers.new("Thick", "SOLIDIFY")
-    sol.thickness = 0.42
+    sol.thickness = 0.16
     sol.offset = -1.0
     sol.material_offset_rim = 1
     sol.use_rim = True
