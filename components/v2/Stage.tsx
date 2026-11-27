@@ -1,0 +1,273 @@
+"use client";
+// components/v2/Stage.tsx
+// The conductor. Scroll is a timeline: the page's height is only the length of the
+// dive, and everything on screen (the 3D world, every line of text) is fixed and driven
+// by where on that timeline the visitor is. It decides:
+//  - where we are (u: beat index + progress through it, smoothed),
+//  - which beat's words are in, entering or leaving (from position, never from events),
+//  - when the scroll settles onto a beat after the visitor lets go,
+//  - what the pointer and the keys do.
+import { useEffect, useRef } from "react";
+import { getLenis } from "@/lib/lenis";
+import type { SceneApi } from "./scene";
+
+const HOLD = 0.25; // of each beat's height: the still part (40vh of 160vh)
+const SETTLE_IDLE = 160; // ms without input before the scroll settles
+const IO = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+type Beat = { el: HTMLElement; layer: HTMLElement | null; top: number; h: number };
+
+export default function Stage() {
+    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const hitRef = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => {
+        const canvas = canvasRef.current!;
+        const hit = hitRef.current!;
+        const root = document.documentElement;
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        // ?still: no settling (for looking at a frame mid-move while reviewing).
+        const noSettle = new URLSearchParams(window.location.search).has("still");
+        let disposed = false;
+        let scene: SceneApi | null = null;
+
+        // ── Beats, measured from the page itself ──
+        let beats: Beat[] = [];
+        const measure = () => {
+            beats = [...document.querySelectorAll<HTMLElement>(".v2-beat")].map((el) => ({
+                el,
+                layer: el.querySelector<HTMLElement>(".v2-layer"),
+                top: el.offsetTop,
+                h: el.offsetHeight,
+            }));
+        };
+        measure();
+        for (const b of beats) b.layer?.setAttribute("data-fresh", "");
+
+        // Where a scroll position sits on the timeline: beat k plus progress through it.
+        const uOf = (y: number) => {
+            for (let k = beats.length - 1; k >= 0; k--) if (y >= beats[k].top) return k + Math.min(1.6, (y - beats[k].top) / beats[k].h);
+            return 0;
+        };
+        const holdMid = (k: number) => beats[k].top + beats[k].h * HOLD * 0.5;
+
+        // ── Scroll state ──
+        let S = window.scrollY;
+        let Sm = S; // smoothed: what the visuals follow
+        let dir: "down" | "up" = "down";
+        let lastY = S;
+        let lastInput = performance.now();
+        let settling = false;
+        let speed = 0; // beats per second, smoothed
+        const onInput = () => {
+            lastInput = performance.now();
+            settling = false;
+        };
+        window.addEventListener("wheel", onInput, { passive: true });
+        window.addEventListener("touchmove", onInput, { passive: true });
+        window.addEventListener("touchend", onInput, { passive: true });
+
+        // ── Intro: the world fades up from the dark, the trident breaks the surface,
+        // then the words. (After the film, the same with white in place of the dark.)
+        const t0 = performance.now();
+        let live = false;
+        let cueShown = false;
+
+        // ── Words in and out ──
+        const state: ("in" | "out")[] = beats.map(() => "out");
+        const decode = (layer: HTMLElement) => {
+            const label = layer.querySelector<HTMLElement>("[data-decode]");
+            if (!label || reduce) return;
+            const html = label.dataset.html ?? (label.dataset.html = label.innerHTML);
+            const text = label.textContent ?? "";
+            const glyphs = "/\\_-+<>0123456789";
+            const start = performance.now();
+            const tick = () => {
+                const done = Math.floor((performance.now() - start) / 22);
+                if (done >= text.length) {
+                    label.innerHTML = html;
+                    return;
+                }
+                let s = "";
+                for (let i = 0; i < text.length; i++) s += i < done || text[i] === " " ? text[i] : glyphs[(Math.random() * glyphs.length) | 0];
+                label.textContent = s;
+                requestAnimationFrame(tick);
+            };
+            tick();
+        };
+        const setState = (k: number, next: "in" | "out") => {
+            const layer = beats[k].layer;
+            if (!layer || state[k] === next) return;
+            state[k] = next;
+            layer.removeAttribute("data-fresh");
+            layer.dataset.dir = dir;
+            layer.dataset.state = next;
+            if (next === "in") decode(layer);
+        };
+
+        // ── Settle onto a beat after the visitor lets go ──
+        const settle = () => {
+            const u = uOf(S);
+            const k = Math.floor(u);
+            const f = u - k;
+            if (f <= HOLD || k >= beats.length) return;
+            const into = (f - HOLD) / (1 - HOLD);
+            let target: number;
+            if (dir === "down") target = into >= 0.12 && k + 1 < beats.length ? holdMid(k + 1) : holdMid(k);
+            else target = into <= 0.88 ? holdMid(k) : k + 1 < beats.length ? holdMid(k + 1) : holdMid(k);
+            if (k + 1 >= beats.length && dir === "down" && into >= 0.12) return; // past the last beat: free water
+            const dist = Math.abs(target - S) / window.innerHeight;
+            const lenis = getLenis() as unknown as { scrollTo: (t: number, o: object) => void } | null;
+            settling = true;
+            if (lenis) lenis.scrollTo(target, { duration: Math.min(1.4, Math.max(0.6, 0.5 + 0.6 * dist)), easing: IO });
+            else window.scrollTo({ top: target, behavior: "smooth" });
+        };
+
+        // ── Keys: one beat at a time ──
+        const go = (k: number) => {
+            k = Math.max(0, Math.min(beats.length - 1, k));
+            const lenis = getLenis() as unknown as { scrollTo: (t: number, o: object) => void } | null;
+            const steps = Math.abs(k - Math.round(uOf(S)));
+            settling = true;
+            if (lenis) lenis.scrollTo(holdMid(k), { duration: Math.min(3, 1.2 + 0.25 * Math.max(0, steps - 1)), easing: IO });
+            else window.scrollTo({ top: holdMid(k), behavior: "smooth" });
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (reduce || !live) return;
+            const t = e.target as HTMLElement | null;
+            if (t?.closest("input, textarea, select, [contenteditable]")) return;
+            if ((e.key === " " || e.key === "Spacebar") && t?.closest("a, button, summary, [role=button]")) return;
+            const k = Math.round(uOf(S) - HOLD * 0.5);
+            let to: number | null = null;
+            if (e.key === "ArrowDown" || e.key === "PageDown" || (e.key === " " && !e.shiftKey)) to = k + 1;
+            else if (e.key === "ArrowUp" || e.key === "PageUp" || (e.key === " " && e.shiftKey)) to = k - 1;
+            else if (e.key === "Home") to = 0;
+            else if (e.key === "End") to = beats.length - 1;
+            if (to === null) return;
+            e.preventDefault();
+            onInput();
+            go(to);
+        };
+        window.addEventListener("keydown", onKey);
+
+        // ── The trident is the way in: a button over it, one beat deeper ──
+        const onHit = () => {
+            scene?.flare();
+            window.setTimeout(() => go(Math.round(uOf(S) - HOLD * 0.5) + 1), 420);
+        };
+        hit.addEventListener("click", onHit);
+
+        // ── Pointer ──
+        const pointer = { x: 0, y: 0, active: false };
+        const onMove = (e: PointerEvent) => {
+            pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+            pointer.y = -((e.clientY / window.innerHeight) * 2 - 1);
+            pointer.active = true;
+        };
+        const onLeave = () => (pointer.active = false);
+        window.addEventListener("pointermove", onMove, { passive: true });
+        window.addEventListener("pointerdown", onMove, { passive: true });
+        document.addEventListener("pointerleave", onLeave);
+
+        // ── Resize ──
+        let rz = 0;
+        const onResize = () => {
+            window.clearTimeout(rz);
+            rz = window.setTimeout(() => {
+                measure();
+                scene?.resize(window.innerWidth, window.innerHeight);
+            }, 200);
+        };
+        window.addEventListener("resize", onResize);
+
+        // ── The frame loop ──
+        let raf = 0;
+        let last = performance.now();
+        const frame = (now: number) => {
+            raf = requestAnimationFrame(frame);
+            const dt = Math.min(0.1, (now - last) / 1000);
+            last = now;
+            S = window.scrollY;
+            if (Math.abs(S - lastY) > 0.005 * window.innerHeight) {
+                dir = S > lastY ? "down" : "up";
+                lastY = S;
+            }
+            // Visuals follow a smoothed scroll, capped so a flick never whips the camera.
+            const beatPx = (beats[0]?.h ?? window.innerHeight * 1.6) || 1;
+            const want = S - Sm;
+            const maxStep = 1.6 * beatPx * dt;
+            const step = Math.max(-maxStep, Math.min(maxStep, want * (1 - Math.exp(-dt * 9))));
+            Sm += step;
+            speed += (Math.abs(step) / beatPx / Math.max(dt, 1e-3) - speed) * (1 - Math.exp(-dt * 8));
+
+            const u = uOf(Sm);
+            const intro = Math.min(1, (now - t0) / 2600);
+            if (scene) {
+                scene.update(u, now / 1000, dt, pointer, intro);
+                const r = scene.tridentRect();
+                if (r && live) {
+                    hit.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`;
+                    hit.hidden = false;
+                } else hit.hidden = true;
+            }
+
+            // The words: in while the scroll is on (or near) their beat and not racing past.
+            if (live) {
+                const H = window.innerHeight;
+                beats.forEach((b, k) => {
+                    const h0 = b.top, h1 = b.top + b.h * HOLD, T = b.h * (1 - HOLD);
+                    const a = dir === "down" ? 0.15 * T : 0.06 * T;
+                    const bb = dir === "up" ? 0.15 * T : 0.06 * T;
+                    const near = S >= h0 - (k === 0 ? H : a) && S <= h1 + bb;
+                    const inHold = S >= h0 && S <= h1;
+                    const racing = speed >= 1.2 && !inHold;
+                    setState(k, near && !racing ? "in" : "out");
+                });
+                const cue = S < 0.02 * H;
+                if (cue !== cueShown) {
+                    cueShown = cue;
+                    if (cue) root.dataset.v2Cue = "";
+                    else delete root.dataset.v2Cue;
+                }
+            } else if (now - t0 > 2000) {
+                live = true;
+                root.dataset.v2 = "live";
+            }
+
+            // Settle once the visitor has let go inside a move between beats.
+            if (!reduce && !noSettle && live && !settling && now - lastInput > SETTLE_IDLE && Math.abs(step) < 0.0015 * window.innerHeight) settle();
+            if (settling && Math.abs(S - Sm) < 1 && now - lastInput > SETTLE_IDLE + 1600) settling = false;
+        };
+
+        void import("./scene").then(({ createScene }) => {
+            if (disposed) return;
+            scene = createScene(canvas, { reduce });
+            scene.resize(window.innerWidth, window.innerHeight);
+            raf = requestAnimationFrame(frame);
+        });
+
+        return () => {
+            disposed = true;
+            cancelAnimationFrame(raf);
+            window.removeEventListener("wheel", onInput);
+            window.removeEventListener("touchmove", onInput);
+            window.removeEventListener("touchend", onInput);
+            window.removeEventListener("keydown", onKey);
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerdown", onMove);
+            document.removeEventListener("pointerleave", onLeave);
+            window.removeEventListener("resize", onResize);
+            hit.removeEventListener("click", onHit);
+            delete root.dataset.v2;
+            delete root.dataset.v2Cue;
+            scene?.dispose();
+        };
+    }, []);
+
+    return (
+        <>
+            <canvas ref={canvasRef} className="v2-canvas" aria-hidden="true" />
+            <button ref={hitRef} type="button" className="v2-hit" aria-label="Dive deeper" hidden />
+        </>
+    );
+}
