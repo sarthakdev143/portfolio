@@ -1,5 +1,6 @@
-# Encodes the opening film from the frames a "Render intro" run already produced, without
-# rendering again. Set RUN to that run's id and push this file.
+# Encodes the opening film from frames "Render intro" runs already produced, without
+# rendering again: BASE's frames, with PATCH's (a re-render of some chunks) laid over
+# them. Set the run ids and push this file.
 name: Encode intro
 
 on:
@@ -13,7 +14,8 @@ permissions:
   contents: read
 
 env:
-  RUN: "45987601856"
+  BASE: "46019115040"
+  PATCH: "46027851907"
   FPS: "24"
 
 jobs:
@@ -25,8 +27,19 @@ jobs:
           pattern: frames-*
           merge-multiple: true
           path: frames
-          run-id: ${{ env.RUN }}
+          run-id: ${{ env.BASE }}
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: patch
+          run-id: ${{ env.PATCH }}
+          github-token: ${{ github.token }}
+      - name: Lay the patch over the base
+        run: |
+          echo "patch frames: $(ls patch | wc -l)"
+          cp -f patch/*.png frames/
       - name: ffmpeg
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
       - name: Encode
