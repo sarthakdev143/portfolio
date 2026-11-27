@@ -157,12 +157,12 @@ rim_obj.visible_volume_scatter = False
 # A soft key from above and to the left of the camera: it models the face (the beam from
 # straight above leaves it under the brow). Like the rim, it lights the stone, not the water.
 key = bpy.data.lights.new("FaceKey", "AREA")
-key.energy = LOOK["face"]
+key.energy = LOOK["face"] * 1.8
 key.size = 9
-key.color = (0.72, 0.93, 1.0)
+key.color = (1.0, 0.76, 0.48)
 key_obj = bpy.data.objects.new("FaceKey", key)
 sc.collection.objects.link(key_obj)
-key_obj.location = (-7, -17, 11)
+key_obj.location = (-8, -15, 6)
 key_obj.rotation_euler = (Vector((0, -2, 2)) - key_obj.location).to_track_quat("-Z", "Y").to_euler()
 key_obj.visible_volume_scatter = False
 
@@ -309,16 +309,16 @@ def bronze_mat():
     below = math_("LESS_THAN", z, 4.2)
     fill = math_("LESS_THAN", z, -7.0)
     node_key(fill.inputs[1], 1, -7.0)
-    node_key(fill.inputs[1], 130, -7.0)
-    node_key(fill.inputs[1], 158, 4.5)
+    node_key(fill.inputs[1], 126, -7.0)
+    node_key(fill.inputs[1], 148, 4.5)
     m1 = math_("MULTIPLY", line.outputs["Result"], on_shaft.outputs[0])
     m2 = math_("MULTIPLY", m1.outputs[0], math_("MULTIPLY", above.outputs[0], below.outputs[0]).outputs[0])
     m3 = math_("MULTIPLY", m2.outputs[0], fill.outputs[0])
     inlay = math_("MULTIPLY", m3.outputs[0])
     node_key(inlay.inputs[1], 1, 0.0)
-    node_key(inlay.inputs[1], 128, 0.0)
-    node_key(inlay.inputs[1], 136, 40.0)
-    node_key(inlay.inputs[1], LAST, 26.0)
+    node_key(inlay.inputs[1], 124, 0.0)
+    node_key(inlay.inputs[1], 132, 60.0)
+    node_key(inlay.inputs[1], LAST, 40.0)
     total = math_("ADD", edge.outputs[0], inlay.outputs[0])
     t_.links.new(total.outputs[0], pb.inputs["Emission Strength"])
     pb.inputs["Emission Color"].default_value = (1.0, 0.7, 0.32, 1)
@@ -343,13 +343,13 @@ cm.use_nodes = True
 cp = cm.node_tree.nodes["Principled BSDF"]
 cp.inputs["Roughness"].default_value = 0.5
 cp.inputs["Metallic"].default_value = 0.6
-cp.inputs["Emission Color"].default_value = (0.45, 1.0, 0.9, 1)
+cp.inputs["Emission Color"].default_value = (1.0, 0.86, 0.62, 1)
 node_key(cp.inputs["Base Color"], 1, (0.06, 0.07, 0.07, 1))
 node_key(cp.inputs["Base Color"], 118, (0.06, 0.07, 0.07, 1))
 node_key(cp.inputs["Base Color"], 140, (0.45, 0.33, 0.2, 1))
 node_key(cp.inputs["Emission Strength"], 1, 0.0)
 node_key(cp.inputs["Emission Strength"], 112, 0.0)
-node_key(cp.inputs["Emission Strength"], 124, 70.0)
+node_key(cp.inputs["Emission Strength"], 124, 120.0)
 node_key(cp.inputs["Emission Strength"], 145, 0.0)
 
 # Fracture: ~110 cells over the surface (seeds on faces, by area); every face joins its
@@ -480,13 +480,14 @@ trk.track_axis = "TRACK_NEGATIVE_Z"
 trk.up_axis = "UP_Y"
 cam_data.dof.focus_object = target
 shots = [
-    (1, (4.5, -30, -17), (0, 0, -9.5)),
-    (45, (5.5, -24, -9), (0, 0, -5)),
-    (82, (5.0, -19, -1), (0, 0, 1.5)),
-    (112, (-3.6, -14, 5.2), (0, 0, 6.3)),
-    (126, (-2.2, -11.2, 7.2), (0, 0, 7.3)),
-    (152, (-0.5, -6.6, 7.0), (0, 0, 7.6)),
-    (178, (1.2, -12, 10.5), (0, 0, 13.5)),
+    (1, (3.2, -16, -12.5), (0, 0, -8.5)),
+    (45, (3.8, -13.5, -6), (0, 0, -3.8)),
+    (82, (3.6, -13, 0.2), (0, 0, 2.0)),
+    (112, (-3.2, -13, 5.0), (0, 0, 6.2)),
+    (126, (-2.4, -11.4, 6.4), (0, 0, 6.4)),
+    (142, (-0.9, -8.6, 4.4), (0, 0, 5.2)),
+    (158, (-0.4, -7.0, 7.6), (0, 0, 8.1)),
+    (180, (1.2, -12, 10.5), (0, 0, 13.5)),
     (LAST, (0.5, -12, 16.0), (0, 0, 22.5)),
 ]
 for f, c, l in shots:
@@ -519,9 +520,9 @@ rl = ct.nodes.new("CompositorNodeRLayers")
 glare = ct.nodes.new("CompositorNodeGlare")
 glare.glare_type = "FOG_GLOW"
 glare.quality = "HIGH"
-glare.threshold = 1.2
+glare.threshold = 0.9
 glare.size = 8
-glare.mix = -0.55
+glare.mix = -0.4
 comp = ct.nodes.new("CompositorNodeComposite")
 ct.links.new(rl.outputs["Image"], glare.inputs["Image"])
 ct.links.new(glare.outputs["Image"], comp.inputs["Image"])
