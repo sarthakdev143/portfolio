@@ -45,3 +45,4 @@ package-lock.json
 
 # Downloaded models for the Blender renders
 scripts/blender/.cache/
+scripts/plates/.cache/

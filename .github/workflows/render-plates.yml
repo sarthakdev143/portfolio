@@ -1,0 +1,63 @@
+# Renders the sections' backdrops (scripts/plates/plate.py) in Blender on GitHub's runners,
+# one job per plate. scripts/plates/plates.json lists which plates to render and how.
+# Separate from the opening film's workflow, so neither ever cancels the other.
+name: Render plates
+
+on:
+  push:
+    branches: [feat/deep-dive]
+    paths:
+      - scripts/plates/**
+      - .github/workflows/render-plates.yml
+
+concurrency:
+  group: render-plates
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      plates: ${{ steps.p.outputs.plates }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/plates
+      - id: p
+        run: echo "plates=$(jq -c .plates scripts/plates/plates.json)" >> "$GITHUB_OUTPUT"
+
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        plate: ${{ fromJSON(needs.plan.outputs.plates) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries Blender needs, even headless
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 libegl1 > /dev/null
+      - uses: actions/cache@v4
+        with:
+          path: blender
+          key: blender-4.2.3-linux-x64
+      - name: Blender 4.2 LTS
+        run: |
+          if [ ! -x blender/blender ]; then
+            curl -sL https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz | tar -xJ
+            mv blender-4.2.3-linux-x64 blender
+          fi
+      - uses: actions/cache@v4
+        with:
+          path: scripts/plates/.cache
+          key: polyhaven-models-${{ matrix.plate }}-v1
+      - name: Render
+        run: |
+          cfg=scripts/plates/plates.json
+          ./blender/blender -b -P scripts/plates/plate.py -- --plate ${{ matrix.plate }} --res $(jq -r .res $cfg) --samples $(jq -r .samples $cfg) --out plates
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plate-${{ matrix.plate }}
+          path: plates
+          retention-days: 14
