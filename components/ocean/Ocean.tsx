@@ -77,7 +77,10 @@ function run(engine: OceanEngine) {
             }
         };
         const onDown = (e: PointerEvent) => {
-            if (engine.depth > 0.5) engine.rippleAt((e.clientX / window.innerWidth) * 2 - 1, -((e.clientY / window.innerHeight) * 2 - 1), 0.09);
+            const x = (e.clientX / window.innerWidth) * 2 - 1, y = -((e.clientY / window.innerHeight) * 2 - 1);
+            if (engine.depth > 0.5) engine.rippleAt(x, y, 0.09);
+            // Under water, a click (or tap) on the open scene sends a pulse of light.
+            else if (!(e.target as Element | null)?.closest?.("a, button, input, textarea, select, label, [role=tab], summary")) engine.pulse(x, y);
         };
         window.addEventListener("pointermove", onMove, { passive: true });
         window.addEventListener("pointerdown", onDown, { passive: true });

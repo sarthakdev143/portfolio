@@ -559,7 +559,7 @@ html:not([data-ocean="on"]) .dv-hero-clone {
 
 /* ── The editorial sections: About, More work, Experience, Proof, Contact ─────
    The featured projects' house style carried through: no boxes. A soft dark pool behind
-   the words (the radial of .dv-feat::before, a little wider) keeps them legible over a
+   the words (the radial of .dv-ch::before) keeps them legible over a
    bright plate, and small text carries a faint dark halo to hold up at the pool's rim.
    Hairline rules, mono for the small print, one aqua accent. Columns stay on the left
    so the scene's subjects (ruins, monuments, bottles) keep the right of the frame. */
@@ -596,7 +596,7 @@ html:not([data-ocean="on"]) .dv-hero-clone {
   background: radial-gradient(closest-side, rgba(1, 9, 15, 0.74), rgba(1, 9, 15, 0.6) 48%, rgba(1, 9, 15, 0.34) 76%, rgba(1, 9, 15, 0));
 }
 
-/* A hairline down the left that runs the full height on hover (as .dv-feat::after). */
+/* A hairline down the left that runs the full height on hover (as the chapters' index line). */
 .dv-ruled {
   padding-left: clamp(18px, 1.6vw, 28px);
 }
@@ -770,128 +770,396 @@ html:not([data-ocean="on"]) .dv-hero-clone {
   overflow-x: clip;
 }
 
-.dv-pair > .dv-feat:nth-child(2) {
-  margin-top: clamp(80px, 16vh, 210px);
+.dv-pair > .dv-ch:nth-child(2) {
+  margin-top: clamp(140px, 28vh, 320px);
 }
 
-.dv-feat {
+/* A project as a chapter title over the scene: no card, a soft pool of shadow behind
+   the words so the ocean stays in view round them. */
+.dv-ch {
   position: relative;
   display: grid;
-  gap: 18px;
-  padding-left: clamp(18px, 1.6vw, 28px);
+  gap: 22px;
+  align-content: start;
 }
 
-/* A soft shadow behind the words instead of a card: the ocean stays in view round it. */
-.dv-feat::before {
+.dv-ch::before {
   content: "";
   position: absolute;
-  inset: -12% -18% -10% -22%;
+  inset: -14% -20% -12% -24%;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(closest-side, rgba(1, 9, 15, 0.7), rgba(1, 9, 15, 0.46) 60%, rgba(1, 9, 15, 0) 100%);
+  background: radial-gradient(closest-side, rgba(1, 9, 15, 0.72), rgba(1, 9, 15, 0.48) 60%, rgba(1, 9, 15, 0) 100%);
 }
 
-/* A hairline down the left that runs the full height on hover. */
-.dv-feat::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 4px;
-  bottom: 0;
-  width: 1px;
-  background: linear-gradient(180deg, var(--dv-aqua), rgba(127, 243, 222, 0.14) 45%, rgba(127, 243, 222, 0));
-  transform-origin: top;
-  transform: scaleY(0.4);
-  transition: transform 900ms var(--dv-ease);
-}
-
-.dv-feat:hover::after,
-.dv-feat:focus-within::after {
-  transform: scaleY(1);
-}
-
-.dv-feat-index {
+.dv-ch-index {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 14px;
   margin: 0;
   font: 500 12px/1 var(--font-mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--dv-faint);
+}
+
+.dv-ch-index span {
+  color: var(--dv-aqua);
+}
+
+.dv-ch-index i {
+  width: 56px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--dv-aqua), rgba(127, 243, 222, 0.15));
+  transform-origin: left;
+}
+
+.dv-ch-name {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(64px, 8.4vw, 150px);
+  font-stretch: 68%;
+  line-height: 0.86;
+  letter-spacing: -0.028em;
+  text-shadow: 0 2px 34px rgba(0, 0, 0, 0.38);
+}
+
+/* The name rises out of a mask; the wrapper clips, the line moves. */
+.dv-ch-name span {
+  display: inline-block;
+  padding-bottom: 0.06em;
+}
+
+.dv-ch-what {
+  margin: 0;
+  max-width: 30ch;
+  font-size: clamp(20px, 1.6vw, 26px);
+  line-height: 1.38;
+  color: var(--dv-ink);
+  text-wrap: pretty;
+}
+
+.dv-ch-why {
+  margin: 0;
+  max-width: 44ch;
+  font-size: 16px;
+  line-height: 1.62;
+  color: var(--dv-dim);
+  text-wrap: pretty;
+}
+
+.dv-ch-why b {
+  display: block;
+  margin-bottom: 8px;
+  font: 500 11.5px/1 var(--font-mono);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--dv-faint);
 }
 
-.dv-feat-index span {
-  color: var(--dv-aqua);
+.dv-ch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 28px;
+  margin-top: 6px;
 }
 
-.dv-feat-name {
-  margin: 0 0 4px;
-  font-weight: 780;
-  font-size: clamp(54px, 6.4vw, 108px);
-  font-stretch: 70%;
-  line-height: 0.88;
-  letter-spacing: -0.02em;
-  text-shadow: 0 2px 30px rgba(0, 0, 0, 0.35);
-}
-
-.dv-feat-what {
-  margin: 0;
-  max-width: 32ch;
-  font-size: clamp(19px, 1.45vw, 23px);
-  line-height: 1.42;
+/* The way in: a pill that fills with light from the left, its plus turning to an arrow. */
+.dv-ch-open {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  padding: 15px 20px 15px 24px;
+  border: 1px solid rgba(127, 243, 222, 0.5);
+  border-radius: 999px;
+  background: rgba(2, 14, 22, 0.55);
   color: var(--dv-ink);
-  text-wrap: pretty;
-}
-
-.dv-feat-why {
-  margin: 0;
-  max-width: 46ch;
-  font-size: 15.5px;
-  line-height: 1.62;
-  color: var(--dv-dim);
-}
-
-.dv-feat-why b {
-  display: block;
-  margin-bottom: 6px;
-  font: 500 11.5px/1 var(--font-mono);
-  letter-spacing: 0.14em;
+  font: 500 12px/1 var(--font-mono);
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--dv-faint);
+  cursor: pointer;
+  overflow: hidden;
+  isolation: isolate;
+  transition: color 420ms var(--dv-ease), border-color 420ms var(--dv-ease);
 }
 
-.dv-feat-proof {
+.dv-ch-open::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--dv-aqua);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 520ms var(--dv-ease);
+}
+
+.dv-ch-open i,
+.dv-sheet-close i {
+  position: relative;
+  width: 14px;
+  height: 14px;
+}
+
+.dv-ch-open i::before,
+.dv-ch-open i::after,
+.dv-sheet-close i::before,
+.dv-sheet-close i::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 1.5px;
+  margin-top: -0.75px;
+  background: currentColor;
+  transition: transform 420ms var(--dv-ease);
+}
+
+.dv-ch-open i::after {
+  transform: rotate(90deg);
+}
+
+.dv-ch-open:hover,
+.dv-ch-open:focus-visible {
+  color: #03121b;
+  border-color: var(--dv-aqua);
+}
+
+.dv-ch-open:hover::before,
+.dv-ch-open:focus-visible::before {
+  transform: none;
+}
+
+.dv-ch-open:hover i::before,
+.dv-ch-open:focus-visible i::before {
+  transform: rotate(45deg) translateX(3px);
+  transform-origin: right;
+}
+
+.dv-ch-open:hover i::after,
+.dv-ch-open:focus-visible i::after {
+  transform: rotate(-45deg) translateX(3px);
+  transform-origin: right;
+}
+
+.dv-ch-open:active {
+  transform: scale(0.97);
+}
+
+/* ── The case panel ── */
+
+.dv-sheet-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 58;
+  background: rgba(1, 6, 10, 0.6);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 520ms var(--dv-ease);
+}
+
+.dv-sheet {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 59;
   display: grid;
-  margin: 2px 0 0;
+  align-content: start;
+  gap: 30px;
+  width: min(640px, 100vw);
+  padding: clamp(22px, 3.4vw, 52px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: rgb(3, 12, 19);
+  border-left: 1px solid var(--dv-line);
+  box-shadow: -40px 0 90px rgba(0, 5, 10, 0.55);
+  visibility: hidden;
+  transform: translate3d(102%, 0, 0);
+  transition: transform 760ms var(--dv-ease), visibility 0s linear 760ms;
+}
+
+.dv-ch[data-open] .dv-sheet-veil {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.dv-ch[data-open] .dv-sheet {
+  visibility: visible;
+  transform: none;
+  transition: transform 760ms var(--dv-ease), visibility 0s;
+}
+
+.dv-ch[data-open] .dv-sheet > * {
+  animation: dv-sheet-in 760ms var(--dv-ease) both;
+}
+
+.dv-ch[data-open] .dv-sheet > :nth-child(2) { animation-delay: 90ms; }
+.dv-ch[data-open] .dv-sheet > :nth-child(3) { animation-delay: 160ms; }
+.dv-ch[data-open] .dv-sheet > :nth-child(4) { animation-delay: 230ms; }
+.dv-ch[data-open] .dv-sheet > :nth-child(5) { animation-delay: 300ms; }
+
+@keyframes dv-sheet-in {
+  from {
+    opacity: 0;
+    transform: translate3d(40px, 0, 0);
+  }
+}
+
+/* While a panel is open the page holds still and the header steps aside. */
+html[data-sheet] {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+html[data-sheet] .dv-header {
+  transform: translateY(-110%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dv-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.dv-sheet-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--dv-line);
+  border-radius: 999px;
+  background: none;
+  color: var(--dv-ink);
+  font: 500 12px/1 var(--font-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 300ms var(--dv-ease);
+}
+
+.dv-sheet-close i::before {
+  transform: rotate(45deg);
+}
+
+.dv-sheet-close i::after {
+  transform: rotate(-45deg);
+}
+
+.dv-sheet-close:hover,
+.dv-sheet-close:focus-visible {
+  border-color: var(--dv-aqua);
+}
+
+.dv-sheet-close:hover i::before,
+.dv-sheet-close:focus-visible i::before {
+  transform: rotate(135deg);
+}
+
+.dv-sheet-close:hover i::after,
+.dv-sheet-close:focus-visible i::after {
+  transform: rotate(45deg);
+}
+
+.dv-sheet-name {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(48px, 5.4vw, 84px);
+  font-stretch: 68%;
+  line-height: 0.88;
+  letter-spacing: -0.024em;
+}
+
+.dv-sheet-proof {
+  display: grid;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.dv-feat-proof li {
-  padding: 11px 0;
+.dv-sheet-proof li {
+  padding: 14px 0;
   border-top: 1px solid var(--dv-line);
-  font: 500 13px/1.3 var(--font-mono);
-  letter-spacing: 0.06em;
+  font: 500 14px/1.3 var(--font-mono);
+  letter-spacing: 0.05em;
   color: var(--dv-ink);
 }
 
-.dv-feat-proof li:last-child {
+.dv-sheet-proof li:last-child {
   border-bottom: 1px solid var(--dv-line);
 }
 
-.dv-feat-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 26px;
-  margin: 4px 0 0;
+.dv-sheet-tech {
+  margin: 0;
+  font: 500 12px/1.6 var(--font-mono);
+  letter-spacing: 0.04em;
+  color: var(--dv-dim);
 }
 
-.dv-feat-tech {
-  margin: 0;
-  font: 500 11.5px/1.5 var(--font-mono);
-  letter-spacing: 0.04em;
+.dv-sheet-tech b {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
   color: var(--dv-faint);
+}
+
+/* The chapter enters as it scrolls in (compositor-driven, where supported): the hairline
+   draws, the name rises out of its mask, then the words follow. Never on the article
+   itself: a transform there would capture the fixed panel inside it. */
+@keyframes dv-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes dv-mask {
+  from {
+    transform: translate3d(0, 0.9em, 0);
+    opacity: 0;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .dv-ch-name {
+      overflow: clip;
+      overflow-clip-margin: 0.12em;
+    }
+
+    .dv-ch-index i {
+      animation: dv-draw linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 90%;
+    }
+
+    .dv-ch-name span {
+      animation: dv-mask linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 100%;
+    }
+
+    .dv-ch-what {
+      animation: dv-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 10% entry 100%;
+    }
+
+    .dv-ch-why,
+    .dv-ch-actions {
+      animation: dv-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 20% entry 100%;
+    }
+  }
 }
 
 /* Toys */
@@ -2131,11 +2399,15 @@ html:not([data-ocean="on"]) .dv-hero-clone {
     padding-left: 40px;
   }
 
-  .dv-pair > .dv-feat:nth-child(2) {
-    margin-top: 12vh;
+  .dv-pair > .dv-ch:nth-child(2) {
+    margin-top: 14vh;
   }
 
-  .dv-feat::before,
+  .dv-ch-name {
+    font-size: clamp(58px, 17vw, 96px);
+  }
+
+  .dv-ch::before,
   .dv-shade::before {
     inset: -6% -8%;
   }
@@ -2145,12 +2417,18 @@ html:not([data-ocean="on"]) .dv-hero-clone {
   .dv-hint::before,
   .dv-reel-caption span,
   .dv-bottle-note,
-  .dv-jobs li[data-lit] .dv-job-node::after {
+  .dv-jobs li[data-lit] .dv-job-node::after,
+  .dv-ch[data-open] .dv-sheet > * {
     animation: none;
   }
 
   .dv-header,
-  .dv-feat::after,
+  .dv-ch-open,
+  .dv-ch-open::before,
+  .dv-ch-open i::before,
+  .dv-ch-open i::after,
+  .dv-sheet,
+  .dv-sheet-veil,
   .dv-ruled::after,
   .dv-more li::after,
   .dv-bottles li::after,

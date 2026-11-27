@@ -65,6 +65,8 @@ export class OceanEngine {
     /** Set by the page while the camera rises back to the surface after the last stop:
      *  that's open water, no plates. */
     ascending = false;
+    private pulsePos = new THREE.Vector3();
+    private pulseAt = -100;
     private start = performance.now();
     private last = performance.now();
     private frames: number[] = [];
@@ -922,10 +924,10 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.36 * 
             this.hemi.groundColor.set("#0b2a3a");
         }
 
-        // The visitor's light, in the shallows by the ruins.
-        const nearAbout = 1 - THREE.MathUtils.smoothstep(Math.abs(d - DEPTHS.about), 4, 9);
-        this.torch.intensity = 260 * nearAbout;
-        if (nearAbout > 0.01) {
+        // The visitor's light: wherever they point, under water, the scene is lit.
+        const underwater = THREE.MathUtils.smoothstep(-d, 1.5, 5);
+        this.torch.intensity = 260 * underwater;
+        if (underwater > 0.01) {
             this.raycaster.setFromCamera(this.look, this.camera);
             const r = this.raycaster.ray;
             const tz = (-12 - r.origin.z) / r.direction.z;
@@ -934,7 +936,7 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.36 * 
             this.torch.target.updateMatrixWorld();
         }
 
-        this.updatePlates(d);
+        this.updatePlates(d, t);
 
         if (!this.preloading && t > 2.5) {
             this.preloading = true;
@@ -1057,7 +1059,14 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.36 * 
      * glide, freed once far away. While a plate is up it replaces its section's own
      * static scenery; live things (the shark, the fish) stay.
      */
-    private updatePlates(d: number) {
+    /** A pulse of light from where the visitor clicked (under water). */
+    pulse(ndcX: number, ndcY: number) {
+        this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+        this.pulsePos.copy(this.raycaster.ray.origin).addScaledVector(this.raycaster.ray.direction, 14);
+        this.pulseAt = this.now();
+    }
+
+    private updatePlates(d: number, t: number) {
         let fade = 0;
         let lead = Infinity;
         // Phones get plates rendered from their own (narrow) pose.
@@ -1095,6 +1104,8 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.36 * 
             // On the way back up only the last stop's plate shows, fading as it falls away.
             const f = p.update(this.ascending && depth !== DEEPEST ? Infinity : d, this.camera, this.ascending ? 1.6 : reachOf(depth));
             p.light(this.torch.position, torchDir, this.torch.intensity / 260, this.relicLamp.position, this.relicLamp.color, this.relicLamp.intensity / 108);
+            const age = t - this.pulseAt;
+            p.animate(t, this.u.uLight.value, this.bufSize, this.pulsePos, age < 4 ? age : -1);
             if (f > fade) lead = depth;
             fade = Math.max(fade, f);
         }

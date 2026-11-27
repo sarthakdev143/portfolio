@@ -43,16 +43,56 @@ uniform vec3 uTorchDir;
 uniform float uTorch;
 uniform vec3 uLampPos;
 uniform vec3 uLamp;
+uniform float uTime;
+uniform float uLight;
+uniform vec2 uRes;
+uniform vec3 uPulsePos;
+uniform float uPulseT;
 varying vec2 vUv;
 varying float vFar;
 varying float vEdge;
 varying vec3 vWorld;
+
+// Light through a rippling surface, as it falls on the ground: a bright moving web.
+// (The well-known tileable water-caustic iteration, four rounds.)
+float caustic(vec2 uv, float time) {
+  vec2 p = mod(uv * 6.28318, 6.28318) - 250.0;
+  vec2 i = p;
+  float c = 1.0;
+  float inten = 0.005;
+  for (int n = 0; n < 4; n++) {
+    float t = time * (1.0 - (3.5 / float(n + 1)));
+    i = p + vec2(cos(t - i.x) + sin(t + i.y), sin(t - i.y) + cos(t + i.x));
+    c += 1.0 / length(vec2(p.x / (sin(i.x + t) / inten), p.y / (cos(i.y + t) / inten)));
+  }
+  c /= 4.0;
+  c = 1.17 - pow(c, 1.4);
+  return pow(abs(c), 8.0);
+}
+
 void main() {
-  vec3 c = texture2D(uMap, vUv).rgb;
+  // The water between us and the picture is never still: a faint refraction shimmer.
+  vec2 wob = vec2(sin(vUv.y * 38.0 + uTime * 1.1), cos(vUv.x * 31.0 + uTime * 0.9)) * 0.0012;
+  vec3 c = texture2D(uMap, vUv + wob).rgb;
   // Live light on the rendered stone: the visitor's torch (a warm cone) and the relic's
   // lamp (a cyan glow), shaded by the surface the picture's depth describes.
   vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
   if (dot(n, cameraPosition - vWorld) < 0.0) n = -n;
+  // Caustics crawl over whatever faces the surface, strongest in the shallows.
+  float up = smoothstep(0.1, 0.8, n.y) * (1.0 - 0.7 * vFar);
+  float cs = caustic(vWorld.xz * 0.07, uTime * 0.42);
+  c += c * min(cs, 1.6) * up * (1.0 + 2.4 * uLight);
+  // Slanted shafts drifting through the open water, brighter near the top.
+  vec2 sp = gl_FragCoord.xy / uRes;
+  float sx = sp.x + sp.y * 0.32;
+  float rays = (0.5 + 0.5 * sin(sx * 19.0 + uTime * 0.12)) * (0.5 + 0.5 * sin(sx * 7.3 - uTime * 0.08 + 1.3));
+  c += vec3(0.38, 0.78, 0.86) * pow(rays, 3.0) * smoothstep(0.15, 1.0, sp.y) * (0.25 + 0.75 * vFar) * (0.05 + 0.1 * uLight);
+  // A pulse sent by a click: a ring of cyan light sweeping out over the stone.
+  if (uPulseT >= 0.0) {
+    float r = distance(vWorld, uPulsePos);
+    float ring = exp(-pow((r - uPulseT * 11.0) / 0.7, 2.0)) * exp(-uPulseT * 1.1) * smoothstep(0.0, 0.25, uPulseT);
+    c += c * vec3(0.4, 1.6, 1.4) * ring * (0.3 + 0.7 * max(dot(n, normalize(uPulsePos - vWorld)), 0.0)) * 1.3;
+  }
   vec3 tl = uTorchPos - vWorld;
   float td = length(tl);
   tl /= td;
@@ -151,6 +191,11 @@ export class Plate {
                 uTorch: { value: 0 },
                 uLampPos: { value: new THREE.Vector3() },
                 uLamp: { value: new THREE.Vector3() },
+                uTime: { value: 0 },
+                uLight: { value: 0.5 },
+                uRes: { value: new THREE.Vector2(1, 1) },
+                uPulsePos: { value: new THREE.Vector3() },
+                uPulseT: { value: -1 },
             },
             vertexShader: VERT,
             fragmentShader: FRAG,
@@ -237,6 +282,16 @@ export class Plate {
     /** The picture itself (so it can go up to the GPU before it's needed). */
     get texture(): THREE.Texture {
         return this.mat.uniforms.uMap.value as THREE.Texture;
+    }
+
+    /** The water's clock and light, the drawing size, and the latest pulse (age < 0: none). */
+    animate(time: number, light: number, res: THREE.Vector2, pulsePos: THREE.Vector3, pulseAge: number) {
+        const u = this.mat.uniforms;
+        u.uTime.value = time;
+        u.uLight.value = light;
+        u.uRes.value.copy(res);
+        u.uPulsePos.value.copy(pulsePos);
+        u.uPulseT.value = pulseAge;
     }
 
     /** The live lights that should show on the picture. */

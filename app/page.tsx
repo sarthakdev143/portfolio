@@ -3,6 +3,7 @@ import Intro from "@/components/dive/Intro";
 import Header from "@/components/dive/Header";
 import HoldToDive from "@/components/dive/HoldToDive";
 import Carvings from "@/components/dive/Carvings";
+import Feature from "@/components/dive/Feature";
 import ContactPanel from "@/components/dive/ContactPanel";
 import { Bottles, JobList, MoreList } from "@/components/dive/Linked";
 import { FlyoverToy, ReelToy, ScoutToy, WardenToy } from "@/components/dive/Toys";
@@ -50,40 +51,6 @@ function HeroBody({ clone = false }: { clone?: boolean }) {
     );
 }
 
-/** A featured project: the name, what it does in one plain sentence, why it matters, the
- *  results, something to play with, and where to go next. No card: the ocean shows
- *  around it, behind a soft shadow that keeps the words legible. */
-function Feature({ p, n }: { p: Featured; n: number }) {
-    return (
-        <article className="dv-feat" aria-labelledby={`p-${p.id}`}>
-            <p className="dv-feat-index">
-                <span>{String(n).padStart(2, "0")}</span> {p.kind}
-            </p>
-            <h3 id={`p-${p.id}`} className="dv-feat-name">
-                {p.name}
-            </h3>
-            <p className="dv-feat-what">{p.what}</p>
-            <p className="dv-feat-why">
-                <b>Why it matters</b> {p.problem}
-            </p>
-            <ul className="dv-feat-proof" aria-label="Results">
-                {p.proof.map((x) => (
-                    <li key={x}>{x}</li>
-                ))}
-            </ul>
-            {TOYS[p.id]()}
-            <p className="dv-feat-links">
-                {p.links.map((l) => (
-                    <a key={l.href} className="dv-link" href={l.href} {...(l.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
-                        {l.label} {l.href.startsWith("http") ? "↗" : "→"}
-                    </a>
-                ))}
-            </p>
-            <p className="dv-feat-tech">{p.tech.join(" · ")}</p>
-        </article>
-    );
-}
-
 /** The opening film (rendered by scripts/blender/intro.py on GitHub Actions; see .github/workflows). */
 const FILM = { webm: "/intro/intro.webm", mp4: "/intro/intro.mp4", poster: "/intro/intro-poster.jpg" };
 
@@ -128,13 +95,13 @@ export default function Home() {
                 </section>
 
                 <section className="dv-sec dv-pair" data-depth={DEPTHS.pair1} aria-label="OSS-Scout and Doomscroller">
-                    <Feature p={FEATURED[0]} n={1} />
-                    <Feature p={FEATURED[1]} n={2} />
+                    <Feature p={FEATURED[0]} n={1} toy={TOYS[FEATURED[0].id]()} />
+                    <Feature p={FEATURED[1]} n={2} toy={TOYS[FEATURED[1].id]()} />
                 </section>
 
                 <section className="dv-sec dv-pair" data-depth={DEPTHS.pair2} aria-label="Unkneel and Toolwarden">
-                    <Feature p={FEATURED[2]} n={3} />
-                    <Feature p={FEATURED[3]} n={4} />
+                    <Feature p={FEATURED[2]} n={3} toy={TOYS[FEATURED[2].id]()} />
+                    <Feature p={FEATURED[3]} n={4} toy={TOYS[FEATURED[3].id]()} />
                 </section>
 
                 <section id="more" className="dv-sec dv-more-sec" data-depth={DEPTHS.more} aria-labelledby="more-title">
