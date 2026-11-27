@@ -1,9 +1,9 @@
 # scripts/blender/intro.py
 # The opening film, rendered offline in Blender (Cycles) on GitHub Actions:
-# deep water, shafts of light from a moving surface, the shattered fragments of a
-# classical marble bust (a sea god) rising out of the dark and locking back together,
-# its cracks flaring with light as it completes, the trident rising beside him, and
-# the camera climbing to the bright surface, where the live site takes over.
+# deep water, shafts of light from a moving surface, the shattered fragments of the sea
+# god's bronze trident rising out of the dark and locking back together,
+# its cracks flaring with light as it completes; healed, it glows and rises, and the
+# camera follows it up to the bright surface, where the live site takes over.
 #
 #   blender -b -P scripts/blender/intro.py -- --start 1 --end 210 --out /tmp/frames \
 #       [--res 1280x720] [--samples 48] [--stills 1,45,90,130,170,205] [--look '{"exposure": -0.5}']
@@ -48,7 +48,6 @@ LOOK.update(json.loads(args.look or "{}"))
 print("look:", json.dumps(LOOK), flush=True)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-BUST_CACHE = os.path.join(ROOT, "scripts", "blender", ".cache", "marble_bust_01")
 FPS, LAST = 30, 210
 random.seed(26)
 
@@ -228,62 +227,150 @@ surf.data.materials.append(sm)
 for attr in ("visible_shadow", "visible_diffuse", "visible_glossy", "visible_transmission", "visible_volume_scatter"):
     setattr(surf, attr, False)
 
-# ── The statue: a classical marble bust, the sea god ───────────────────────────
-# Poly Haven's "Marble Bust 01" (CC0, photoscanned), fetched once and cached.
-def fetch_bust():
-    import urllib.request
-    gl = os.path.join(BUST_CACHE, "marble_bust_01_2k.gltf")
-    if os.path.exists(gl):
-        return gl
-    get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "portfolio-film-render/1.0"}), timeout=60)
-    g = json.load(get("https://api.polyhaven.com/files/marble_bust_01"))["gltf"]["2k"]["gltf"]
-    for rel, f in [("marble_bust_01_2k.gltf", g)] + list(g["include"].items()):
-        dst = os.path.join(BUST_CACHE, rel)
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        with open(dst, "wb") as fh:
-            fh.write(get(f["url"]).read())
-    return gl
+# ── The hero: the sea god's trident ─────────────────────────────────────────────
+# Built here, not downloaded: a fluted, twisting shaft with bronze collars and a
+# pommel, a curved crossbar, and three barbed prongs. Aged bronze with verdigris.
+def tube(points, radius, name):
+    """A smooth bevelled tube along a path (capped), as a mesh."""
+    cu = bpy.data.curves.new(name, "CURVE")
+    cu.dimensions = "3D"
+    cu.bevel_depth = radius
+    cu.bevel_resolution = 6
+    cu.use_fill_caps = True
+    sp = cu.splines.new("POLY")
+    sp.points.add(len(points) - 1)
+    for p_, (x, y, z) in zip(sp.points, points):
+        p_.co = (x, y, z, 1)
+    ob = bpy.data.objects.new(name, cu)
+    sc.collection.objects.link(ob)
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.convert(target="MESH")
+    return bpy.context.view_layer.objects.active
 
-bpy.ops.object.select_all(action="DESELECT")
-bpy.ops.import_scene.gltf(filepath=fetch_bust())
-meshes = [o for o in bpy.context.selected_objects if o.type == "MESH"]
-for o in bpy.context.selected_objects:
-    if o.type != "MESH":
-        o.select_set(False)
-bpy.context.view_layer.objects.active = meshes[0]
-if len(meshes) > 1:
+def build_trident():
+    parts = []
+    # The shaft: 12.6 long, eight flutes twisting round it, tapering toward the head.
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.2, depth=12.6, location=(0, 0, -1.9))
+    sh = bpy.context.object
+    bm = bmesh.new()
+    bm.from_mesh(sh.data)
+    vertical = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) > 1.0]
+    bmesh.ops.subdivide_edges(bm, edges=vertical, cuts=90, use_grid_fill=False)
+    for v in bm.verts:
+        ang = math.atan2(v.co.y, v.co.x)
+        t = (v.co.z + 6.3) / 12.6
+        k = (1 - 0.075 * (0.5 + 0.5 * math.cos(8 * ang + v.co.z * 1.4))) * (1 - 0.12 * t)
+        v.co.x *= k
+        v.co.y *= k
+    bm.to_mesh(sh.data)
+    bm.free()
+    parts.append(sh)
+    for z in (-6.6, -2.0, 2.6, 4.4):
+        bpy.ops.mesh.primitive_torus_add(location=(0, 0, z), major_radius=0.25, minor_radius=0.058, major_segments=48, minor_segments=12)
+        parts.append(bpy.context.object)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=0.3, location=(0, 0, -8.35))
+    parts.append(bpy.context.object)
+    bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=0.24, radius2=0.0, depth=0.55, location=(0, 0, -8.85), rotation=(math.pi, 0, 0))
+    parts.append(bpy.context.object)
+    # The head: a flared socket, a crossbar curving up at its ends, three prongs.
+    bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=0.24, radius2=0.36, depth=0.75, location=(0, 0, 4.8))
+    parts.append(bpy.context.object)
+    bar = [(x, 0, 5.15 + 0.38 * (x / 1.6) ** 2) for x in [i / 10 * 3.2 - 1.6 for i in range(11)]]
+    parts.append(tube(bar, 0.15, "Crossbar"))
+    parts.append(tube([(0, 0, 5.1), (0, 0, 8.3)], 0.12, "Prong"))
+    for s in (-1, 1):
+        parts.append(tube([(s * 1.6, 0, 5.5), (s * 1.68, 0, 6.4), (s * 1.62, 0, 7.3), (s * 1.5, 0, 7.85)], 0.105, "Prong"))
+    # Spearheads, each with a pair of barbs.
+    for x, top, tilt in ((0.0, 8.3, 0.0), (-1.5, 7.85, -0.08), (1.5, 7.85, 0.08)):
+        bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=0.27, radius2=0.0, depth=1.05, location=(x + tilt * 3, 0, top + 0.5), rotation=(0, tilt, 0))
+        parts.append(bpy.context.object)
+        for s in (-1, 1):
+            bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=0.08, radius2=0.0, depth=0.5, location=(x + s * 0.24, 0, top + 0.12), rotation=(0, -s * 2.5, 0))
+            parts.append(bpy.context.object)
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in parts:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
     bpy.ops.object.join()
-statue = bpy.context.view_layer.objects.active
-statue.parent = None
-bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-# Stand it at the origin, 14 units tall (the camera's framing is built round that).
-H = 14.0
+    ob = bpy.context.object
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    bpy.ops.object.shade_smooth()
+    return ob
+
+def bronze_mat():
+    """Aged bronze, verdigris in its hollows; a warm glow along its edges, keyed."""
+    m = bpy.data.materials.new("Bronze")
+    m.use_nodes = True
+    t_ = m.node_tree
+    pb = t_.nodes["Principled BSDF"]
+    tc = t_.nodes.new("ShaderNodeTexCoord")
+    nz = t_.nodes.new("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value = 2.4
+    nz.inputs["Detail"].default_value = 10.0
+    t_.links.new(tc.outputs["Object"], nz.inputs["Vector"])
+    col = t_.nodes.new("ShaderNodeValToRGB")
+    col.color_ramp.elements[0].position = 0.44
+    col.color_ramp.elements[0].color = (0.6, 0.4, 0.2, 1)
+    col.color_ramp.elements[1].position = 0.62
+    col.color_ramp.elements[1].color = (0.2, 0.42, 0.36, 1)
+    t_.links.new(nz.outputs["Fac"], col.inputs["Fac"])
+    t_.links.new(col.outputs["Color"], pb.inputs["Base Color"])
+    met = t_.nodes.new("ShaderNodeMapRange")
+    met.inputs["From Min"].default_value = 0.44
+    met.inputs["From Max"].default_value = 0.62
+    met.inputs["To Min"].default_value = 1.0
+    met.inputs["To Max"].default_value = 0.35
+    t_.links.new(nz.outputs["Fac"], met.inputs["Value"])
+    t_.links.new(met.outputs["Result"], pb.inputs["Metallic"])
+    rough = t_.nodes.new("ShaderNodeMapRange")
+    rough.inputs["To Min"].default_value = 0.26
+    rough.inputs["To Max"].default_value = 0.62
+    t_.links.new(nz.outputs["Fac"], rough.inputs["Value"])
+    t_.links.new(rough.outputs["Result"], pb.inputs["Roughness"])
+    bn = t_.nodes.new("ShaderNodeTexNoise")
+    bn.inputs["Scale"].default_value = 40.0
+    t_.links.new(tc.outputs["Object"], bn.inputs["Vector"])
+    bump = t_.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.18
+    t_.links.new(bn.outputs["Fac"], bump.inputs["Height"])
+    t_.links.new(bump.outputs["Normal"], pb.inputs["Normal"])
+    lw = t_.nodes.new("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.35
+    edge = t_.nodes.new("ShaderNodeMath")
+    edge.operation = "POWER"
+    edge.inputs[1].default_value = 1.6
+    t_.links.new(lw.outputs["Facing"], edge.inputs[0])
+    glow = t_.nodes.new("ShaderNodeMath")
+    glow.operation = "MULTIPLY"
+    t_.links.new(edge.outputs["Value"], glow.inputs[0])
+    node_key(glow.inputs[1], 1, 0.0)
+    node_key(glow.inputs[1], 148, 0.0)
+    node_key(glow.inputs[1], 172, 7.0)
+    node_key(glow.inputs[1], LAST, 4.0)
+    t_.links.new(glow.outputs["Value"], pb.inputs["Emission Strength"])
+    pb.inputs["Emission Color"].default_value = (1.0, 0.8, 0.45, 1)
+    return m
+
+statue = build_trident()
 co = [v.co for v in statue.data.vertices]
-lo = Vector((min(c.x for c in co), min(c.y for c in co), min(c.z for c in co)))
-hi = Vector((max(c.x for c in co), max(c.y for c in co), max(c.z for c in co)))
-k = H / (hi.z - lo.z)
-mid = (lo + hi) / 2
-for v in statue.data.vertices:
-    v.co = (v.co - Vector((mid.x, mid.y, lo.z))) * k - Vector((0, 0, H / 2))
-statue.data.update()
-print(f"bust: {len(statue.data.polygons)} faces, {round((hi.x - lo.x) * k, 1)} x {round((hi.y - lo.y) * k, 1)} x {H}", flush=True)
+H = max(c.z for c in co) - min(c.z for c in co)
+print(f"trident: {len(statue.data.polygons)} faces, {round(H, 1)} tall", flush=True)
+mm = bronze_mat()
+statue.data.materials.append(mm)
 
-# Marble, a little translucent under the skin.
-mm = statue.data.materials[0]
-pr = next(n for n in mm.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-pr.inputs["Subsurface Weight"].default_value = 0.15
-pr.inputs["Subsurface Radius"].default_value = (0.6, 0.5, 0.4)
-
-# The broken edges: dark stone while the pieces fly, a flare of light along every seam
-# as they lock together, then healed to marble: the god is whole again.
+# The broken edges: dark metal while the pieces fly, a flare of light along every seam
+# as they lock together, then healed: the trident is whole again.
 cm = bpy.data.materials.new("Crack")
 cm.use_nodes = True
 cp = cm.node_tree.nodes["Principled BSDF"]
-cp.inputs["Roughness"].default_value = 0.6
+cp.inputs["Roughness"].default_value = 0.5
+cp.inputs["Metallic"].default_value = 0.6
 cp.inputs["Emission Color"].default_value = (0.45, 1.0, 0.9, 1)
-node_key(cp.inputs["Base Color"], 1, (0.08, 0.09, 0.09, 1))
-node_key(cp.inputs["Base Color"], 118, (0.08, 0.09, 0.09, 1))
-node_key(cp.inputs["Base Color"], 140, (0.62, 0.61, 0.57, 1))
+node_key(cp.inputs["Base Color"], 1, (0.06, 0.07, 0.07, 1))
+node_key(cp.inputs["Base Color"], 118, (0.06, 0.07, 0.07, 1))
+node_key(cp.inputs["Base Color"], 140, (0.45, 0.33, 0.2, 1))
 node_key(cp.inputs["Emission Strength"], 1, 0.0)
 node_key(cp.inputs["Emission Strength"], 112, 0.0)
 node_key(cp.inputs["Emission Strength"], 124, 24.0)
@@ -323,14 +410,14 @@ for k in range(len(seeds)):
     ob = bpy.data.objects.new(f"frag{k}", me)
     sc.collection.objects.link(ob)
     sol = ob.modifiers.new("Thick", "SOLIDIFY")
-    sol.thickness = 0.16
+    sol.thickness = 0.04
     sol.offset = -1.0
     sol.material_offset_rim = 1
     sol.use_rim = True
     pieces.append(ob)
 print(f"fragments: {len(pieces)}", flush=True)
 
-# Healed: once the pieces have locked in and the flare has died, the whole bust takes
+# Healed: once the pieces have locked in and the flare has died, the whole trident takes
 # their place (same mesh, same spot), and every seam is gone.
 SWAP = 141
 def shown_from(ob, frame, before):
@@ -345,6 +432,15 @@ def shown_from(ob, frame, before):
                 kp.interpolation = "CONSTANT"
 shown_from(statue, SWAP, True)
 
+# Then it rises toward the light, its head meeting the surface as the film ends.
+statue.keyframe_insert("location", frame=150)
+statue.location = (0, 0, 12.0)
+statue.keyframe_insert("location", frame=LAST)
+for fc in statue.animation_data.action.fcurves:
+    if fc.data_path == "location":
+        for kp in fc.keyframe_points:
+            kp.interpolation = "BEZIER"
+
 # Give each piece its own centre, then fly it in from the dark, lowest pieces first.
 for ob in pieces:
     bpy.context.view_layer.objects.active = ob
@@ -354,8 +450,8 @@ for ob in pieces:
     bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY", center="BOUNDS")
     ob.select_set(False)
     final = ob.location.copy()
-    height01 = (final.z + H / 2) / H
-    start = final + Vector((random.uniform(-16, 16), random.uniform(-8, 18), random.uniform(-34, -14)))
+    height01 = min(1.0, max(0.0, (final.z + H / 2) / H))
+    start = final + Vector((random.uniform(-14, 14), random.uniform(-8, 16), random.uniform(-30, -12)))
     f0 = int(10 + height01 * 58 + random.uniform(0, 12))
     f1 = f0 + int(random.uniform(30, 44))
     ob.location = start
@@ -372,42 +468,6 @@ for ob in pieces:
             kp.interpolation = "EXPO"
             kp.easing = "EASE_OUT"
     shown_from(ob, SWAP, False)
-
-# ── The trident, rising beside him ─────────────────────────────────────────────
-tm = bpy.data.materials.new("Bronze")
-tm.use_nodes = True
-tp = tm.node_tree.nodes["Principled BSDF"]
-tp.inputs["Base Color"].default_value = (0.42, 0.38, 0.26, 1)
-tp.inputs["Metallic"].default_value = 0.85
-tp.inputs["Roughness"].default_value = 0.38
-parts = []
-def cyl(r1, r2, depth, loc, rot=(0, 0, 0)):
-    bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=r1, radius2=r2, depth=depth, location=loc, rotation=rot)
-    parts.append(bpy.context.object)
-L = 16.0
-cyl(0.16, 0.13, L, (0, 0, L / 2))
-cyl(0.11, 0.11, 2.6, (0, 0, L + 0.2), (0, math.radians(90), 0))
-for x, tl in ((-1.25, 2.4), (0, 3.0), (1.25, 2.4)):
-    cyl(0.12, 0.05, tl, (x, 0, L + 0.2 + tl / 2))
-    cyl(0.22, 0.0, 0.8, (x, 0, L + 0.2 + tl + 0.4))
-bpy.ops.object.select_all(action="DESELECT")
-for o in parts:
-    o.select_set(True)
-bpy.context.view_layer.objects.active = parts[0]
-bpy.ops.object.join()
-trident = bpy.context.object
-trident.data.materials.append(tm)
-bpy.ops.object.shade_smooth()
-trident.rotation_euler = (0, math.radians(-6), 0)
-trident.location = (8.2, -3.0, -34)
-trident.keyframe_insert("location", frame=1)
-trident.keyframe_insert("location", frame=132)
-trident.location = (8.2, -3.0, -11.5)
-trident.keyframe_insert("location", frame=168)
-for fc in trident.animation_data.action.fcurves:
-    for kp in fc.keyframe_points:
-        kp.interpolation = "EXPO"
-        kp.easing = "EASE_OUT"
 
 # ── Marine snow and a few bubbles ──────────────────────────────────────────────
 sm2 = bpy.data.materials.new("Snow")
@@ -428,7 +488,7 @@ for k in range(900):
     s.visible_shadow = False
 speck.hide_render = True
 
-# ── The camera: up from the dark, round the statue as it forms, then rising away ──
+# ── The camera: up from the dark, round the trident as it forms, then up with it ──
 cam_data = bpy.data.cameras.new("Cam")
 cam_data.lens = 35
 cam_data.dof.use_dof = True
@@ -444,12 +504,13 @@ trk.track_axis = "TRACK_NEGATIVE_Z"
 trk.up_axis = "UP_Y"
 cam_data.dof.focus_object = target
 shots = [
-    (1, (5.0, -36, -16), (0, 0, -6)),
-    (55, (8.0, -27, -6), (0, 0, -1)),
-    (100, (-4.0, -24, 1.0), (0, 0, 1.0)),
-    (138, (0.0, -19, 3.0), (0, 0, 2.8)),
-    (170, (0.5, -16, 3.5), (0, -1, 1.5)),
-    (LAST, (0.0, -20, 19.0), (0, -1, -1.0)),
+    (1, (6.0, -36, -12), (0, 0, -2)),
+    (60, (7.0, -27, -2), (0, 0, 1)),
+    (105, (-4.5, -17, 4), (0, 0, 5)),
+    (132, (-1.5, -9.5, 7.6), (0, 0, 7.4)),
+    (160, (2.0, -11, 5.5), (0, 0, 6.8)),
+    (186, (1.0, -12, 11.0), (0, 0, 17)),
+    (LAST, (0.5, -11, 15.0), (0, 0, 21.2)),
 ]
 for f, c, l in shots:
     cam.location = c

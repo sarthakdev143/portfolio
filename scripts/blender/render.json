@@ -1,11 +1,11 @@
 {
-  "mode": "stills",
+  "mode": "full",
   "res": "1280x720",
   "samples": 16,
   "fps": 24,
   "frames": 168,
   "chunk": 14,
-  "stills": "60,124,150,185",
+  "stills": "60,132,160,196",
   "look": {
     "sun": 900000.0,
     "aniso": 0.4,
