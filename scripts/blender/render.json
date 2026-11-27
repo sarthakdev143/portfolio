@@ -1,7 +1,7 @@
 {
-  "mode": "stills",
-  "res": "1280x720",
-  "samples": 16,
+  "mode": "full",
+  "res": "640x360",
+  "samples": 8,
   "fps": 24,
   "frames": 168,
   "chunk": 14,

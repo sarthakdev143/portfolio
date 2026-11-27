@@ -290,9 +290,9 @@ def bronze_mat():
     lw.inputs["Blend"].default_value = 0.35
     edge = math_("MULTIPLY", math_("POWER", lw.outputs["Facing"], 1.6).outputs[0])
     node_key(edge.inputs[1], 1, 0.0)
-    node_key(edge.inputs[1], 148, 0.0)
-    node_key(edge.inputs[1], 172, 1.8)
-    node_key(edge.inputs[1], LAST, 1.3)
+    node_key(edge.inputs[1], 140, 0.0)
+    node_key(edge.inputs[1], 165, 1.4)
+    node_key(edge.inputs[1], LAST, 1.0)
     # Gold in the flutes (the valleys of the shaft's twist), filling from the pommel up.
     sep = t_.nodes.new("ShaderNodeSeparateXYZ")
     t_.links.new(vec, sep.inputs[0])
@@ -309,16 +309,16 @@ def bronze_mat():
     below = math_("LESS_THAN", z, 4.2)
     fill = math_("LESS_THAN", z, -7.0)
     node_key(fill.inputs[1], 1, -7.0)
-    node_key(fill.inputs[1], 146, -7.0)
-    node_key(fill.inputs[1], 172, 4.5)
+    node_key(fill.inputs[1], 130, -7.0)
+    node_key(fill.inputs[1], 158, 4.5)
     m1 = math_("MULTIPLY", line.outputs["Result"], on_shaft.outputs[0])
     m2 = math_("MULTIPLY", m1.outputs[0], math_("MULTIPLY", above.outputs[0], below.outputs[0]).outputs[0])
     m3 = math_("MULTIPLY", m2.outputs[0], fill.outputs[0])
     inlay = math_("MULTIPLY", m3.outputs[0])
     node_key(inlay.inputs[1], 1, 0.0)
-    node_key(inlay.inputs[1], 146, 0.0)
-    node_key(inlay.inputs[1], 152, 14.0)
-    node_key(inlay.inputs[1], LAST, 9.0)
+    node_key(inlay.inputs[1], 128, 0.0)
+    node_key(inlay.inputs[1], 136, 40.0)
+    node_key(inlay.inputs[1], LAST, 26.0)
     total = math_("ADD", edge.outputs[0], inlay.outputs[0])
     t_.links.new(total.outputs[0], pb.inputs["Emission Strength"])
     pb.inputs["Emission Color"].default_value = (1.0, 0.7, 0.32, 1)
@@ -349,8 +349,8 @@ node_key(cp.inputs["Base Color"], 118, (0.06, 0.07, 0.07, 1))
 node_key(cp.inputs["Base Color"], 140, (0.45, 0.33, 0.2, 1))
 node_key(cp.inputs["Emission Strength"], 1, 0.0)
 node_key(cp.inputs["Emission Strength"], 112, 0.0)
-node_key(cp.inputs["Emission Strength"], 124, 24.0)
-node_key(cp.inputs["Emission Strength"], 140, 0.0)
+node_key(cp.inputs["Emission Strength"], 124, 70.0)
+node_key(cp.inputs["Emission Strength"], 145, 0.0)
 
 # Fracture: ~110 cells over the surface (seeds on faces, by area); every face joins its
 # nearest seed.
@@ -386,7 +386,7 @@ for k in range(len(seeds)):
     ob = bpy.data.objects.new(f"frag{k}", me)
     sc.collection.objects.link(ob)
     sol = ob.modifiers.new("Thick", "SOLIDIFY")
-    sol.thickness = 0.04
+    sol.thickness = 0.08
     sol.offset = -1.0
     sol.material_offset_rim = 1
     sol.use_rim = True
@@ -409,7 +409,7 @@ def shown_from(ob, frame, before):
 shown_from(statue, SWAP, True)
 
 # Then it rises toward the light, its head meeting the surface as the film ends.
-statue.keyframe_insert("location", frame=150)
+statue.keyframe_insert("location", frame=160)
 statue.location = (0, 0, 12.0)
 statue.keyframe_insert("location", frame=LAST)
 for fc in statue.animation_data.action.fcurves:
@@ -427,20 +427,13 @@ for ob in pieces:
     ob.select_set(False)
     final = ob.location.copy()
     height01 = min(1.0, max(0.0, (final.z + H / 2) / H))
-    ang = random.uniform(0, 2 * math.pi)
-    rad = random.uniform(2.5, 8.5)
-    start = final + Vector((math.cos(ang) * rad, math.sin(ang) * rad * 0.8 + 1.5, random.uniform(-7, 3)))
-    f0 = int(12 + height01 * 56 + random.uniform(0, 12))
-    f1 = f0 + int(random.uniform(32, 46))
-    r0 = Vector((random.uniform(-2.5, 2.5), random.uniform(-2.5, 2.5), random.uniform(-2.5, 2.5)))
+    start = final + Vector((random.uniform(-12, 12), random.uniform(-6, 14), random.uniform(-32, -14)))
+    f0 = int(8 + height01 * 62 + random.uniform(0, 10))
+    f1 = f0 + int(random.uniform(30, 44))
     ob.location = start
-    ob.rotation_euler = r0
+    ob.rotation_euler = (random.uniform(-2.5, 2.5), random.uniform(-2.5, 2.5), random.uniform(-2.5, 2.5))
     for prop in ("location", "rotation_euler"):
         ob.keyframe_insert(prop, frame=1)
-    # Adrift until its turn: rising a little, slowly turning.
-    ob.location = start + Vector((random.uniform(-0.6, 0.6), random.uniform(-0.6, 0.6), random.uniform(0.4, 1.4)))
-    ob.rotation_euler = r0 + Vector((random.uniform(-0.9, 0.9), random.uniform(-0.9, 0.9), random.uniform(-0.9, 0.9)))
-    for prop in ("location", "rotation_euler"):
         ob.keyframe_insert(prop, frame=f0)
     ob.location = final
     ob.rotation_euler = (0, 0, 0)
@@ -448,11 +441,8 @@ for ob in pieces:
         ob.keyframe_insert(prop, frame=f1)
     for fc in ob.animation_data.action.fcurves:
         for kp in fc.keyframe_points:
-            if kp.co.x < 1.5:
-                kp.interpolation = "LINEAR"
-            else:
-                kp.interpolation = "QUART"
-                kp.easing = "EASE_IN_OUT"
+            kp.interpolation = "EXPO"
+            kp.easing = "EASE_OUT"
     shown_from(ob, SWAP, False)
 
 # ── Marine snow and a few bubbles ──────────────────────────────────────────────
@@ -490,13 +480,14 @@ trk.track_axis = "TRACK_NEGATIVE_Z"
 trk.up_axis = "UP_Y"
 cam_data.dof.focus_object = target
 shots = [
-    (1, (7.0, -25, 0.5), (0, 0, 2.0)),
-    (60, (6.0, -19.5, 3.5), (0, 0, 4.2)),
-    (105, (-4.0, -13.5, 6.2), (0, 0, 6.4)),
-    (132, (-1.4, -8.6, 8.4), (0, 0, 7.9)),
-    (160, (2.2, -10.5, 5.6), (0, 0, 6.6)),
-    (186, (1.0, -12, 11.0), (0, 0, 17)),
-    (LAST, (0.5, -11, 15.0), (0, 0, 21.2)),
+    (1, (4.5, -30, -17), (0, 0, -9.5)),
+    (45, (5.5, -24, -9), (0, 0, -5)),
+    (82, (5.0, -19, -1), (0, 0, 1.5)),
+    (112, (-3.6, -14, 5.2), (0, 0, 6.3)),
+    (126, (-2.2, -11.2, 7.2), (0, 0, 7.3)),
+    (152, (-0.5, -6.6, 7.0), (0, 0, 7.6)),
+    (178, (1.2, -12, 10.5), (0, 0, 13.5)),
+    (LAST, (0.5, -12, 16.0), (0, 0, 22.5)),
 ]
 for f, c, l in shots:
     cam.location = c
@@ -505,7 +496,7 @@ for f, c, l in shots:
     target.keyframe_insert("location", frame=f)
 # Rising away into the light: the last second washes out to white, which the site's own
 # flash picks up.
-sc.view_settings.keyframe_insert("exposure", frame=184)
+sc.view_settings.keyframe_insert("exposure", frame=192)
 sc.view_settings.exposure = LOOK["exposure"] + 3.2
 sc.view_settings.keyframe_insert("exposure", frame=LAST)
 for o in (cam, target):
@@ -521,6 +512,19 @@ if args.fps != FPS:
     sc.render.frame_map_old = LAST
     sc.render.frame_map_new = round(LAST * args.fps / FPS)
     sc.frame_end = sc.render.frame_map_new
+sc.use_nodes = True
+ct = sc.node_tree
+ct.nodes.clear()
+rl = ct.nodes.new("CompositorNodeRLayers")
+glare = ct.nodes.new("CompositorNodeGlare")
+glare.glare_type = "FOG_GLOW"
+glare.quality = "HIGH"
+glare.threshold = 1.2
+glare.size = 8
+glare.mix = -0.55
+comp = ct.nodes.new("CompositorNodeComposite")
+ct.links.new(rl.outputs["Image"], glare.inputs["Image"])
+ct.links.new(glare.outputs["Image"], comp.inputs["Image"])
 sc.render.use_motion_blur = True
 sc.render.motion_blur_shutter = 0.5
 if os.environ.get("INTRO_PREVIEW") == "1":
