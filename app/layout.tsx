@@ -62,7 +62,7 @@ export const viewport: Viewport = {
 // Runs before the page paints. Where the lake can run (WebGL2), the words wait for it
 // (data-lake="pending": they rise as each chapter arrives); without it, or without
 // JavaScript, they're simply there. If the lake hasn't started within 8 s, stop waiting.
-const LAKE_PENDING = `try{if(window.WebGL2RenderingContext){var d=document.documentElement;d.setAttribute("data-lake","pending");setTimeout(function(){if(d.getAttribute("data-lake")==="pending"){d.setAttribute("data-lake","late");d.setAttribute("data-intro","done")}},8000)}}catch(e){}`;
+const LAKE_PENDING = `try{if(window.WebGL2RenderingContext){var d=document.documentElement;d.setAttribute("data-lake","pending");setTimeout(function(){if(d.getAttribute("data-lake")==="pending"){d.setAttribute("data-lake","late")}},8000)}}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
