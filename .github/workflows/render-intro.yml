@@ -86,6 +86,8 @@ jobs:
           pattern: frames-*
           merge-multiple: true
           path: frames
+      - name: ffmpeg (no longer on the runner image)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
       - name: Encode
         run: |
           fps=$(jq -r '.fps // 30' scripts/blender/render.json)
