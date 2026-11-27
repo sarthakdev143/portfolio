@@ -109,9 +109,13 @@ export default function Intro({ film }: { film: Film }) {
     const frame = Math.min(1, pct / 100);
     return (
         <div className="dv-intro" data-phase={phase} aria-hidden={phase !== "load" ? undefined : true}>
-            <svg className="dv-intro-frame" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                <rect x="0.5" y="0.5" width="99" height="99" pathLength={1} style={{ strokeDashoffset: 1 - frame }} />
-            </svg>
+            {/* The frame draws itself round the screen: top, right, bottom, left. */}
+            <div className="dv-intro-frame" aria-hidden="true" style={{ "--p": frame } as React.CSSProperties}>
+                <i data-side="t" />
+                <i data-side="r" />
+                <i data-side="b" />
+                <i data-side="l" />
+            </div>
             <p className="dv-intro-corner dv-intro-tl">Sarthak Parulekar</p>
             <p className="dv-intro-corner dv-intro-tr">Portfolio — 2026</p>
             <p className="dv-intro-corner dv-intro-bl">Indore, India</p>

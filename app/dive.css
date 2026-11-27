@@ -91,19 +91,18 @@ html:not([data-ocean]) .dv-intro,
 .dv-intro-frame {
   position: absolute;
   inset: 22px;
-  width: calc(100% - 44px);
-  height: calc(100% - 44px);
-  overflow: visible;
 }
 
-.dv-intro-frame rect {
-  fill: none;
-  stroke: rgba(190, 236, 244, 0.42);
-  stroke-width: 1px;
-  vector-effect: non-scaling-stroke;
-  stroke-dasharray: 1;
-  transition: stroke-dashoffset 300ms linear;
+.dv-intro-frame i {
+  position: absolute;
+  background: rgba(190, 236, 244, 0.42);
+  transition: transform 300ms linear;
 }
+
+.dv-intro-frame [data-side="t"] { left: 0; right: 0; top: 0; height: 1px; transform-origin: left; transform: scaleX(clamp(0, calc(var(--p) * 4), 1)); }
+.dv-intro-frame [data-side="r"] { top: 0; bottom: 0; right: 0; width: 1px; transform-origin: top; transform: scaleY(clamp(0, calc(var(--p) * 4 - 1), 1)); }
+.dv-intro-frame [data-side="b"] { left: 0; right: 0; bottom: 0; height: 1px; transform-origin: right; transform: scaleX(clamp(0, calc(var(--p) * 4 - 2), 1)); }
+.dv-intro-frame [data-side="l"] { top: 0; bottom: 0; left: 0; width: 1px; transform-origin: bottom; transform: scaleY(clamp(0, calc(var(--p) * 4 - 3), 1)); }
 
 .dv-intro-corner {
   position: absolute;

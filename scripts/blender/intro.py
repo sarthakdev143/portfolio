@@ -74,9 +74,9 @@ bg.inputs["Color"].default_value = (0.0006, 0.0045, 0.009, 1)
 bg.inputs["Strength"].default_value = 1.0
 
 # The water itself: a scattering volume that makes the light visible.
-bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 4))
+bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, -39))
 water = bpy.context.object
-water.scale = (70, 80, 34)
+water.scale = (600, 600, 122)
 wm = bpy.data.materials.new("Water")
 wm.use_nodes = True
 nt = wm.node_tree
@@ -135,7 +135,7 @@ fill_obj.rotation_euler = (math.radians(65), 0, 0)
 fill_obj.visible_volume_scatter = False
 
 # The surface far above: bright, rippling.
-bpy.ops.mesh.primitive_plane_add(size=160, location=(0, 0, 22))
+bpy.ops.mesh.primitive_plane_add(size=400, location=(0, 0, 21.5))
 surf = bpy.context.object
 sm = bpy.data.materials.new("Surface")
 sm.use_nodes = True
@@ -196,6 +196,11 @@ def face_uv(f):
     return u, v
 bmesh.ops.delete(bm_, geom=[f for f in bm_.faces if height_at(*face_uv(f)) < 0.14], context="FACES")
 bm_.to_mesh(statue.data)
+bm_.free()
+bm_ = bmesh.new()
+bm_.from_mesh(statue.data)
+bm_.faces.ensure_lookup_table()
+uvl = bm_.loops.layers.uv.active
 
 # Fracture: ~110 cells scattered over the figure; every face joins its nearest cell.
 seeds = []
@@ -207,10 +212,8 @@ tree = kdtree.KDTree(len(seeds))
 for k, (u, v) in enumerate(seeds):
     tree.insert((u, v * (SH / SW), 0), k)
 tree.balance()
-cell_of = {}
-for f in bm_.faces:
-    u, v = face_uv(f)
-    cell_of[f.index] = tree.find((u, v * (SH / SW), 0))[2]
+# By position: every copy of the mesh lists its faces in the same order.
+cells = [tree.find((face_uv(f)[0], face_uv(f)[1] * (SH / SW), 0))[1] for f in bm_.faces]
 bm_.free()
 
 mm = bpy.data.materials.new("Marble")
@@ -240,17 +243,20 @@ statue.data.materials.append(cm)
 
 base_me = statue.data
 pieces = []
+print(f"statue faces: {len(base_me.polygons)}, cells: {len(seeds)}", flush=True)
 for k in range(len(seeds)):
     b2 = bmesh.new()
     b2.from_mesh(base_me)
     b2.faces.ensure_lookup_table()
-    bmesh.ops.delete(b2, geom=[f for f in b2.faces if cell_of.get(f.index) != k], context="FACES")
+    bmesh.ops.delete(b2, geom=[f for i, f in enumerate(b2.faces) if cells[i] != k], context="FACES")
     if not b2.faces:
         b2.free()
         continue
     me = bpy.data.meshes.new(f"frag{k}")
     b2.to_mesh(me)
     b2.free()
+    me.materials.append(mm)
+    me.materials.append(cm)
     ob = bpy.data.objects.new(f"frag{k}", me)
     sc.collection.objects.link(ob)
     sol = ob.modifiers.new("Thick", "SOLIDIFY")
@@ -260,6 +266,7 @@ for k in range(len(seeds)):
     sol.use_rim = True
     pieces.append(ob)
 bpy.data.objects.remove(statue, do_unlink=True)
+print(f"fragments: {len(pieces)}", flush=True)
 
 # Stand every piece up (face toward -Y), give each its own centre, then fly it in.
 for ob in pieces:
@@ -379,6 +386,17 @@ for o in (cam, target):
             kp.interpolation = "BEZIER"
 
 # ── Render ────────────────────────────────────────────────────────────────────
+if os.environ.get("INTRO_DRY") == "1":
+    sc.frame_set(150)
+    vis = [o for o in sc.objects if o.name.startswith("frag")]
+    import mathutils
+    lo = mathutils.Vector((1e9, 1e9, 1e9)); hi = -lo
+    for o in vis:
+        for c in o.bound_box:
+            w_ = o.matrix_world @ mathutils.Vector(c)
+            lo = mathutils.Vector(map(min, lo, w_)); hi = mathutils.Vector(map(max, hi, w_))
+    print(f"frame 150: {len(vis)} fragments, bounds {tuple(round(x, 1) for x in lo)} .. {tuple(round(x, 1) for x in hi)}", flush=True)
+    sys.exit(0)
 os.makedirs(args.out, exist_ok=True)
 frames = [int(x) for x in args.stills.split(",") if x] or list(range(args.start, args.end + 1))
 for f in frames:
