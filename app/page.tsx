@@ -50,31 +50,36 @@ function HeroBody({ clone = false }: { clone?: boolean }) {
     );
 }
 
-function Card({ p }: { p: Featured }) {
+/** A featured project: the name, what it does in one plain sentence, why it matters, the
+ *  results, something to play with, and where to go next. No card: the ocean shows
+ *  around it, behind a soft shadow that keeps the words legible. */
+function Feature({ p, n }: { p: Featured; n: number }) {
     return (
-        <article className="dv-card" aria-labelledby={`p-${p.id}`}>
-            <p className="dv-eyebrow">{p.kind}</p>
-            <h3 id={`p-${p.id}`} className="dv-card-name">
+        <article className="dv-feat" aria-labelledby={`p-${p.id}`}>
+            <p className="dv-feat-index">
+                <span>{String(n).padStart(2, "0")}</span> {p.kind}
+            </p>
+            <h3 id={`p-${p.id}`} className="dv-feat-name">
                 {p.name}
             </h3>
-            <p className="dv-card-what">{p.what}</p>
-            <p className="dv-card-why">
-                <b>Why it matters:</b> {p.problem}
+            <p className="dv-feat-what">{p.what}</p>
+            <p className="dv-feat-why">
+                <b>Why it matters</b> {p.problem}
             </p>
-            <ul className="dv-proof" aria-label="Results">
+            <ul className="dv-feat-proof" aria-label="Results">
                 {p.proof.map((x) => (
                     <li key={x}>{x}</li>
                 ))}
             </ul>
             {TOYS[p.id]()}
-            <p className="dv-card-links">
+            <p className="dv-feat-links">
                 {p.links.map((l) => (
                     <a key={l.href} className="dv-link" href={l.href} {...(l.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
                         {l.label} {l.href.startsWith("http") ? "↗" : "→"}
                     </a>
                 ))}
-                <span className="dv-tech">{p.tech.join(" · ")}</span>
             </p>
+            <p className="dv-feat-tech">{p.tech.join(" · ")}</p>
         </article>
     );
 }
@@ -123,13 +128,13 @@ export default function Home() {
                 </section>
 
                 <section className="dv-sec dv-pair" data-depth={DEPTHS.pair1} aria-label="OSS-Scout and Doomscroller">
-                    <Card p={FEATURED[0]} />
-                    <Card p={FEATURED[1]} />
+                    <Feature p={FEATURED[0]} n={1} />
+                    <Feature p={FEATURED[1]} n={2} />
                 </section>
 
                 <section className="dv-sec dv-pair" data-depth={DEPTHS.pair2} aria-label="Unkneel and Toolwarden">
-                    <Card p={FEATURED[2]} />
-                    <Card p={FEATURED[3]} />
+                    <Feature p={FEATURED[2]} n={3} />
+                    <Feature p={FEATURED[3]} n={4} />
                 </section>
 
                 <section id="more" className="dv-sec dv-more-sec" data-depth={DEPTHS.more} aria-labelledby="more-title">
