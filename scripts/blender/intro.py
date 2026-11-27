@@ -27,6 +27,7 @@ ap.add_argument("--res", default="1280x720")
 ap.add_argument("--samples", type=int, default=48)
 ap.add_argument("--stills", default="")
 ap.add_argument("--look", default="{}")
+ap.add_argument("--fps", type=int, default=30)
 args = ap.parse_args(argv)
 
 LOOK = {
@@ -461,9 +462,22 @@ for o in (cam, target):
             kp.interpolation = "BEZIER"
 
 # ── Render ────────────────────────────────────────────────────────────────────
+# Everything above is keyed on a 30 fps clock; at another rate, Blender's time remap
+# plays the same 7 seconds over fewer (or more) frames.
+if args.fps != FPS:
+    sc.render.fps = args.fps
+    sc.render.frame_map_old = LAST
+    sc.render.frame_map_new = round(LAST * args.fps / FPS)
+    sc.frame_end = sc.render.frame_map_new
+sc.render.use_motion_blur = True
+sc.render.motion_blur_shutter = 0.5
 if os.environ.get("INTRO_DRY") == "1":
     sc.frame_set(205)
     print(f"exposure at 205: {sc.view_settings.exposure:.2f}", flush=True)
+    sc.frame_set(sc.frame_end)
+    print(f"end frame {sc.frame_end}: camera {tuple(round(x, 2) for x in cam.matrix_world.translation)}, exposure {sc.view_settings.exposure:.2f}", flush=True)
+    sc.frame_set(round(sc.frame_end * 124 / LAST))
+    print(f"crack-flare frame: {[round(n.inputs['Emission Strength'].default_value, 1) for n in [cm.node_tree.nodes['Principled BSDF']]]}", flush=True)
     sc.frame_set(150)
     vis = [o for o in sc.objects if o.name.startswith("frag")]
     import mathutils

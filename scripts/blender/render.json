@@ -1,19 +1,15 @@
 {
-  "mode": "stills",
+  "mode": "full",
+  "res": "1280x720",
+  "samples": 16,
+  "fps": 24,
+  "frames": 168,
+  "chunk": 14,
   "stills": "60,150,185",
-  "res": "800x450",
-  "samples": 20,
   "look": {
     "sun": 900000.0,
     "aniso": 0.4,
-    "gobo": 6.0
-  },
-  "variants": [
-    {
-      "face": 500
-    },
-    {
-      "face": 1200
-    }
-  ]
+    "gobo": 6.0,
+    "face": 1200
+  }
 }

@@ -29,7 +29,7 @@ jobs:
         run: |
           mode=$(jq -r .mode scripts/blender/render.json)
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
-          if [ "$mode" = "full" ]; then echo 'parts=[0,1,2,3,4,5,6]' >> "$GITHUB_OUTPUT"
+          if [ "$mode" = "full" ]; then echo "parts=$(jq -c '[range(0; ((.frames + .chunk - 1) / .chunk | floor))]' scripts/blender/render.json)" >> "$GITHUB_OUTPUT"
           else echo "parts=$(jq -c '[range(0; ((.variants // [{}]) | length))]' scripts/blender/render.json)" >> "$GITHUB_OUTPUT"; fi
 
   render:
@@ -59,9 +59,10 @@ jobs:
           cfg=scripts/blender/render.json
           res=$(jq -r .res $cfg); samples=$(jq -r .samples $cfg); stills=$(jq -r '.stills // ""' $cfg)
           if [ "${{ needs.plan.outputs.mode }}" = "full" ]; then
-            look=$(jq -c '.look // {}' $cfg)
-            start=$(( ${{ matrix.part }} * 30 + 1 )); end=$(( start + 29 ))
-            ./blender/blender -b -P scripts/blender/intro.py -- --start $start --end $end --res $res --samples $samples --look "$look" --out frames
+            look=$(jq -c '.look // {}' $cfg); fps=$(jq -r '.fps // 30' $cfg)
+            frames=$(jq -r .frames $cfg); chunk=$(jq -r .chunk $cfg)
+            start=$(( ${{ matrix.part }} * chunk + 1 )); end=$(( start + chunk - 1 )); [ $end -gt $frames ] && end=$frames
+            ./blender/blender -b -P scripts/blender/intro.py -- --start $start --end $end --fps $fps --res $res --samples $samples --look "$look" --out frames
           else
             look=$(jq -c "(.look // {}) + ((.variants // [{}])[${{ matrix.part }}])" $cfg)
             ./blender/blender -b -P scripts/blender/intro.py -- --stills "$stills" --res $res --samples $samples --look "$look" --out frames
@@ -77,6 +78,9 @@ jobs:
     if: needs.plan.outputs.mode == 'full'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/blender
       - uses: actions/download-artifact@v4
         with:
           pattern: frames-*
@@ -84,8 +88,9 @@ jobs:
           path: frames
       - name: Encode
         run: |
-          ffmpeg -hide_banner -loglevel error -framerate 30 -i frames/f%04d.png -c:v libvpx-vp9 -b:v 0 -crf 33 -row-mt 1 -pix_fmt yuv420p intro.webm
-          ffmpeg -hide_banner -loglevel error -framerate 30 -i frames/f%04d.png -c:v libx264 -preset slow -crf 22 -pix_fmt yuv420p -movflags +faststart intro.mp4
+          fps=$(jq -r '.fps // 30' scripts/blender/render.json)
+          ffmpeg -hide_banner -loglevel error -framerate $fps -i frames/f%04d.png -c:v libvpx-vp9 -b:v 0 -crf 33 -row-mt 1 -pix_fmt yuv420p intro.webm
+          ffmpeg -hide_banner -loglevel error -framerate $fps -i frames/f%04d.png -c:v libx264 -preset slow -crf 22 -pix_fmt yuv420p -movflags +faststart intro.mp4
           ffmpeg -hide_banner -loglevel error -i frames/f0001.png -q:v 4 intro-poster.jpg
           ls -la intro.*
       - uses: actions/upload-artifact@v4
