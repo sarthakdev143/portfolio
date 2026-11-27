@@ -21,6 +21,7 @@ jobs:
     outputs:
       parts: ${{ steps.p.outputs.parts }}
       mode: ${{ steps.p.outputs.mode }}
+      partial: ${{ steps.p.outputs.partial }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,7 +30,9 @@ jobs:
         run: |
           mode=$(jq -r .mode scripts/blender/render.json)
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
-          if [ "$mode" = "full" ]; then echo "parts=$(jq -c '[range(0; ((.frames + .chunk - 1) / .chunk | floor))]' scripts/blender/render.json)" >> "$GITHUB_OUTPUT"
+          # "parts" re-renders only those chunks (to splice onto an earlier run with encode-intro.yml).
+          if [ "$mode" = "full" ] && jq -e .parts scripts/blender/render.json > /dev/null; then echo "parts=$(jq -c .parts scripts/blender/render.json)" >> "$GITHUB_OUTPUT"; echo "partial=true" >> "$GITHUB_OUTPUT"
+          elif [ "$mode" = "full" ]; then echo "parts=$(jq -c '[range(0; ((.frames + .chunk - 1) / .chunk | floor))]' scripts/blender/render.json)" >> "$GITHUB_OUTPUT"
           else echo "parts=$(jq -c '[range(0; ((.variants // [{}]) | length))]' scripts/blender/render.json)" >> "$GITHUB_OUTPUT"; fi
 
   render:
@@ -62,7 +65,7 @@ jobs:
             look=$(jq -c '.look // {}' $cfg); fps=$(jq -r '.fps // 30' $cfg)
             frames=$(jq -r .frames $cfg); chunk=$(jq -r .chunk $cfg)
             start=$(( ${{ matrix.part }} * chunk + 1 )); end=$(( start + chunk - 1 )); [ $end -gt $frames ] && end=$frames
-            ./blender/blender -b -P scripts/blender/intro.py -- --start $start --end $end --fps $fps --res $res --samples $samples --look "$look" --out frames
+            ./blender/blender -b --python-exit-code 1 -P scripts/blender/intro.py -- --start $start --end $end --fps $fps --res $res --samples $samples --look "$look" --out frames
           else
             look=$(jq -c "(.look // {}) + ((.variants // [{}])[${{ matrix.part }}])" $cfg)
             ./blender/blender -b -P scripts/blender/intro.py -- --stills "$stills" --res $res --samples $samples --look "$look" --out frames
@@ -75,7 +78,7 @@ jobs:
 
   encode:
     needs: [plan, render]
-    if: needs.plan.outputs.mode == 'full'
+    if: needs.plan.outputs.mode == 'full' && needs.plan.outputs.partial != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

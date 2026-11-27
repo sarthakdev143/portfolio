@@ -283,11 +283,11 @@ cp.inputs["Roughness"].default_value = 0.6
 cp.inputs["Emission Color"].default_value = (0.45, 1.0, 0.9, 1)
 node_key(cp.inputs["Base Color"], 1, (0.08, 0.09, 0.09, 1))
 node_key(cp.inputs["Base Color"], 118, (0.08, 0.09, 0.09, 1))
-node_key(cp.inputs["Base Color"], 150, (0.62, 0.61, 0.57, 1))
+node_key(cp.inputs["Base Color"], 140, (0.62, 0.61, 0.57, 1))
 node_key(cp.inputs["Emission Strength"], 1, 0.0)
 node_key(cp.inputs["Emission Strength"], 112, 0.0)
 node_key(cp.inputs["Emission Strength"], 124, 24.0)
-node_key(cp.inputs["Emission Strength"], 150, 0.0)
+node_key(cp.inputs["Emission Strength"], 140, 0.0)
 
 # Fracture: ~110 cells over the surface (seeds on faces, by area); every face joins its
 # nearest seed.
@@ -328,8 +328,22 @@ for k in range(len(seeds)):
     sol.material_offset_rim = 1
     sol.use_rim = True
     pieces.append(ob)
-bpy.data.objects.remove(statue, do_unlink=True)
 print(f"fragments: {len(pieces)}", flush=True)
+
+# Healed: once the pieces have locked in and the flare has died, the whole bust takes
+# their place (same mesh, same spot), and every seam is gone.
+SWAP = 141
+def shown_from(ob, frame, before):
+    ob.hide_render = before
+    ob.keyframe_insert("hide_render", frame=1)
+    ob.keyframe_insert("hide_render", frame=frame - 1)
+    ob.hide_render = not before
+    ob.keyframe_insert("hide_render", frame=frame)
+    for fc in ob.animation_data.action.fcurves:
+        if fc.data_path == "hide_render":
+            for kp in fc.keyframe_points:
+                kp.interpolation = "CONSTANT"
+shown_from(statue, SWAP, True)
 
 # Give each piece its own centre, then fly it in from the dark, lowest pieces first.
 for ob in pieces:
@@ -357,6 +371,7 @@ for ob in pieces:
         for kp in fc.keyframe_points:
             kp.interpolation = "EXPO"
             kp.easing = "EASE_OUT"
+    shown_from(ob, SWAP, False)
 
 # ── The trident, rising beside him ─────────────────────────────────────────────
 tm = bpy.data.materials.new("Bronze")
