@@ -1,4 +1,7 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import Ocean from "@/components/ocean/Ocean";
+import Intro from "@/components/dive/Intro";
 import Header from "@/components/dive/Header";
 import HoldToDive from "@/components/dive/HoldToDive";
 import Carvings from "@/components/dive/Carvings";
@@ -78,9 +81,15 @@ function Card({ p }: { p: Featured }) {
     );
 }
 
+/** The opening film, when it has been rendered (scripts/blender, .github/workflows/render-intro.yml). */
+const FILM = existsSync(path.join(process.cwd(), "public", "intro", "intro.mp4"))
+    ? { webm: "/intro/intro.webm", mp4: "/intro/intro.mp4", poster: "/intro/intro-poster.jpg" }
+    : null;
+
 export default function Home() {
     return (
         <>
+            <Intro film={FILM} />
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(profilePageJsonLd()) }} />
             <Ocean />
             <div className="dv-scrim" aria-hidden="true" />

@@ -6,6 +6,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { nextScale } from "./adapt";
+import { Post } from "./post";
 import { DEPTHS, FLOOR, waterAt } from "./depth";
 import { makeOceanUniforms, oceanify, stoneTexture, type OceanUniforms } from "./materials";
 import { BACKDROP_FRAG, BACKDROP_VERT, MAX_RIPPLES, SNOW_FRAG, SNOW_VERT, SURFACE_FRAG, SURFACE_VERT, OCEAN_DECLS, OCEAN_FUNCS } from "./shaders";
@@ -53,6 +54,8 @@ export class OceanEngine {
     private lastAdapt = 0;
     private scale: number;
     private disposed = false;
+    private post!: Post;
+    private bufSize = new THREE.Vector2();
     private preloading = false;
 
     /** Where the page wants the camera (from scroll), and where it is (smoothed). */
@@ -114,6 +117,7 @@ export class OceanEngine {
         this.scale = mobile ? 0.7 : 0.8;
         this.camera = new THREE.PerspectiveCamera(mobile ? 62 : 48, 1, 0.1, 240);
         this.loader.setMeshoptDecoder(MeshoptDecoder);
+        this.post = new Post(this.renderer);
         this.build();
         this.resize();
     }
@@ -847,6 +851,8 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
         const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
         this.renderer.setPixelRatio(dpr * this.scale);
         this.renderer.setSize(w, h, false);
+        this.renderer.getDrawingBufferSize(this.bufSize);
+        this.post?.setSize(this.bufSize.x, this.bufSize.y);
         this.camera.aspect = w / h;
         this.camera.fov = w / h < 0.8 ? 62 : 48;
         this.camera.updateProjectionMatrix();
@@ -968,7 +974,7 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
             .copy(this.camera.projectionMatrix)
             .multiply(this.camera.matrixWorldInverse)
             .invert();
-        this.renderer.render(this.scene, this.camera);
+        this.post.render(this.scene, this.camera, t);
     }
 
     /** Builds the rest of the ocean, one part at a time, nearest first, in idle moments. */
@@ -981,6 +987,11 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
             await idle();
             if (!st.loaded) await this.populate(st);
         }
+    }
+
+    /** True once the surface (the first thing anyone sees) is built and compiled. */
+    isReady() {
+        return this.stages[0]?.ready ?? false;
     }
 
     /** Where the pointer's ray crosses the plane z = zPlane. */
@@ -1050,6 +1061,7 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
             else mat?.dispose();
         });
         for (const t of this.stone.values()) t.dispose();
+        this.post.dispose();
         this.renderer.dispose();
     }
 }

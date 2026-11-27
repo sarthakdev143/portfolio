@@ -69,6 +69,152 @@ html[data-ocean="off"] .dv {
   background: linear-gradient(#0d4560 0%, #07283a 25%, #041722 55%, #020a11 100%);
 }
 
+/* ── The opening ─────────────────────────────────────────────────────────────── */
+
+.dv-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #020a11;
+  color: rgba(226, 240, 244, 0.82);
+  font: 500 11px/1 var(--font-mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  transition: background 900ms var(--dv-ease);
+}
+
+html:not([data-ocean]) .dv-intro,
+.dv-intro[data-phase="flash"] {
+  pointer-events: none;
+}
+
+.dv-intro-frame {
+  position: absolute;
+  inset: 22px;
+  width: calc(100% - 44px);
+  height: calc(100% - 44px);
+  overflow: visible;
+}
+
+.dv-intro-frame rect {
+  fill: none;
+  stroke: rgba(190, 236, 244, 0.42);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1;
+  transition: stroke-dashoffset 300ms linear;
+}
+
+.dv-intro-corner {
+  position: absolute;
+  margin: 0;
+}
+
+.dv-intro-tl { top: 40px; left: 44px; }
+.dv-intro-tr { top: 40px; right: 44px; }
+.dv-intro-bl { bottom: 40px; left: 44px; }
+
+.dv-intro-count {
+  position: absolute;
+  right: 40px;
+  bottom: 30px;
+  margin: 0;
+  font: 200 clamp(64px, 9vw, 132px)/0.8 var(--font-display);
+  font-stretch: 70%;
+  letter-spacing: -0.02em;
+  color: #eef7f9;
+}
+
+.dv-intro-label {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  animation: dv-breathe 2.4s ease-in-out infinite;
+}
+
+.dv-intro-label span {
+  color: var(--dv-aqua);
+}
+
+@keyframes dv-breathe {
+  50% { opacity: 0.45; }
+}
+
+.dv-intro-film {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 700ms var(--dv-ease);
+}
+
+.dv-intro[data-phase="film"] .dv-intro-film,
+.dv-intro[data-phase="flash"] .dv-intro-film {
+  opacity: 1;
+}
+
+.dv-intro[data-phase="film"] :is(.dv-intro-frame, .dv-intro-corner, .dv-intro-count, .dv-intro-label) {
+  opacity: 0;
+  transition: opacity 500ms var(--dv-ease);
+}
+
+.dv-intro-skip {
+  position: absolute;
+  right: 40px;
+  bottom: 36px;
+  padding: 10px 16px;
+  border: 1px solid rgba(226, 240, 244, 0.3);
+  border-radius: 999px;
+  background: rgba(2, 10, 17, 0.35);
+  color: #eef7f9;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.dv-intro-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 40%, #ffffff, #cdeff2 45%, #9fd8e2);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dv-intro[data-phase="flash"] {
+  background: transparent;
+}
+
+.dv-intro[data-phase="flash"] .dv-intro-flash {
+  animation: dv-flash 900ms var(--dv-ease) forwards;
+}
+
+.dv-intro[data-phase="flash"] :is(.dv-intro-frame, .dv-intro-corner, .dv-intro-count, .dv-intro-label, .dv-intro-film) {
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+
+@keyframes dv-flash {
+  0% { opacity: 0; }
+  25% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* The page comes in from the light once the opening is done. */
+html[data-intro="load"] .dv-header,
+html[data-intro="film"] .dv-header {
+  opacity: 0;
+}
+
+@media (max-width: 860px) {
+  .dv-intro-tr { display: none; }
+}
+
 /* ── Header ─────────────────────────────────────────────────────────────────── */
 
 .dv-header {

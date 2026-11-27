@@ -119,6 +119,7 @@ function run(engine: OceanEngine) {
         };
 
         let raf = 0;
+        let announced = false;
         let hidden = document.hidden;
         const onVis = () => {
             hidden = document.hidden;
@@ -133,6 +134,10 @@ function run(engine: OceanEngine) {
             if (maxScroll > window.innerHeight * 3 && y >= maxScroll - 2) loop();
             root.style.setProperty("--depth", engine.depth.toFixed(2));
             engine.render();
+            if (!announced && engine.isReady()) {
+                announced = true;
+                oceanBus.emit({ type: "ready" });
+            }
             raf = requestAnimationFrame(frame);
         };
         raf = requestAnimationFrame(frame);

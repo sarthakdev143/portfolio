@@ -1,9 +1,9 @@
 # scripts/blender/intro.py
 # The opening film, rendered offline in Blender (Cycles) on GitHub Actions:
-# deep water, shafts of light from a moving surface, stone blocks that rise out of
-# the dark and lock together into the carved statue of Sarthak, a pulse of light that
-# turns the blocks into smooth marble, the trident rising beside him, and the camera
-# climbing to the bright surface, where the live site takes over.
+# deep water, shafts of light from a moving surface, the shattered fragments of a
+# carved marble statue of Sarthak rising out of the dark and locking back together,
+# its cracks flaring with light as it completes, the trident rising beside him, and
+# the camera climbing to the bright surface, where the live site takes over.
 #
 #   blender -b -P scripts/blender/intro.py -- --start 1 --end 210 --out /tmp/frames \
 #       [--res 1280x720] [--samples 48] [--stills 1,45,90,130,170,205]
@@ -13,8 +13,9 @@ import os
 import random
 import sys
 
+import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Vector, kdtree
 
 argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 ap = argparse.ArgumentParser()
@@ -69,7 +70,7 @@ world = bpy.data.worlds.new("Deep")
 sc.world = world
 world.use_nodes = True
 bg = world.node_tree.nodes["Background"]
-bg.inputs["Color"].default_value = (0.002, 0.018, 0.028, 1)
+bg.inputs["Color"].default_value = (0.0006, 0.0045, 0.009, 1)
 bg.inputs["Strength"].default_value = 1.0
 
 # The water itself: a scattering volume that makes the light visible.
@@ -81,10 +82,10 @@ wm.use_nodes = True
 nt = wm.node_tree
 nt.nodes.clear()
 vol = nt.nodes.new("ShaderNodeVolumePrincipled")
-vol.inputs["Color"].default_value = (0.32, 0.78, 0.86, 1)
-vol.inputs["Density"].default_value = 0.035
-vol.inputs["Anisotropy"].default_value = 0.72
-vol.inputs["Absorption Color"].default_value = (0.02, 0.16, 0.2, 1)
+vol.inputs["Color"].default_value = (0.12, 0.42, 0.52, 1)
+vol.inputs["Density"].default_value = 0.022
+vol.inputs["Anisotropy"].default_value = 0.86
+vol.inputs["Absorption Color"].default_value = (0.0, 0.08, 0.12, 1)
 out = nt.nodes.new("ShaderNodeOutputMaterial")
 nt.links.new(vol.outputs["Volume"], out.inputs["Volume"])
 water.data.materials.append(wm)
@@ -92,8 +93,8 @@ water.data.materials.append(wm)
 # The sun through a moving surface: a spot with a caustic "gobo" in its beam, so the
 # light breaks into shafts in the water and a net of caustics on the stone.
 sun = bpy.data.lights.new("Sun", "SPOT")
-sun.energy = 2.6e5
-sun.spot_size = math.radians(74)
+sun.energy = 5.5e5
+sun.spot_size = math.radians(58)
 sun.spot_blend = 0.6
 sun.shadow_soft_size = 0.5
 sun.color = (0.86, 0.97, 1.0)
@@ -109,8 +110,8 @@ vor.feature = "DISTANCE_TO_EDGE"
 ramp = lt.nodes.new("ShaderNodeValToRGB")
 ramp.color_ramp.elements[0].position = 0.0
 ramp.color_ramp.elements[0].color = (1, 1, 1, 1)
-ramp.color_ramp.elements[1].position = 0.09
-ramp.color_ramp.elements[1].color = (0.18, 0.18, 0.18, 1)
+ramp.color_ramp.elements[1].position = 0.07
+ramp.color_ramp.elements[1].color = (0.06, 0.06, 0.06, 1)
 lt.links.new(tc.outputs["Normal"], mp.inputs["Vector"])
 lt.links.new(mp.outputs["Vector"], vor.inputs["Vector"])
 lt.links.new(vor.outputs["Distance"], ramp.inputs["Fac"])
@@ -119,21 +120,22 @@ node_key(vor.inputs["W"], 1, 0.0)
 node_key(vor.inputs["W"], LAST, 2.4)
 sun_obj = bpy.data.objects.new("Sun", sun)
 sc.collection.objects.link(sun_obj)
-sun_obj.location = (2, -4, 34)
-sun_obj.rotation_euler = (math.radians(4), 0, 0)
+sun_obj.location = (-6, -10, 36)
+sun_obj.rotation_euler = (math.radians(-12), math.radians(-8), 0)
 
 # A soft fill from below-front so the stone never goes black.
 fill = bpy.data.lights.new("Fill", "AREA")
-fill.energy = 1200
+fill.energy = 700
 fill.size = 30
-fill.color = (0.3, 0.75, 0.85)
+fill.color = (0.25, 0.7, 0.85)
 fill_obj = bpy.data.objects.new("Fill", fill)
 sc.collection.objects.link(fill_obj)
 fill_obj.location = (0, -30, -14)
 fill_obj.rotation_euler = (math.radians(65), 0, 0)
+fill_obj.visible_volume_scatter = False
 
 # The surface far above: bright, rippling.
-bpy.ops.mesh.primitive_plane_add(size=160, location=(0, 0, 20))
+bpy.ops.mesh.primitive_plane_add(size=160, location=(0, 0, 22))
 surf = bpy.context.object
 sm = bpy.data.materials.new("Surface")
 sm.use_nodes = True
@@ -141,7 +143,7 @@ n2 = sm.node_tree
 n2.nodes.clear()
 ems = n2.nodes.new("ShaderNodeEmission")
 ems.inputs["Color"].default_value = (0.75, 0.95, 1.0, 1)
-ems.inputs["Strength"].default_value = 6.0
+ems.inputs["Strength"].default_value = 9.0
 noi = n2.nodes.new("ShaderNodeTexNoise")
 noi.inputs["Scale"].default_value = 0.35
 cr = n2.nodes.new("ShaderNodeValToRGB")
@@ -149,7 +151,7 @@ cr.color_ramp.elements[0].position = 0.35
 cr.color_ramp.elements[1].position = 0.7
 mul = n2.nodes.new("ShaderNodeMath")
 mul.operation = "MULTIPLY"
-mul.inputs[1].default_value = 7.0
+mul.inputs[1].default_value = 14.0
 o2 = n2.nodes.new("ShaderNodeOutputMaterial")
 n2.links.new(noi.outputs["Fac"], cr.inputs["Fac"])
 n2.links.new(cr.outputs["Color"], mul.inputs[0])
@@ -158,21 +160,19 @@ n2.links.new(ems.outputs["Emission"], o2.inputs["Surface"])
 surf.data.materials.append(sm)
 surf.visible_shadow = False
 
-# The sea floor, faintly: sand and rock far below.
-bpy.ops.mesh.primitive_plane_add(size=220, location=(0, 0, -14))
-floor = bpy.context.object
-fm = bpy.data.materials.new("Sand")
-fm.use_nodes = True
-fp = fm.node_tree.nodes["Principled BSDF"]
-fp.inputs["Base Color"].default_value = (0.42, 0.40, 0.33, 1)
-fp.inputs["Roughness"].default_value = 0.95
-floor.data.materials.append(fm)
-
 # ── The statue: Sarthak's face and shoulders, carved from his portrait ─────────
 img_h = bpy.data.images.load(HEIGHT)
 img_a = bpy.data.images.load(ALBEDO)
+img_h.colorspace_settings.name = "Non-Color"
 SW, SH, DEPTH = 11.0, 13.75, 3.4
-bpy.ops.mesh.primitive_grid_add(x_subdivisions=256, y_subdivisions=320, size=1, calc_uvs=True)
+hp = list(img_h.pixels[:])  # RGBA floats, bottom row first
+iw, ih_ = img_h.size
+def height_at(u, v):
+    x = min(iw - 1, max(0, int(u * (iw - 1))))
+    y = min(ih_ - 1, max(0, int(v * (ih_ - 1))))
+    return hp[(y * iw + x) * 4]
+
+bpy.ops.mesh.primitive_grid_add(x_subdivisions=200, y_subdivisions=250, size=1, calc_uvs=True)
 statue = bpy.context.object
 statue.scale = (SW, SH, 1)
 bpy.ops.object.transform_apply(scale=True)
@@ -184,102 +184,111 @@ dm.texture = tex
 dm.texture_coords = "UV"
 dm.strength = DEPTH
 dm.mid_level = 0.0
-statue.rotation_euler = (math.radians(90), 0, 0)  # stand it up, face toward -Y
-statue.location = (0, 0, 0)
-bpy.ops.object.shade_smooth()
+bpy.ops.object.modifier_apply(modifier="Carve")
+
+# Only the figure is stone: drop every face over the portrait's backdrop.
+bm_ = bmesh.new()
+bm_.from_mesh(statue.data)
+uvl = bm_.loops.layers.uv.active
+def face_uv(f):
+    u = sum(l[uvl].uv.x for l in f.loops) / len(f.loops)
+    v = sum(l[uvl].uv.y for l in f.loops) / len(f.loops)
+    return u, v
+bmesh.ops.delete(bm_, geom=[f for f in bm_.faces if height_at(*face_uv(f)) < 0.14], context="FACES")
+bm_.to_mesh(statue.data)
+
+# Fracture: ~110 cells scattered over the figure; every face joins its nearest cell.
+seeds = []
+while len(seeds) < 110:
+    u, v = random.random(), random.random()
+    if height_at(u, v) >= 0.2:
+        seeds.append((u, v))
+tree = kdtree.KDTree(len(seeds))
+for k, (u, v) in enumerate(seeds):
+    tree.insert((u, v * (SH / SW), 0), k)
+tree.balance()
+cell_of = {}
+for f in bm_.faces:
+    u, v = face_uv(f)
+    cell_of[f.index] = tree.find((u, v * (SH / SW), 0))[2]
+bm_.free()
 
 mm = bpy.data.materials.new("Marble")
 mm.use_nodes = True
 t = mm.node_tree
-p = t.nodes["Principled BSDF"]
-p.inputs["Roughness"].default_value = 0.42
-p.inputs["Subsurface Weight"].default_value = 0.18
-p.inputs["Subsurface Radius"].default_value = (0.6, 0.5, 0.4)
+pr = t.nodes["Principled BSDF"]
+pr.inputs["Roughness"].default_value = 0.38
+pr.inputs["Subsurface Weight"].default_value = 0.2
+pr.inputs["Subsurface Radius"].default_value = (0.6, 0.5, 0.4)
 ia = t.nodes.new("ShaderNodeTexImage")
 ia.image = img_a
-t.links.new(ia.outputs["Color"], p.inputs["Base Color"])
-ih = t.nodes.new("ShaderNodeTexImage")
-ih.image = img_h
-ih.image.colorspace_settings.name = "Non-Color"
-cut = t.nodes.new("ShaderNodeMath")
-cut.operation = "GREATER_THAN"
-cut.inputs[1].default_value = 0.14
-reveal = t.nodes.new("ShaderNodeValue")
-mulr = t.nodes.new("ShaderNodeMath")
-mulr.operation = "MULTIPLY"
-t.links.new(ih.outputs["Color"], cut.inputs[0])
-t.links.new(cut.outputs["Value"], mulr.inputs[0])
-t.links.new(reveal.outputs["Value"], mulr.inputs[1])
-t.links.new(mulr.outputs["Value"], p.inputs["Alpha"])
+t.links.new(ia.outputs["Color"], pr.inputs["Base Color"])
+
+# The broken edges: dark stone that flares aqua as the pieces lock together.
+cm = bpy.data.materials.new("Crack")
+cm.use_nodes = True
+cp = cm.node_tree.nodes["Principled BSDF"]
+cp.inputs["Base Color"].default_value = (0.08, 0.09, 0.09, 1)
+cp.inputs["Roughness"].default_value = 0.8
+cp.inputs["Emission Color"].default_value = (0.45, 1.0, 0.9, 1)
+node_key(cp.inputs["Emission Strength"], 1, 0.0)
+node_key(cp.inputs["Emission Strength"], 112, 0.0)
+node_key(cp.inputs["Emission Strength"], 124, 28.0)
+node_key(cp.inputs["Emission Strength"], 150, 0.0)
 statue.data.materials.append(mm)
-node_key(reveal.outputs["Value"], 1, 0.0)
-node_key(reveal.outputs["Value"], 128, 0.0)
-node_key(reveal.outputs["Value"], 150, 1.0)
+statue.data.materials.append(cm)
 
-# ── The blocks: the statue, first, as cut stone that rises and locks together ──
-hp = list(img_h.pixels[:])  # RGBA floats, bottom row first
-iw, ih_ = img_h.size
-def height_at(u, v):
-    x = min(iw - 1, max(0, int(u * (iw - 1))))
-    y = min(ih_ - 1, max(0, int(v * (ih_ - 1))))
-    return hp[(y * iw + x) * 4]
+base_me = statue.data
+pieces = []
+for k in range(len(seeds)):
+    b2 = bmesh.new()
+    b2.from_mesh(base_me)
+    b2.faces.ensure_lookup_table()
+    bmesh.ops.delete(b2, geom=[f for f in b2.faces if cell_of.get(f.index) != k], context="FACES")
+    if not b2.faces:
+        b2.free()
+        continue
+    me = bpy.data.meshes.new(f"frag{k}")
+    b2.to_mesh(me)
+    b2.free()
+    ob = bpy.data.objects.new(f"frag{k}", me)
+    sc.collection.objects.link(ob)
+    sol = ob.modifiers.new("Thick", "SOLIDIFY")
+    sol.thickness = 0.42
+    sol.offset = -1.0
+    sol.material_offset_rim = 1
+    sol.use_rim = True
+    pieces.append(ob)
+bpy.data.objects.remove(statue, do_unlink=True)
 
-bm = bpy.data.materials.new("Block")
-bm.use_nodes = True
-bt = bm.node_tree
-bp = bt.nodes["Principled BSDF"]
-bp.inputs["Base Color"].default_value = (0.74, 0.76, 0.75, 1)
-bp.inputs["Roughness"].default_value = 0.5
-bp.inputs["Emission Color"].default_value = (0.55, 1.0, 0.92, 1)
-node_key(bp.inputs["Emission Strength"], 1, 0.0)
-node_key(bp.inputs["Emission Strength"], 112, 0.0)
-node_key(bp.inputs["Emission Strength"], 126, 9.0)
-node_key(bp.inputs["Emission Strength"], 142, 0.0)
-node_key(bp.inputs["Alpha"], 1, 1.0)
-node_key(bp.inputs["Alpha"], 128, 1.0)
-node_key(bp.inputs["Alpha"], 148, 0.0)
-
-NX, NY = 22, 28
-cw, ch = SW / NX, SH / NY
-bpy.ops.mesh.primitive_cube_add(size=1)
-proto = bpy.context.object
-bev = proto.modifiers.new("Bevel", "BEVEL")
-bev.width = 0.06
-bev.segments = 2
-bpy.ops.object.modifier_apply(modifier="Bevel")
-proto.data.materials.append(bm)
-proto.hide_render = True
-proto.hide_viewport = True
-blocks = []
-for j in range(NY):
-    for i in range(NX):
-        u, v = (i + 0.5) / NX, (j + 0.5) / NY
-        hgt = height_at(u, v)
-        if hgt < 0.14:
-            continue
-        b = bpy.data.objects.new(f"b{i}_{j}", proto.data)
-        sc.collection.objects.link(b)
-        thick = hgt * DEPTH * 0.9 + 0.35
-        b.scale = (cw * 0.94, thick, ch * 0.94)
-        final = Vector(((u - 0.5) * SW, -(thick / 2) - hgt * DEPTH * 0.05, (v - 0.5) * SH))
-        start = final + Vector((random.uniform(-26, 26), random.uniform(-14, 20), random.uniform(-30, -8)))
-        f0 = int(14 + j * 2.4 + random.uniform(0, 14))
-        f1 = f0 + int(random.uniform(26, 40))
-        b.location = start
-        b.rotation_euler = (random.uniform(-3, 3), random.uniform(-3, 3), random.uniform(-3, 3))
-        b.keyframe_insert("location", frame=1)
-        b.keyframe_insert("rotation_euler", frame=1)
-        b.keyframe_insert("location", frame=f0)
-        b.keyframe_insert("rotation_euler", frame=f0)
-        b.location = final
-        b.rotation_euler = (0, 0, 0)
-        b.keyframe_insert("location", frame=f1)
-        b.keyframe_insert("rotation_euler", frame=f1)
-        for fc in b.animation_data.action.fcurves:
-            for kp in fc.keyframe_points:
-                kp.interpolation = "EXPO"
-                kp.easing = "EASE_OUT"
-        blocks.append(b)
+# Stand every piece up (face toward -Y), give each its own centre, then fly it in.
+for ob in pieces:
+    bpy.context.view_layer.objects.active = ob
+    ob.select_set(True)
+    bpy.ops.object.modifier_apply(modifier="Thick")
+    bpy.ops.object.shade_smooth()
+    ob.rotation_euler = (math.radians(90), 0, 0)
+    bpy.ops.object.transform_apply(rotation=True)
+    bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY", center="BOUNDS")
+    ob.select_set(False)
+    final = ob.location.copy()
+    height01 = (final.z + SH / 2) / SH
+    start = final + Vector((random.uniform(-16, 16), random.uniform(-8, 18), random.uniform(-34, -14)))
+    f0 = int(10 + height01 * 58 + random.uniform(0, 12))
+    f1 = f0 + int(random.uniform(30, 44))
+    ob.location = start
+    ob.rotation_euler = (random.uniform(-2.5, 2.5), random.uniform(-2.5, 2.5), random.uniform(-2.5, 2.5))
+    for prop in ("location", "rotation_euler"):
+        ob.keyframe_insert(prop, frame=1)
+        ob.keyframe_insert(prop, frame=f0)
+    ob.location = final
+    ob.rotation_euler = (0, 0, 0)
+    for prop in ("location", "rotation_euler"):
+        ob.keyframe_insert(prop, frame=f1)
+    for fc in ob.animation_data.action.fcurves:
+        for kp in fc.keyframe_points:
+            kp.interpolation = "EXPO"
+            kp.easing = "EASE_OUT"
 
 # ── The trident, rising beside him ─────────────────────────────────────────────
 tm = bpy.data.materials.new("Bronze")
@@ -307,10 +316,10 @@ trident = bpy.context.object
 trident.data.materials.append(tm)
 bpy.ops.object.shade_smooth()
 trident.rotation_euler = (0, math.radians(-6), 0)
-trident.location = (7.6, -1.5, -34)
+trident.location = (8.2, -3.0, -34)
 trident.keyframe_insert("location", frame=1)
 trident.keyframe_insert("location", frame=132)
-trident.location = (7.6, -1.5, -10.5)
+trident.location = (8.2, -3.0, -11.5)
 trident.keyframe_insert("location", frame=168)
 for fc in trident.animation_data.action.fcurves:
     for kp in fc.keyframe_points:
@@ -323,8 +332,8 @@ sm2.use_nodes = True
 sp2 = sm2.node_tree.nodes["Principled BSDF"]
 sp2.inputs["Base Color"].default_value = (0.9, 0.97, 1.0, 1)
 sp2.inputs["Emission Color"].default_value = (0.7, 0.95, 1.0, 1)
-sp2.inputs["Emission Strength"].default_value = 1.2
-bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.045)
+sp2.inputs["Emission Strength"].default_value = 0.35
+bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.03)
 speck = bpy.context.object
 speck.data.materials.append(sm2)
 for k in range(900):
@@ -338,9 +347,9 @@ speck.hide_render = True
 
 # ── The camera: up from the dark, round the statue as it forms, up to the light ──
 cam_data = bpy.data.cameras.new("Cam")
-cam_data.lens = 32
+cam_data.lens = 35
 cam_data.dof.use_dof = True
-cam_data.dof.aperture_fstop = 2.8
+cam_data.dof.aperture_fstop = 2.0
 cam = bpy.data.objects.new("Cam", cam_data)
 sc.collection.objects.link(cam)
 sc.camera = cam
@@ -352,12 +361,12 @@ trk.track_axis = "TRACK_NEGATIVE_Z"
 trk.up_axis = "UP_Y"
 cam_data.dof.focus_object = target
 shots = [
-    (1, (3.0, -34, -12), (0, 0, -2)),
-    (60, (6.5, -26, -4), (0, 0, 0)),
-    (118, (-2.0, -27, 1.5), (0, 0, 1.0)),
-    (150, (0.0, -25, 3.0), (0, 0, 2.5)),
-    (182, (0.0, -21, 10.0), (0, -2, 14)),
-    (LAST, (0.0, -16, 17.0), (0, -6, 40)),
+    (1, (5.0, -36, -16), (0, 0, -6)),
+    (55, (8.0, -27, -6), (0, 0, -1)),
+    (100, (-4.0, -24, 1.0), (0, 0, 1.0)),
+    (138, (0.0, -19, 3.0), (0, 0, 2.8)),
+    (172, (0.0, -15.5, 6.0), (0, -1.5, 9.0)),
+    (LAST, (0.5, -10, 19.0), (1.5, -4, 40)),
 ]
 for f, c, l in shots:
     cam.location = c

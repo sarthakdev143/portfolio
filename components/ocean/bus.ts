@@ -7,6 +7,7 @@ export type OceanEvent =
     | { type: "jelly"; index: number | null }
     | { type: "bottle"; index: number | null }
     | { type: "launch" }
+    | { type: "ready" }
     | { type: "splash"; x: number; y: number };
 
 type Listener = (e: OceanEvent) => void;
