@@ -886,6 +886,11 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
         this.hemi.color.copy(u.uWaterTop.value).multiplyScalar(1.4);
         this.hemi.groundColor.copy(u.uWaterBot.value).multiplyScalar(0.6);
         this.hemi.intensity = 2.3 + 1.6 * w.light;
+        // A plate's light is darker and moodier than the live scene's: live things in
+        // front of it (the shark, the fish) take its tone.
+        const plateDim = 1 - 0.5 * this.plateFade;
+        this.sun.intensity *= plateDim;
+        this.hemi.intensity *= plateDim;
         if (this.camera.position.y > 0) {
             this.sun.color.set("#ffd2a8");
             this.hemi.color.set("#9fb7cf");
