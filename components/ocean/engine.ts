@@ -260,7 +260,7 @@ void main(){
         });
 
         // ── About: ruins on a sunlit ledge, kelp, a statue ──
-        // (Off to the right of the carved face, so no column crosses it.)
+        // (Off to the right of the sea god's bust, so no column crosses his face.)
         this.stage(DEPTHS.about, ["gothic_statue", "boulder_01"], (g) => {
             const plat = new THREE.Mesh(blockGeometry(14, 1.2, 8, 0.03, 8), stoneWarm());
             plat.position.set(16.5, -14.6, -12);
@@ -660,12 +660,6 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
         st.ready = true;
     }
 
-    /**
-     * The water god: a colossal marble relief of Sarthak's face and shoulders, carved
-     * from his portrait (public/ocean/god-*.png|jpg: a height map and a marble albedo,
-     * made from a studio photo), lying just under the surface and looking up, his
-     * trident beside him.
-     */
     /**
      * A statue becomes a living animal: the stand is cut away, the body is turned to
      * swim nose-first along +z, coloured dark above and pale below, and bends as it swims.
