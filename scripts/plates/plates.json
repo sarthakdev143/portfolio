@@ -1,5 +1,22 @@
 {
-  "plates": ["pair1"],
-  "res": "2400x1600",
-  "samples": 32
+  "plates": [
+    "about",
+    "projects",
+    "pair1",
+    "pair2",
+    "more",
+    "experience",
+    "proof",
+    "contact",
+    "about-n",
+    "projects-n",
+    "pair1-n",
+    "pair2-n",
+    "more-n",
+    "experience-n",
+    "proof-n",
+    "contact-n"
+  ],
+  "res": "1200x800",
+  "samples": 12
 }

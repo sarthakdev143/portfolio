@@ -31,6 +31,9 @@ ap.add_argument("--samples", type=int, default=32)
 ap.add_argument("--fov", type=float, default=64.0)  # vertical, degrees
 ap.add_argument("--grid", default="240x160")
 args = ap.parse_args(argv)
+NARROW = args.plate.endswith(("-n", ":n"))
+NAME = args.plate[:-2] if NARROW else args.plate
+OUT = f"{NAME}-n" if NARROW else NAME
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CACHE = os.path.join(ROOT, "scripts", "plates", ".cache")
@@ -57,6 +60,8 @@ sc.cycles.volume_bounces = 1
 sc.cycles.volume_step_rate = 3.0
 sc.cycles.volume_max_steps = 256
 w, h = (int(x) for x in args.res.split("x"))
+if NARROW:  # portrait, for phones: same height, 10:16
+    w = round(h * 0.625)
 sc.render.resolution_x, sc.render.resolution_y = w, h
 sc.render.resolution_percentage = 100
 sc.render.image_settings.file_format = "JPEG"
@@ -80,8 +85,9 @@ wm.use_nodes = True
 nt = wm.node_tree
 nt.nodes.clear()
 vol = nt.nodes.new("ShaderNodeVolumePrincipled")
-vol.inputs["Color"].default_value = (0.1, 0.42, 0.5, 1)
-vol.inputs["Density"].default_value = 0.04
+deep = min(1.0, max(0.0, (-DEPTHS[NAME] - 9) / 90))
+vol.inputs["Color"].default_value = (0.16 - 0.12 * deep, 0.5 - 0.3 * deep, 0.56 - 0.18 * deep, 1)
+vol.inputs["Density"].default_value = 0.032 + 0.014 * deep
 vol.inputs["Anisotropy"].default_value = 0.4
 vol.inputs["Absorption Color"].default_value = (0.0, 0.05, 0.08, 1)
 nt.links.new(vol.outputs["Volume"], nt.nodes.new("ShaderNodeOutputMaterial").inputs["Volume"])
@@ -223,6 +229,8 @@ def drop_sheets(ob, planes_only=False):
 
 def model(asset, size, x, y, z, ry=0.0, rx=0.0, rz=0.0, drop=(), sheets=()):
     """Like the site's place(): largest side = size, base standing at y, turned ry."""
+    if os.environ.get("PLATE_DRY"):
+        return None
     bpy.ops.object.select_all(action="DESELECT")
     try:
         bpy.ops.import_scene.gltf(filepath=fetch(asset))
@@ -272,7 +280,259 @@ def model(asset, size, x, y, z, ry=0.0, rx=0.0, rz=0.0, drop=(), sheets=()):
     root.location = T(x, y, z) - Vector((0, 0, lo.z * s))
     return root
 
-# ── The plates ────────────────────────────────────────────────────────────────
+# ── Built pieces: stone, columns, arches, obelisks, kelp, a trident ──────────
+def stone_mat(name, base=(0.6, 0.58, 0.52), algae=0.55, rough=0.85):
+    """Weathered stone: mottled, bumped, with a film of algae on what faces up."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt_ = m.node_tree
+    pb = nt_.nodes["Principled BSDF"]
+    pb.inputs["Roughness"].default_value = rough
+    tc = nt_.nodes.new("ShaderNodeTexCoord")
+    nz = nt_.nodes.new("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value = 3.0
+    nz.inputs["Detail"].default_value = 8.0
+    nt_.links.new(tc.outputs["Object"], nz.inputs["Vector"])
+    mott = nt_.nodes.new("ShaderNodeValToRGB")
+    mott.color_ramp.elements[0].color = (base[0] * 0.7, base[1] * 0.7, base[2] * 0.7, 1)
+    mott.color_ramp.elements[1].color = (*base, 1)
+    nt_.links.new(nz.outputs["Fac"], mott.inputs["Fac"])
+    geo = nt_.nodes.new("ShaderNodeNewGeometry")
+    sep = nt_.nodes.new("ShaderNodeSeparateXYZ")
+    nt_.links.new(geo.outputs["Normal"], sep.inputs["Vector"])
+    up = nt_.nodes.new("ShaderNodeMapRange")
+    up.inputs["From Min"].default_value = 0.35
+    up.inputs["From Max"].default_value = 0.9
+    up.inputs["To Max"].default_value = algae
+    nt_.links.new(sep.outputs["Z"], up.inputs["Value"])
+    mix = nt_.nodes.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.inputs["B"].default_value = (0.1, 0.17, 0.1, 1)
+    nt_.links.new(up.outputs["Result"], mix.inputs["Factor"])
+    nt_.links.new(mott.outputs["Color"], mix.inputs["A"])
+    nt_.links.new(mix.outputs["Result"], pb.inputs["Base Color"])
+    bn = nt_.nodes.new("ShaderNodeTexNoise")
+    bn.inputs["Scale"].default_value = 18.0
+    bn.inputs["Detail"].default_value = 10.0
+    nt_.links.new(tc.outputs["Object"], bn.inputs["Vector"])
+    bump = nt_.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.35
+    nt_.links.new(bn.outputs["Fac"], bump.inputs["Height"])
+    nt_.links.new(bump.outputs["Normal"], pb.inputs["Normal"])
+    return m
+
+def finish(ob, mat, bevel=0.0):
+    ob.data.materials.append(mat)
+    if bevel:
+        bv = ob.modifiers.new("Bevel", "BEVEL")
+        bv.width = bevel
+        bv.segments = 2
+    return ob
+
+def block(x, y, z, sx, sy, sz, mat, bevel=0.06, rz=0.0):
+    """A dressed block centred at (x, y, z) in site coordinates; sy is its height."""
+    bpy.ops.mesh.primitive_cube_add(size=1, location=T(x, y, z))
+    ob = bpy.context.object
+    ob.scale = (sx, sz, sy)
+    bpy.ops.object.transform_apply(scale=True)
+    ob.rotation_euler = (0, -rz, 0)
+    return finish(ob, mat, bevel)
+
+def column(x, ybase, z, height, r, mat, broken=0.0):
+    """A fluted, slightly tapering column on a plinth with a capital, or snapped off."""
+    block(x, ybase + 0.22, z, r * 2.7, 0.44, r * 2.7, mat)
+    shaft_h = height * (1 - broken) - (0.0 if broken else 0.9)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=72, radius=r, depth=shaft_h, location=T(x, ybase + 0.44 + shaft_h / 2, z))
+    sh = bpy.context.object
+    bm = bmesh.new()
+    bm.from_mesh(sh.data)
+    for v in bm.verts:
+        ang = math.atan2(v.co.y, v.co.x)
+        t = (v.co.z + shaft_h / 2) / shaft_h
+        k = (1 - 0.055 * (0.5 + 0.5 * math.cos(20 * ang))) * (1 - 0.1 * t)
+        v.co.x *= k
+        v.co.y *= k
+        if broken and v.co.z > shaft_h / 2 - 1e-3:
+            v.co.z += random.uniform(-0.35, 0.2) * r * 2 + math.sin(ang * 3) * r * 0.5
+    bm.to_mesh(sh.data)
+    bm.free()
+    bpy.ops.object.shade_smooth()
+    finish(sh, mat)
+    sh.rotation_euler = (0, 0, random.uniform(0, 6))
+    top = ybase + 0.44 + shaft_h
+    if not broken:
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=r * 1.05, depth=0.3, location=T(x, top + 0.15, z))
+        bpy.ops.object.shade_smooth()
+        finish(bpy.context.object, mat)
+        block(x, top + 0.6, z, r * 2.6, 0.6, r * 2.6, mat)
+        top += 0.9
+    return top
+
+def arch(cx, yspring, z, span, thick, depth, mat, segs=40):
+    """A round stone arch over a span, its face toward the camera."""
+    bm = bmesh.new()
+    rings = []
+    for i in range(segs + 1):
+        a = math.pi * i / segs
+        ring = []
+        for rr in (span / 2, span / 2 + thick):
+            for yy in (-depth / 2, depth / 2):
+                ring.append(bm.verts.new((rr * math.cos(a), yy, rr * math.sin(a))))
+        rings.append(ring)
+    for i in range(segs):
+        a0, a1 = rings[i], rings[i + 1]
+        bm.faces.new((a0[0], a1[0], a1[1], a0[1]))
+        bm.faces.new((a0[2], a0[3], a1[3], a1[2]))
+        bm.faces.new((a0[0], a0[2], a1[2], a1[0]))
+        bm.faces.new((a0[1], a1[1], a1[3], a0[3]))
+    for ring in (rings[0], rings[-1]):
+        bm.faces.new((ring[0], ring[1], ring[3], ring[2]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new("Arch")
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("Arch", me)
+    sc.collection.objects.link(ob)
+    ob.location = T(cx, yspring, z)
+    return finish(ob, mat, 0.04)
+
+def obelisk(x, ybase, z, height, width, mat):
+    """A tapering shaft with a pyramid cap, on a low plinth."""
+    bm = bmesh.new()
+    shaft = height * 0.9
+    lo = [bm.verts.new((sx * width / 2, sy * width / 2, 0)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    hi = [bm.verts.new((sx * width * 0.36, sy * width * 0.36, shaft)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    tip = bm.verts.new((0, 0, height))
+    bm.faces.new(lo[::-1])
+    for i in range(4):
+        j = (i + 1) % 4
+        bm.faces.new((lo[i], lo[j], hi[j], hi[i]))
+        bm.faces.new((hi[i], hi[j], tip))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new("Obelisk")
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("Obelisk", me)
+    sc.collection.objects.link(ob)
+    ob.location = T(x, ybase, z)
+    block(x, ybase - 0.25, z, width * 1.5, 0.5, width * 1.5, mat)
+    return finish(ob, mat, 0.03)
+
+def kelp(cx, ybase, cz, count, spread_x, spread_z, hmin=4.0, hmax=9.0):
+    """Ribbons of kelp, rising and leaning in a slow current."""
+    m = bpy.data.materials.new("Kelp")
+    m.use_nodes = True
+    pb = m.node_tree.nodes["Principled BSDF"]
+    pb.inputs["Base Color"].default_value = (0.2, 0.22, 0.07, 1)
+    pb.inputs["Roughness"].default_value = 0.55
+    pb.inputs["Transmission Weight"].default_value = 0.35
+    for k in range(count):
+        hh = random.uniform(hmin, hmax)
+        bpy.ops.mesh.primitive_grid_add(x_subdivisions=2, y_subdivisions=24, size=1)
+        ob = bpy.context.object
+        width = random.uniform(0.22, 0.42)
+        lean, ph = random.uniform(-0.6, 0.6), random.uniform(0, 6)
+        for v in ob.data.vertices:
+            t = v.co.y + 0.5
+            x0 = v.co.x * width
+            v.co = Vector((x0 + math.sin(t * 3 + ph) * 0.35 * t + lean * t * t * 1.5, 0.15 * math.sin(t * 5 + ph), t * hh))
+        sol = ob.modifiers.new("T", "SOLIDIFY")
+        sol.thickness = 0.02
+        ob.data.materials.append(m)
+        ob.location = T(cx + random.uniform(-spread_x / 2, spread_x / 2), ybase, cz + random.uniform(-spread_z / 2, spread_z / 2))
+        ob.rotation_euler = (0, 0, random.uniform(0, 6))
+        bpy.ops.object.shade_smooth()
+
+def trident(x, y, z, length, rx=0.0, ry=0.0, rz=0.0):
+    """The god's trident in verdigris bronze; (x, y, z) is the foot of the shaft."""
+    m = bpy.data.materials.new("Bronze")
+    m.use_nodes = True
+    pb = m.node_tree.nodes["Principled BSDF"]
+    pb.inputs["Base Color"].default_value = (0.32, 0.36, 0.26, 1)
+    pb.inputs["Metallic"].default_value = 0.85
+    pb.inputs["Roughness"].default_value = 0.42
+    parts = []
+    def cyl(r1, r2, hgt, loc, rot=(0, 0, 0)):
+        bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=r1, radius2=r2, depth=hgt, location=loc, rotation=rot)
+        parts.append(bpy.context.object)
+    cyl(0.12, 0.1, length, (0, 0, length / 2))
+    cyl(0.1, 0.1, 2.2, (0, 0, length + 0.05), (0, math.pi / 2, 0))
+    for px in (-1.0, 0.0, 1.0):
+        tl = 2.0 if px == 0 else 1.6
+        cyl(0.1, 0.07, tl, (px, 0, length + tl / 2))
+        cyl(0.2, 0.0, 0.7, (px, 0, length + tl + 0.35))
+    bpy.ops.object.select_all(action="DESELECT")
+    for o_ in parts:
+        o_.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    bpy.ops.object.join()
+    ob = bpy.context.object
+    ob.data.materials.append(m)
+    bpy.ops.object.shade_smooth()
+    ob.location = T(x, y, z)
+    ob.rotation_euler = (rx, -rz, ry)
+    return ob
+
+def point(name, loc, energy, color, radius=1.0):
+    l = bpy.data.lights.new(name, "POINT")
+    l.energy, l.color, l.shadow_soft_size = energy, color, radius
+    ob = bpy.data.objects.new(name, l)
+    sc.collection.objects.link(ob)
+    ob.location = loc
+    ob.visible_camera = False
+
+def pediment(x, y, z, width, height, depth, mat, tilt=0.0):
+    """A temple's triangular gable."""
+    bm = bmesh.new()
+    vs = [bm.verts.new(v) for v in ((-width / 2, 0, 0), (width / 2, 0, 0), (0, 0, height), (-width / 2, depth, 0), (width / 2, depth, 0), (0, depth, height))]
+    for f in ((0, 1, 2), (5, 4, 3), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)):
+        bm.faces.new([vs[i] for i in f])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new("Pediment")
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("Pediment", me)
+    sc.collection.objects.link(ob)
+    ob.location = T(x, y, z)
+    ob.rotation_euler = (0, -tilt, 0)
+    return finish(ob, mat, 0.04)
+
+# ── The plates (site coordinates: x right, y up, z toward the camera) ─────────
+# Positions follow the site's own scenery (OceanEngine.buildStages / populate), so the
+# live things it keeps (the relic's light, the monuments' glow, the bottles, the
+# jellies, the fish, the swimmers) sit where the picture expects them.
+EXPOSURE = {"about": 0.7, "projects": 0.5, "pair1": 0.3, "pair2": 0.3, "more": 0.2, "experience": 0.2, "proof": 0.1, "contact": 0.1}
+
+def about():
+    stone, pale = stone_mat("Stone", (0.62, 0.6, 0.53)), stone_mat("Pale", (0.7, 0.68, 0.62), 0.45)
+    seabed(-15.6, rough=1.2, color=(0.52, 0.49, 0.41))
+    block(16.5, -14.6, -12, 14, 1.2, 8, stone, 0.12)
+    for i, x in enumerate((12, 15.3, 18.6, 21.9)):
+        column(x, -14, -13.5, 7.2, 0.52, pale, broken={2: 0.55, 3: 0.3}.get(i, 0))
+    block(13.65, -6.25, -13.5, 4.4, 0.8, 1.3, pale)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.5, depth=4, location=T(20.5, -13.6, -8.5), rotation=(0, math.pi / 2, 1.1))
+    finish(bpy.context.object, pale)
+    model("gothic_statue", 4.2, 2.8, -14, -10.5, ry=0.5)
+    model("marble_bust_01", 14, 5.2, -14.6, -19, ry=-0.25, rx=-0.43, rz=0.02)
+    trident(12.5, -13.2, -15, 14, rx=0.05, ry=0.4, rz=-0.12)
+    for x, y, z, s in [(1, -15.2, -15, 3), (16, -15.4, -17, 4), (12, -15, -6, 1.8), (-7, -15.4, -22, 5)]:
+        model("rock_07", s, x, y, z, ry=random.uniform(0, 6))
+    kelp(16.5, -14.6, -16, 34, 16, 9)
+    kelp(-4, -15.4, -20, 18, 10, 8, 3, 7)
+    focus = T(10, -12, -14)
+    sun_beam(focus, height=24, energy=1.6e6)
+    sky_glow(focus, 6e4)
+    area("Rim", focus + Vector((6, 24, 8)), focus, 700, 10, (0.55, 0.9, 1.0))
+
+def projects():
+    d = DEPTHS["projects"]
+    seabed(d - 13, rough=2.2, color=(0.4, 0.38, 0.33))
+    for x, y, z, s, a in [(26, d - 12, -48, 22, "namaqualand_boulder_02"), (-22, d - 12.5, -58, 26, "namaqualand_boulder_04"), (14, d - 12.4, -70, 18, "rock_09"), (40, d - 12, -30, 14, "rock_07")]:
+        model(a, s, x, y, z, ry=random.uniform(0, 6))
+    focus = T(6, d - 6, -26)
+    sun_beam(focus, height=30, energy=2.6e6, cone=70)
+    sky_glow(focus, 5e4)
+
 def pair1():
     d = DEPTHS["pair1"]
     seabed(d - 8.6)
@@ -281,20 +541,104 @@ def pair1():
     model("treasure_chest", 1.6, 6.6, d - 8.45, -10, ry=0.6, rz=0.1)  # on the sand
     for x, y, z, s in [(2, -43, -12, 4), (17, -43.5, -10, 5), (5, -43.2, -25, 6), (-6, -43.4, -18, 5), (24, -43.6, -26, 7)]:
         model("boulder_01", s, x, y, z, ry=random.uniform(0, 6))
+    model("Barrel_01", 1.3, -1.5, d - 8.5, -14, ry=0.4, rz=1.5)
     focus = T(8, d - 7, -16)
     sun_beam(focus)
     sky_glow(focus)
     area("Rim", focus + Vector((4, 22, 10)), focus, 900, 10, (0.5, 0.85, 1.0))
 
-PLATES = {"pair1": pair1}
-PLATES[args.plate]()
+def pair2():
+    stone, pale, dark = stone_mat("Stone", (0.55, 0.53, 0.47)), stone_mat("Pale", (0.66, 0.64, 0.58), 0.4), stone_mat("Dark", (0.4, 0.39, 0.35), 0.5)
+    seabed(-55.2, rough=1.4)
+    block(8, -54, -20, 18, 1, 32, stone, 0.08)
+    for i in range(5):
+        for x in (3.2, 12.8):
+            column(x, -53.5, -8 - i * 5.5, 8.5, 0.6, pale, broken=0.45 if (i * 7 + (3 if x > 5 else 0)) % 4 == 1 else 0)
+        if i % 2 == 0:
+            arch(8, -44.6, -8 - i * 5.5, 9.6, 0.9, 1.2, pale)
+    block(8, -47.5, -33, 18, 13, 1.6, dark, 0.1)
+    for x in (4.5, 11.5):
+        model("lion_head", 2.2, x, -50.1, -32, ry=0.0)
+    for x, z in ((-3, -14), (19, -22), (6, -2)):
+        model("rock_09", random.uniform(2, 3.5), x, -55, z, ry=random.uniform(0, 6))
+    focus = T(8, -50, -20)
+    sun_beam(focus, height=34, energy=3.4e6, cone=60)
+    sky_glow(focus, 3e4)
+    area("Rim", focus + Vector((0, 30, 6)), focus, 600, 12, (0.5, 0.8, 1.0))
 
-# ── The camera: the site's pose for this section (wide screens, at rest) ──────
-d = DEPTHS[args.plate]
-cam_pos, look = (0.0, d, 6.0), (3.4, d - 1.8, -10.0)
+def more():
+    d = DEPTHS["more"]
+    seabed(d - 14, rough=2.4, color=(0.33, 0.33, 0.31))
+    model("rock_face_02", 40, 34, d - 14, -46, ry=-0.6)
+    model("namaqualand_boulder_06", 18, -26, d - 14, -50, ry=1.0)
+    focus = T(8, d - 6, -30)
+    sun_beam(focus, height=34, energy=2.2e6, cone=60)
+    sky_glow(focus, 2e4)
+
+def experience():
+    stone, pale, dark = stone_mat("Stone", (0.55, 0.53, 0.47), 0.35), stone_mat("Pale", (0.66, 0.64, 0.58), 0.3), stone_mat("Dark", (0.38, 0.37, 0.34), 0.4)
+    seabed(-84.2, rough=1.4, color=(0.36, 0.35, 0.32))
+    block(8, -83, -16, 30, 1.2, 30, stone, 0.1)
+    for k in range(3):
+        block(8, -82.1 + k * 0.55, -15, 12 - k * 2.4, 0.55, 9 - k * 2.4, pale, 0.05)
+    bpy.ops.mesh.primitive_torus_add(major_radius=2.3, minor_radius=0.32, major_segments=64, minor_segments=16, location=T(8, -77.6, -15), rotation=(math.pi / 2, 0, 0))
+    finish(bpy.context.object, dark)
+    for x, z in ((1.5, -9), (4.5, -7.5), (11.5, -7.5), (14.5, -9)):
+        obelisk(x, -82.4, z - 3, 7.5, 1.1, pale)
+    for i in range(6):
+        column(-1 + i * 3.6, -82.4, -30, 9, 0.65, pale, broken=0.5 if i % 3 == 1 else 0)
+    block(8, -72.6, -30, 21, 1.2, 1.8, pale, 0.05, rz=0.06)
+    pediment(8, -72.0, -30.8 + 1.6, 20, 3.2, 1.6, dark, tilt=0.06)
+    model("gothic_statue", 5.2, -1.5, -82.4, -20, ry=0.8)
+    model("gothic_statue", 5.2, 17.5, -82.4, -21, ry=-0.8)
+    model("lion_head", 2.6, 8, -71.8, -29, ry=0.0)
+    focus = T(8, -79, -16)
+    sun_beam(focus, height=36, energy=2.4e6, cone=55)
+    sky_glow(focus, 1.5e4)
+    point("Relic", T(8, -77.6, -15), 900, (0.37, 1.0, 0.88), 0.6)
+
+def proof_scene():
+    sand = (0.46, 0.41, 0.33)
+    seabed(-101.6, rough=1.0, color=sand)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=14, location=T(5, -101.2, -4))
+    bank = bpy.context.object
+    bank.scale = (1, 0.8, 0.28)
+    m = bpy.data.materials.new("Bank")
+    m.use_nodes = True
+    m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*sand, 1)
+    m.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 1.0
+    finish(bank, m)
+    bpy.ops.object.shade_smooth()
+    model("treasure_chest", 2.2, 8.5, -97.75, -9, ry=-0.4)
+    model("antique_ceramic_vase_01", 1.1, 1.2, -97.9, -6.5, rz=1.4)
+    model("antique_ceramic_vase_01", 0.9, 12.4, -98.2, -6, ry=1.0)
+    model("lambis_shell", 0.6, 4.6, -97.2, 0.5, ry=0.4)
+    model("lambis_shell", 0.5, 9.8, -97.6, -0.5, ry=2.2)
+    for x, y, z, s in [(-2.5, -99.8, -6, 3), (14.5, -99.8, -9, 3.5), (-9, -101, -20, 6), (22, -101, -24, 7)]:
+        model("boulder_01", s, x, y, z, ry=random.uniform(0, 6))
+    focus = T(6, -98, -8)
+    sun_beam(focus, height=36, energy=2.2e6, cone=55)
+    sky_glow(focus, 1.2e4)
+    point("Glow", T(6, -95, -2), 600, (0.4, 0.95, 0.85), 2.0)
+
+PLATES = {"about": about, "projects": projects, "pair1": pair1, "pair2": pair2, "more": more, "experience": experience, "proof": proof_scene, "contact": proof_scene}
+PLATES[NAME]()
+sc.view_settings.exposure = EXPOSURE.get(NAME, 0.3)
+
+# ── The camera: the site's pose for this section, at rest ─────────────────────
+# Mirrors OceanEngine.render(): wide screens sit 6 m back and aim right; narrow ones
+# sit 9 m back, 1.5 m right and aim lower. The lens is wider than the site's, so
+# pointer turns and other aspect ratios stay covered.
+d = DEPTHS[NAME]
+if NARROW:
+    cam_pos, look, fov = (1.5, d, 9.0), (2.7, d - 2.6, -10.0), 74.0
+    gw_, gh_ = 140, 224
+else:
+    cam_pos, look, fov = (0.0, d, 6.0), (3.4, d - 1.8, -10.0), args.fov
+    gw_, gh_ = (int(x) for x in args.grid.split("x"))
 cd = bpy.data.cameras.new("Cam")
 cd.sensor_fit = "VERTICAL"
-cd.angle_y = math.radians(args.fov)
+cd.angle_y = math.radians(fov)
 cd.clip_start, cd.clip_end = 0.1, 2000
 # A stray default sphere some imports leave at the origin.
 for o in [o for o in sc.objects if o.name.startswith("Icosphere")]:
@@ -304,6 +648,11 @@ sc.collection.objects.link(cam)
 sc.camera = cam
 cam.location = T(*cam_pos)
 cam.rotation_euler = (T(*look) - T(*cam_pos)).to_track_quat("-Z", "Y").to_euler()
+
+# A quick check of the scene code without models or rendering: PLATE_DRY=1.
+if os.environ.get("PLATE_DRY"):
+    print(f"dry {OUT}: {len(sc.objects)} objects", flush=True)
+    sys.exit(0)
 
 # Debug: every object a flat colour of its own, no water, to tell what's what in a frame.
 if os.environ.get("PLATE_IDS"):
@@ -364,11 +713,11 @@ fo = tree.nodes.new("CompositorNodeOutputFile")
 fo.base_path = args.out
 fo.format.file_format = "OPEN_EXR"
 fo.format.color_depth = "32"
-fo.file_slots[0].path = f"{args.plate}_depth_"
+fo.file_slots[0].path = f"{OUT}_depth_"
 tree.links.new(rl.outputs["Depth"], fo.inputs[0])
 
 os.makedirs(args.out, exist_ok=True)
-sc.render.filepath = os.path.join(args.out, f"{args.plate}.jpg")
+sc.render.filepath = os.path.join(args.out, f"{OUT}.jpg")
 bpy.ops.render.render(write_still=True)
 
 # Depth again, without the water and in one sample: with the water in, rays that scatter
@@ -379,12 +728,12 @@ sc.cycles.use_denoising = False
 bpy.ops.render.render(write_still=False)
 
 # Depth (Cycles writes distance along the view axis), sampled onto a coarse grid.
-exr = os.path.join(args.out, f"{args.plate}_depth_{sc.frame_current:04d}.exr")
+exr = os.path.join(args.out, f"{OUT}_depth_{sc.frame_current:04d}.exr")
 img = bpy.data.images.load(exr)
 iw, ih = img.size
 px = array.array("f", [0.0]) * (iw * ih * 4)
 img.pixels.foreach_get(px)
-gw, gh = (int(x) for x in args.grid.split("x"))
+gw, gh = gw_, gh_
 grid = array.array("f")
 for j in range(gh):
     py = ih - 1 - round(j / (gh - 1) * (ih - 1))  # top row first
@@ -393,8 +742,8 @@ for j in range(gh):
         grid.append(min(FAR, px[(py * iw + pxl) * 4]))
 bpy.data.images.remove(img)
 os.remove(exr)
-with open(os.path.join(args.out, f"{args.plate}.depth.bin"), "wb") as fh:
+with open(os.path.join(args.out, f"{OUT}.depth.bin"), "wb") as fh:
     grid.tofile(fh)
-with open(os.path.join(args.out, f"{args.plate}.json"), "w", encoding="utf-8") as fh:
-    json.dump({"plate": args.plate, "depth": d, "cam": cam_pos, "look": look, "fov": args.fov, "aspect": w / h, "grid": [gw, gh], "far": FAR}, fh)
-print(f"plate {args.plate}: {w}x{h}, depth {min(grid):.1f}..{max(grid):.1f} m", flush=True)
+with open(os.path.join(args.out, f"{OUT}.json"), "w", encoding="utf-8") as fh:
+    json.dump({"plate": OUT, "depth": d, "cam": cam_pos, "look": look, "fov": fov, "aspect": w / h, "grid": [gw, gh], "far": FAR}, fh)
+print(f"plate {OUT}: {w}x{h}, depth {min(grid):.1f}..{max(grid):.1f} m", flush=True)
