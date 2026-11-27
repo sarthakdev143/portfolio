@@ -23,8 +23,10 @@ attribute float aEdge;
 varying vec2 vUv;
 varying float vFar;
 varying float vEdge;
+varying vec3 vWorld;
 void main() {
   vUv = uv;
+  vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
   vFar = aFar;
   vEdge = aEdge;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
@@ -34,14 +36,35 @@ const FRAG = /* glsl */ `
 uniform sampler2D uMap;
 uniform float uFade;
 uniform float uMove;
+uniform vec3 uTorchPos;
+uniform vec3 uTorchDir;
+uniform float uTorch;
+uniform vec3 uLampPos;
+uniform vec3 uLamp;
 varying vec2 vUv;
 varying float vFar;
 varying float vEdge;
+varying vec3 vWorld;
 void main() {
   vec3 c = texture2D(uMap, vUv).rgb;
-  // Leaving the section, the far water dissolves first and the near things last, so
-  // the picture seems to fall away into the open water rather than fade as a sheet.
-  float a = smoothstep(vFar * 0.82, vFar * 0.82 + 0.18, uFade);
+  // Live light on the rendered stone: the visitor's torch (a warm cone) and the relic's
+  // lamp (a cyan glow), shaded by the surface the picture's depth describes.
+  vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+  if (dot(n, cameraPosition - vWorld) < 0.0) n = -n;
+  vec3 tl = uTorchPos - vWorld;
+  float td = length(tl);
+  tl /= td;
+  float cone = smoothstep(0.93, 0.99, dot(-tl, uTorchDir));
+  c += c * vec3(1.0, 0.9, 0.74) * uTorch * cone * (0.25 + 0.75 * max(dot(n, tl), 0.0)) * 5.0 / (1.0 + td * td * 0.012);
+  vec3 ll = uLampPos - vWorld;
+  float ld2 = dot(ll, ll);
+  c += c * uLamp * (0.3 + 0.7 * max(dot(n, normalize(ll)), 0.0)) * 3.0 / (1.0 + ld2 * 0.06);
+  // Leaving the section, the picture fades into the open water, the far water a little
+  // ahead of the near things. (A smooth ramp, not a threshold: a threshold would trace
+  // the mesh's grid.)
+  float a = clamp(uFade * 1.45 - vFar * 0.45, 0.0, 1.0);
+  // Its own edges are soft, so once the camera drifts no border shows.
+  a *= smoothstep(0.0, 0.07, vUv.y) * smoothstep(1.0, 0.93, vUv.y) * smoothstep(0.0, 0.05, vUv.x) * smoothstep(1.0, 0.95, vUv.x);
   // Where the depth jumps (an object's outline against the distance), the mesh stretches
   // once the camera has moved off the pose it was rendered from: let those parts go.
   a *= 1.0 - vEdge * smoothstep(0.25, 1.2, uMove);
@@ -115,7 +138,16 @@ export class Plate {
         geo.computeBoundingSphere();
 
         this.mat = new THREE.ShaderMaterial({
-            uniforms: { uMap: { value: tex }, uFade: { value: 0 }, uMove: { value: 0 } },
+            uniforms: {
+                uMap: { value: tex },
+                uFade: { value: 0 },
+                uMove: { value: 0 },
+                uTorchPos: { value: new THREE.Vector3() },
+                uTorchDir: { value: new THREE.Vector3(0, -1, 0) },
+                uTorch: { value: 0 },
+                uLampPos: { value: new THREE.Vector3() },
+                uLamp: { value: new THREE.Vector3() },
+            },
             vertexShader: VERT,
             fragmentShader: FRAG,
             transparent: true,
@@ -150,14 +182,25 @@ export class Plate {
         }
     }
 
-    /** How present the plate is: 1 while its section is read, fading over the glide. */
-    update(cameraDepth: number, camera: THREE.Camera) {
+    /** How present the plate is: 1 while its section is read, fading over the glide;
+     *  gone halfway to the next stop (reach), so neighbours never double up. */
+    update(cameraDepth: number, camera: THREE.Camera, reach = 6.5) {
         const off = Math.abs(cameraDepth - this.meta.depth);
-        const fade = 1 - THREE.MathUtils.smoothstep(off, 1.2, 6.5);
+        const fade = 1 - THREE.MathUtils.smoothstep(off, reach * 0.2, reach);
         this.mat.uniforms.uFade.value = fade;
         this.mat.uniforms.uMove.value = camera.position.distanceTo(this.camPos);
         this.mesh.visible = fade > 0.001;
         return fade;
+    }
+
+    /** The live lights that should show on the picture. */
+    light(torchPos: THREE.Vector3, torchDir: THREE.Vector3, torch: number, lampPos: THREE.Vector3, lampColor: THREE.Color, lamp: number) {
+        const u = this.mat.uniforms;
+        u.uTorchPos.value.copy(torchPos);
+        u.uTorchDir.value.copy(torchDir);
+        u.uTorch.value = torch;
+        u.uLampPos.value.copy(lampPos);
+        u.uLamp.value.set(lampColor.r * lamp, lampColor.g * lamp, lampColor.b * lamp);
     }
 
     dispose() {

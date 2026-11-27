@@ -131,6 +131,9 @@ function run(engine: OceanEngine) {
             if (hidden) return;
             const y = window.scrollY;
             engine.target = cameraDepth(anchors, y);
+            // Past the deepest stop the camera is rising back to the surface.
+            const deepest = anchors.reduce((m, a, i) => (a.depth < anchors[m].depth ? i : m), 0);
+            engine.ascending = anchors.length > 0 && y > anchors[deepest].bottom + window.innerHeight * 0.25;
             if (maxScroll > window.innerHeight * 3 && y >= maxScroll - 2) loop();
             root.style.setProperty("--depth", engine.depth.toFixed(2));
             engine.render();

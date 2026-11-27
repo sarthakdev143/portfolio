@@ -168,7 +168,7 @@ def fetch(asset):
     done = os.path.join(base, ".complete-2")
     if os.path.exists(done):
         return gl
-    get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "portfolio-plate-render/1.0"}), timeout=120)
+    get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "portfolio-plate-render/1.0", "Accept-Encoding": "identity"}), timeout=120)
     files = json.load(get(f"https://api.polyhaven.com/files/{asset}"))
     g = files["gltf"]["2k"]["gltf"]
     # Cut-out masks the glTF doesn't reference (a hull's broken planks, say); model()
@@ -430,12 +430,12 @@ def kelp(cx, ybase, cz, count, spread_x, spread_z, hmin=4.0, hmax=9.0):
         hh = random.uniform(hmin, hmax)
         bpy.ops.mesh.primitive_grid_add(x_subdivisions=2, y_subdivisions=24, size=1)
         ob = bpy.context.object
-        width = random.uniform(0.22, 0.42)
-        lean, ph = random.uniform(-0.6, 0.6), random.uniform(0, 6)
+        width = random.uniform(0.3, 0.62)
+        lean, ph = random.uniform(-0.9, 0.9), random.uniform(0, 6)
         for v in ob.data.vertices:
             t = v.co.y + 0.5
             x0 = v.co.x * width
-            v.co = Vector((x0 + math.sin(t * 3 + ph) * 0.35 * t + lean * t * t * 1.5, 0.15 * math.sin(t * 5 + ph), t * hh))
+            v.co = Vector((x0 * (1.15 - 0.6 * t) + math.sin(t * 3 + ph) * 0.5 * t + lean * t * t * 1.8, 0.25 * math.sin(t * 4 + ph) * t, t * hh))
         sol = ob.modifiers.new("T", "SOLIDIFY")
         sol.thickness = 0.02
         ob.data.materials.append(m)
@@ -501,7 +501,7 @@ def pediment(x, y, z, width, height, depth, mat, tilt=0.0):
 # Positions follow the site's own scenery (OceanEngine.buildStages / populate), so the
 # live things it keeps (the relic's light, the monuments' glow, the bottles, the
 # jellies, the fish, the swimmers) sit where the picture expects them.
-EXPOSURE = {"about": 0.7, "projects": 0.5, "pair1": 0.3, "pair2": 0.3, "more": 0.2, "experience": 0.2, "proof": 0.1, "contact": 0.1}
+EXPOSURE = {"about": -0.35, "projects": 0.1, "pair1": 0.3, "pair2": 0.4, "more": 0.9, "experience": 0.45, "proof": 0.45, "contact": 0.5}
 
 def about():
     stone, pale = stone_mat("Stone", (0.62, 0.6, 0.53)), stone_mat("Pale", (0.7, 0.68, 0.62), 0.45)
@@ -512,16 +512,17 @@ def about():
     block(13.65, -6.25, -13.5, 4.4, 0.8, 1.3, pale)
     bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.5, depth=4, location=T(20.5, -13.6, -8.5), rotation=(0, math.pi / 2, 1.1))
     finish(bpy.context.object, pale)
-    model("gothic_statue", 4.2, 2.8, -14, -10.5, ry=0.5)
+    model("gothic_statue", 4.2, 2.8, -15.5, -10.5, ry=0.5)
     model("marble_bust_01", 14, 5.2, -14.6, -19, ry=-0.25, rx=-0.43, rz=0.02)
     trident(12.5, -13.2, -15, 14, rx=0.05, ry=0.4, rz=-0.12)
-    for x, y, z, s in [(1, -15.2, -15, 3), (16, -15.4, -17, 4), (12, -15, -6, 1.8), (-7, -15.4, -22, 5)]:
+    for x, y, z, s in [(1, -15.9, -15, 3), (16, -15.9, -17, 4), (12, -15.9, -6, 1.8), (-7, -15.9, -22, 5), (26, -15.9, -20, 6)]:
         model("rock_07", s, x, y, z, ry=random.uniform(0, 6))
-    kelp(16.5, -14.6, -16, 34, 16, 9)
-    kelp(-4, -15.4, -20, 18, 10, 8, 3, 7)
+    kelp(18, -15.6, -19, 22, 18, 6, 4, 8)
+    kelp(-4, -15.6, -20, 14, 10, 8, 3, 7)
+    kelp(24, -15.6, -9, 8, 5, 5, 2.5, 5)
     focus = T(10, -12, -14)
-    sun_beam(focus, height=24, energy=1.6e6)
-    sky_glow(focus, 6e4)
+    sun_beam(focus, height=24, energy=1.3e6, cone=60)
+    sky_glow(focus, 1.8e4)
     area("Rim", focus + Vector((6, 24, 8)), focus, 700, 10, (0.55, 0.9, 1.0))
 
 def projects():
@@ -530,8 +531,8 @@ def projects():
     for x, y, z, s, a in [(26, d - 12, -48, 22, "namaqualand_boulder_02"), (-22, d - 12.5, -58, 26, "namaqualand_boulder_04"), (14, d - 12.4, -70, 18, "rock_09"), (40, d - 12, -30, 14, "rock_07")]:
         model(a, s, x, y, z, ry=random.uniform(0, 6))
     focus = T(6, d - 6, -26)
-    sun_beam(focus, height=30, energy=2.6e6, cone=70)
-    sky_glow(focus, 5e4)
+    sun_beam(focus, height=30, energy=4.2e6, cone=48)
+    sky_glow(focus, 1.2e4)
 
 def pair1():
     d = DEPTHS["pair1"]
@@ -569,11 +570,12 @@ def pair2():
 def more():
     d = DEPTHS["more"]
     seabed(d - 14, rough=2.4, color=(0.33, 0.33, 0.31))
-    model("rock_face_02", 40, 34, d - 14, -46, ry=-0.6)
-    model("namaqualand_boulder_06", 18, -26, d - 14, -50, ry=1.0)
-    focus = T(8, d - 6, -30)
-    sun_beam(focus, height=34, energy=2.2e6, cone=60)
-    sky_glow(focus, 2e4)
+    model("rock_face_02", 48, 28, d - 14, -36, ry=-0.7)
+    model("namaqualand_boulder_06", 20, -20, d - 14, -44, ry=1.0)
+    model("rock_09", 6, 12, d - 14, -18, ry=2.0)
+    focus = T(14, d - 8, -30)
+    sun_beam(focus, height=30, energy=5e6, cone=55)
+    sky_glow(focus, 2.5e4)
 
 def experience():
     stone, pale, dark = stone_mat("Stone", (0.55, 0.53, 0.47), 0.35), stone_mat("Pale", (0.66, 0.64, 0.58), 0.3), stone_mat("Dark", (0.38, 0.37, 0.34), 0.4)
@@ -600,9 +602,14 @@ def experience():
 def proof_scene():
     sand = (0.46, 0.41, 0.33)
     seabed(-101.6, rough=1.0, color=sand)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=14, location=T(5, -101.2, -4))
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=96, ring_count=48, radius=18, location=T(5, -101.2, -4))
     bank = bpy.context.object
-    bank.scale = (1, 0.8, 0.28)
+    bank.scale = (1, 0.75, 0.21)
+    dn = bank.modifiers.new("Ripples", "DISPLACE")
+    dtex = bpy.data.textures.new("BankNoise", type="CLOUDS")
+    dtex.noise_scale = 1.2
+    dn.texture = dtex
+    dn.strength = 0.25
     m = bpy.data.materials.new("Bank")
     m.use_nodes = True
     m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*sand, 1)
@@ -614,14 +621,29 @@ def proof_scene():
     model("antique_ceramic_vase_01", 0.9, 12.4, -98.2, -6, ry=1.0)
     model("lambis_shell", 0.6, 4.6, -97.2, 0.5, ry=0.4)
     model("lambis_shell", 0.5, 9.8, -97.6, -0.5, ry=2.2)
-    for x, y, z, s in [(-2.5, -99.8, -6, 3), (14.5, -99.8, -9, 3.5), (-9, -101, -20, 6), (22, -101, -24, 7)]:
+    for x, y, z, s in [(-2.5, -99.8, -6, 3), (14.5, -99.8, -9, 3.5), (-9, -101.6, -20, 6), (22, -101.6, -24, 7), (-14, -101.6, -6, 4)]:
         model("boulder_01", s, x, y, z, ry=random.uniform(0, 6))
+    model("ceramic_vase_02", 1.0, -0.5, -98.4, -9, rz=1.2)
+    model("Barrel_01", 1.4, 16, -99.6, -14, ry=0.7, rz=1.5)
     focus = T(6, -98, -8)
     sun_beam(focus, height=36, energy=2.2e6, cone=55)
     sky_glow(focus, 1.2e4)
     point("Glow", T(6, -95, -2), 600, (0.4, 0.95, 0.85), 2.0)
 
-PLATES = {"about": about, "projects": projects, "pair1": pair1, "pair2": pair2, "more": more, "experience": experience, "proof": proof_scene, "contact": proof_scene}
+def contact():
+    sand = (0.44, 0.4, 0.33)
+    seabed(-102.2, rough=1.4, color=sand)
+    for x, y, z, s in [(-6, -102.2, -14, 5), (16, -102.2, -18, 6), (24, -102.2, -32, 9), (-16, -102.2, -30, 8), (9, -102.2, -26, 3)]:
+        model("boulder_01", s, x, y, z, ry=random.uniform(0, 6))
+    model("antique_ceramic_vase_01", 1.0, 0.5, -101.9, -9, rz=1.3)
+    model("ceramic_vase_02", 0.8, 9.5, -102, -12, ry=0.5)
+    model("lambis_shell", 0.55, 6, -101.9, -4, ry=1.4)
+    focus = T(4, -101.5, -8)
+    sun_beam(focus, height=30, energy=2.6e6, cone=38)
+    sky_glow(focus, 1e4)
+    point("Glow", T(4, -100, -6), 350, (0.4, 0.95, 0.85), 1.5)
+
+PLATES = {"about": about, "projects": projects, "pair1": pair1, "pair2": pair2, "more": more, "experience": experience, "proof": proof_scene, "contact": contact}
 PLATES[NAME]()
 sc.view_settings.exposure = EXPOSURE.get(NAME, 0.3)
 

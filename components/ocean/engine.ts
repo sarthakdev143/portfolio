@@ -38,7 +38,14 @@ type Swimmer = {
 };
 
 /** Sections whose backdrop is a Cycles plate (public/plates, from scripts/plates). */
-const PLATES: { name: string; depth: number }[] = [{ name: "pair1", depth: DEPTHS.pair1 }];
+const PLATES: { name: string; depth: number }[] = (["about", "projects", "pair1", "pair2", "more", "experience", "proof", "contact"] as const).map((name) => ({
+    name,
+    depth: DEPTHS[name],
+}));
+
+/** How far from its stop a plate (and its section's live things) reaches: halfway to
+ *  the nearest other stop, so neighbours never double up. */
+const reachOf = (depth: number) => Math.min(...Object.values(DEPTHS).filter((x) => x !== depth).map((x) => Math.abs(x - depth))) / 2;
 
 const toLinear = (c: [number, number, number]) => new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
 
@@ -55,6 +62,9 @@ export class OceanEngine {
     /** How present the nearest plate is (0-1): while one is up, the pointer turns the
      *  camera instead of moving it, which keeps a plate's perspective exact. */
     private plateFade = 0;
+    /** Set by the page while the camera rises back to the surface after the last stop:
+     *  that's open water, no plates. */
+    ascending = false;
     private start = performance.now();
     private last = performance.now();
     private frames: number[] = [];
@@ -346,10 +356,12 @@ void main(){
             const coreMat = oceanify(new THREE.MeshLambertMaterial({ color: "#0a2a2a", emissive: "#5fffe0", emissiveIntensity: 0.4 }), this.u, { glowAfterFog: true, caustics: 0 });
             const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 3), coreMat);
             core.position.copy(ring.position);
+            core.userData.live = true;
             g.add(core);
             const halo = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), this.haloMaterial("#5fffe0"));
             halo.position.copy(ring.position);
             halo.renderOrder = 8;
+            halo.userData.live = true;
             g.add(halo);
             const shards = new THREE.Group();
             for (let i = 0; i < 7; i++) {
@@ -359,6 +371,7 @@ void main(){
                 shards.add(sh);
             }
             shards.position.copy(ring.position);
+            shards.userData.live = true;
             g.add(shards);
             this.relic = { core: coreMat, halo, shards, level: 0, lamp: this.relicLamp };
             // Four monuments, one for each job, in an arc before the relic.
@@ -375,6 +388,7 @@ void main(){
                 const glow = oceanify(new THREE.MeshLambertMaterial({ color: "#0a1a1a", emissive: "#8fffe8", emissiveIntensity: 0 }), this.u, { glowAfterFog: true, caustics: 0 });
                 const band = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.88, 0.24, 4, 1, true).rotateY(Math.PI / 4), glow);
                 band.position.set(x, -82.4 + 3.4, z - 3);
+                band.userData.live = true;
                 g.add(band);
                 return { glow };
             });
@@ -416,6 +430,7 @@ void main(){
             fly.position.set(4, -101, -6);
             fly.rotation.set(0.2, 0.4, 0.2);
             fly.visible = false;
+            fly.userData.live = true;
             g.add(fly);
             this.flyer = fly;
         });
@@ -519,6 +534,7 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
             j.scale.setScalar(size);
             const base = new THREE.Vector3(1 + rand() * 15, DEPTHS.more + (rand() - 0.5) * 12, -4 - rand() * 20);
             j.position.copy(base);
+            j.userData.live = true;
             g.add(j);
             this.jellies.push({ g: j, base, phase: rand() * 6, color, mat, tmat, push: new THREE.Vector3() });
         }
@@ -544,6 +560,7 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
             b.position.set(x, y, z);
             const base = new THREE.Euler(0.08, ry, 0.12);
             b.rotation.copy(base);
+            b.userData.live = true;
             g.add(b);
             return { g: b, base, glow };
         });
@@ -657,6 +674,7 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
         if (ray) this.swimmer(ray, "ray", g);
         if (st.depth === DEPTHS.projects && !this.school) {
             this.school = new School(this.u, new THREE.Vector3(5.5, DEPTHS.projects - 0.8, -3));
+            this.school.mesh.userData.live = true;
             g.add(this.school.mesh);
         }
         g.visible = true;
@@ -1034,7 +1052,17 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
      */
     private updatePlates(d: number) {
         let fade = 0;
-        for (const { name, depth } of PLATES) {
+        // Phones get plates rendered from their own (narrow) pose.
+        const variant = this.camera.aspect < 0.8 ? "-n" : "";
+        const torchDir = this.torch.target.position.clone().sub(this.torch.position).normalize();
+        for (const { name: base, depth } of PLATES) {
+            const name = base + variant;
+            const other = this.plates.get(base + (variant ? "" : "-n"));
+            if (other instanceof Plate) {
+                this.scene.remove(other.mesh);
+                other.dispose();
+                this.plates.delete(base + (variant ? "" : "-n"));
+            }
             const off = Math.abs(d - depth);
             const p = this.plates.get(name);
             if (p === undefined && off < 32) {
@@ -1053,16 +1081,24 @@ void main(){ float d = length(vWp - uCamPos); float a = exp(-vT * 0.7) * 0.5 * (
                 this.plates.delete(name);
                 continue;
             }
-            const f = p.update(d, this.camera);
+            // None on the way back up.
+            const f = p.update(this.ascending ? Infinity : d, this.camera, reachOf(depth));
+            p.light(this.torch.position, torchDir, this.torch.intensity / 260, this.relicLamp.position, this.relicLamp.color, this.relicLamp.intensity / 108);
             fade = Math.max(fade, f);
-            // The plate owns the view while it's up: its section's scenery is in the
-            // picture already, and its neighbours' would poke through it.
-            for (const st of this.stages) {
-                if (Math.abs(st.depth - depth) > 20) continue;
-                for (const c of st.group.children) if (!c.userData.live) c.visible = st.depth !== depth && f < 0.02;
-            }
         }
         this.plateFade = fade;
+
+        // Under a plate the picture is the scenery: a section's own built scenery never
+        // shows, and its live things (the shark, the bottles, the monuments' glow) only
+        // within its reach. On the rise back up it's open water. A section whose plate
+        // hasn't loaded (or failed) keeps its own scenery.
+        for (const st of this.stages) {
+            const plated = PLATES.find((pl) => pl.depth === st.depth);
+            if (!plated) continue;
+            const ready = this.plates.get(plated.name + variant) instanceof Plate;
+            const near = !this.ascending && Math.abs(d - st.depth) < reachOf(st.depth);
+            for (const c of st.group.children) c.visible = ready ? near && c.userData.live === true : !this.ascending;
+        }
     }
 
     dispose() {
