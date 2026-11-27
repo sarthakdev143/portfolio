@@ -18,6 +18,7 @@ import random
 import re
 import sys
 
+import bmesh
 import bpy
 from mathutils import Vector
 
@@ -62,7 +63,7 @@ sc.render.image_settings.file_format = "JPEG"
 sc.render.image_settings.quality = 88
 sc.view_settings.view_transform = "AgX"
 sc.view_settings.look = "AgX - Medium High Contrast"
-sc.view_settings.exposure = 0.0
+sc.view_settings.exposure = 0.3
 sc.view_layers[0].use_pass_z = True
 
 world = bpy.data.worlds.new("Deep")
@@ -115,14 +116,20 @@ def sun_beam(target, height=32.0, energy=3.2e6, cone=80):
     ob.location = target + Vector((-4, -6, height))
     ob.rotation_euler = (target - ob.location).to_track_quat("-Z", "Y").to_euler()
 
-def area(name, loc, aim, energy, size, color):
+def area(name, loc, aim, energy, size, color, scatter=False):
     l = bpy.data.lights.new(name, "AREA")
     l.energy, l.size, l.color = energy, size, color
     ob = bpy.data.objects.new(name, l)
     sc.collection.objects.link(ob)
     ob.location = loc
     ob.rotation_euler = (aim - loc).to_track_quat("-Z", "Y").to_euler()
-    ob.visible_volume_scatter = False
+    ob.visible_volume_scatter = scatter
+    ob.visible_camera = False  # the panel itself would show as a dark square
+
+def sky_glow(focus, energy=3.5e4):
+    """The bright surface far above, as a broad soft light: it fills the water itself
+    with the film's teal glow, under the sharper caustic beam."""
+    area("Sky", Vector((focus.x, focus.y, -1.0)), focus, energy, 90, (0.55, 0.9, 1.0), scatter=True)
 
 def seabed(y, size=220, rough=1.6, color=(0.42, 0.4, 0.34)):
     """Sand and silt: a wide, gently rolling floor."""
@@ -152,14 +159,19 @@ def fetch(asset):
     import urllib.request
     base = os.path.join(CACHE, asset)
     gl = os.path.join(base, f"{asset}_2k.gltf")
-    if os.path.exists(gl):
+    done = os.path.join(base, ".complete-2")
+    if os.path.exists(done):
         return gl
     get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "portfolio-plate-render/1.0"}), timeout=120)
-    g = json.load(get(f"https://api.polyhaven.com/files/{asset}"))["gltf"]["2k"]["gltf"]
+    files = json.load(get(f"https://api.polyhaven.com/files/{asset}"))
+    g = files["gltf"]["2k"]["gltf"]
+    # Cut-out masks the glTF doesn't reference (a hull's broken planks, say); model()
+    # wires them into the material's alpha.
+    extra = {f"textures/{asset}_{k}_2k.jpg": v["2k"]["jpg"] for k, v in files.items() if k.endswith(("_mask", "_alpha")) and "2k" in v and "jpg" in v["2k"]}
     # Every file is checked against the size the API lists (a cut-off download makes the
     # importer fail deep inside), and retried; the .gltf goes last, so its presence means
     # a complete model.
-    for rel, f in list(g["include"].items()) + [(f"{asset}_2k.gltf", g)]:
+    for rel, f in list(g["include"].items()) + list(extra.items()) + [(f"{asset}_2k.gltf", g)]:
         dst = os.path.join(base, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         for attempt in range(4):
@@ -171,9 +183,45 @@ def fetch(asset):
             raise RuntimeError(f"couldn't download {rel}")
         with open(dst, "wb") as fh:
             fh.write(data)
+    open(done, "w").close()
     return gl
 
-def model(asset, size, x, y, z, ry=0.0, rx=0.0, rz=0.0, drop=()):
+def drop_sheets(ob, planes_only=False):
+    """Removes large flat sheets (the flag still flying from the wreck's stern): connected
+    pieces thin one way and wide the other two. Masts, yards and ropes are thin two ways.
+    With planes_only, only bare helper planes (a few faces, several square metres) go:
+    they cast hard shadows through the lit water."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    seen, doomed = set(), []
+    for f in bm.faces:
+        if f.index in seen:
+            continue
+        part, stack = [], [f]
+        seen.add(f.index)
+        while stack:
+            g = stack.pop()
+            part.append(g)
+            for e in g.edges:
+                for h in e.link_faces:
+                    if h.index not in seen:
+                        seen.add(h.index)
+                        stack.append(h)
+        if planes_only:
+            if len(part) <= 16 and sum(g.calc_area() for g in part) > 3.0:
+                doomed += part
+            continue
+        pts = [v.co for g in part for v in g.verts]
+        dims = sorted(max(p[a] for p in pts) - min(p[a] for p in pts) for a in range(3))
+        if dims[0] < 0.5 and dims[1] > 3.0:
+            doomed += part
+    if doomed:
+        bmesh.ops.delete(bm, geom=doomed, context="FACES")
+        bm.to_mesh(ob.data)
+        print(f"{ob.name}: dropped {len(doomed)} faces of flat sheet", flush=True)
+    bm.free()
+
+def model(asset, size, x, y, z, ry=0.0, rx=0.0, rz=0.0, drop=(), sheets=()):
     """Like the site's place(): largest side = size, base standing at y, turned ry."""
     bpy.ops.object.select_all(action="DESELECT")
     try:
@@ -190,6 +238,25 @@ def model(asset, size, x, y, z, ry=0.0, rx=0.0, rz=0.0, drop=()):
         if o.type == "MESH" and any(d in o.name.lower() for d in drop):
             bpy.data.objects.remove(o, do_unlink=True)
     objs = [o for o in bpy.data.objects if o.select_get()]
+    for o in objs:
+        if o.type != "MESH":
+            continue
+        if any(k in o.name.lower() for k in sheets):
+            drop_sheets(o)
+        elif sheets:
+            drop_sheets(o, planes_only=True)
+        for mat in o.data.materials:
+            part = mat.name.removeprefix(f"{asset}_").split(".")[0]
+            for kind in ("alpha",):
+                path = os.path.join(CACHE, asset, "textures", f"{asset}_{part}_{kind}_2k.jpg")
+                bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+                if not os.path.exists(path) or not bsdf or bsdf.inputs["Alpha"].is_linked:
+                    continue
+                tx = mat.node_tree.nodes.new("ShaderNodeTexImage")
+                tx.image = bpy.data.images.load(path)
+                tx.image.colorspace_settings.name = "Non-Color"
+                mat.node_tree.links.new(tx.outputs["Color"], bsdf.inputs["Alpha"])
+                print(f"{asset}: {part} cut out by its {kind}", flush=True)
     root = bpy.data.objects.new(f"{asset}_root", None)
     sc.collection.objects.link(root)
     for o in objs:
@@ -209,13 +276,14 @@ def model(asset, size, x, y, z, ry=0.0, rx=0.0, rz=0.0, drop=()):
 def pair1():
     d = DEPTHS["pair1"]
     seabed(d - 8.6)
-    model("dutch_ship_medium", 21, 11, d - 8.2, -20, ry=-0.7, rx=0.06, rz=0.32, drop=("sail",))
+    model("dutch_ship_medium", 21, 11, d - 8.2, -20, ry=-0.7, rx=0.06, rz=0.32, drop=("sail",), sheets=("rigging",))
     model("cannon_01", 2.4, 3.6, d - 7.5, -11, ry=1.1, rz=0.25)
     model("treasure_chest", 1.6, 6.6, d - 7.4, -10, ry=0.6, rz=0.1)
     for x, y, z, s in [(2, -43, -12, 4), (17, -43.5, -10, 5), (5, -43.2, -25, 6), (-6, -43.4, -18, 5), (24, -43.6, -26, 7)]:
         model("boulder_01", s, x, y, z, ry=random.uniform(0, 6))
     focus = T(8, d - 7, -16)
     sun_beam(focus)
+    sky_glow(focus)
     area("Rim", focus + Vector((4, 22, 10)), focus, 900, 10, (0.5, 0.85, 1.0))
 
 PLATES = {"pair1": pair1}
@@ -227,12 +295,64 @@ cam_pos, look = (0.0, d, 6.0), (3.4, d - 1.8, -10.0)
 cd = bpy.data.cameras.new("Cam")
 cd.sensor_fit = "VERTICAL"
 cd.angle_y = math.radians(args.fov)
-cd.clip_start, cd.clip_end = 0.1, 400
+cd.clip_start, cd.clip_end = 0.1, 2000
+# A stray default sphere some imports leave at the origin.
+for o in [o for o in sc.objects if o.name.startswith("Icosphere")]:
+    bpy.data.objects.remove(o, do_unlink=True)
 cam = bpy.data.objects.new("Cam", cd)
 sc.collection.objects.link(cam)
 sc.camera = cam
 cam.location = T(*cam_pos)
 cam.rotation_euler = (T(*look) - T(*cam_pos)).to_track_quat("-Z", "Y").to_euler()
+
+# Debug: every object a flat colour of its own, no water, to tell what's what in a frame.
+if os.environ.get("PLATE_IDS"):
+    water.hide_render = True
+    for i, o in enumerate(o for o in sc.objects if o.type == "MESH" and o.name != "Cube"):
+        m = bpy.data.materials.new(f"id{i}")
+        m.use_nodes = True
+        m.node_tree.nodes.clear()
+        e = m.node_tree.nodes.new("ShaderNodeEmission")
+        col = ((i * 0.37) % 1, (i * 0.61) % 1, (i * 0.83) % 1, 1)
+        e.inputs["Color"].default_value = col
+        m.node_tree.links.new(e.outputs[0], m.node_tree.nodes.new("ShaderNodeOutputMaterial").inputs["Surface"])
+        o.data.materials.clear()
+        o.data.materials.append(m)
+        print("ID", i, o.name, [round(c * 255) for c in col[:3]], flush=True)
+    sc.view_settings.view_transform = "Standard"
+    sc.view_settings.look = "None"
+    sc.view_settings.exposure = 0
+    sc.cycles.samples = 1
+
+# Debug: what's at a pixel? PLATE_PICK="u,v" (0-1, from the top left) prints the object hit.
+if os.environ.get("PLATE_PICK"):
+    pu, pv = (float(x) for x in os.environ["PLATE_PICK"].split(","))
+    bpy.context.view_layer.update()
+    tanY = math.tan(cd.angle_y / 2)
+    ray = cam.matrix_world.to_3x3() @ Vector(((pu * 2 - 1) * tanY * w / h, (1 - pv * 2) * tanY, -1)).normalized()
+    water.hide_set(True)
+    water.hide_viewport = True
+    hit = sc.ray_cast(bpy.context.view_layer.depsgraph, cam.location, ray)
+    print("PICK", hit[0], hit[4].name if hit[4] else None, hit[3], tuple(round(c, 2) for c in hit[1]), flush=True)
+    for o in sc.objects:
+        print("OBJ", o.name, o.type, tuple(round(c, 1) for c in o.matrix_world.translation), tuple(round(x, 1) for x in o.dimensions), [m.name for m in getattr(o.data, "materials", [])][:2], flush=True)
+    for o in sc.objects:
+        if o.type in ("LIGHT", "CAMERA"):
+            continue
+        pts = [o.matrix_world @ Vector(c) for c in o.bound_box]
+        lo = Vector((min(q.x for q in pts), min(q.y for q in pts), min(q.z for q in pts)))
+        hi = Vector((max(q.x for q in pts), max(q.y for q in pts), max(q.z for q in pts)))
+        tmin, tmax = 0.0, 1e9
+        for a_ in range(3):
+            if abs(ray[a_]) < 1e-9:
+                if not lo[a_] <= cam.location[a_] <= hi[a_]:
+                    tmin = 1e10
+                continue
+            t1, t2 = (lo[a_] - cam.location[a_]) / ray[a_], (hi[a_] - cam.location[a_]) / ray[a_]
+            tmin, tmax = max(tmin, min(t1, t2)), min(tmax, max(t1, t2))
+        if tmin <= tmax and o.name != "Water":
+            print("ALONG", o.name, o.type, "hide_vp", o.hide_viewport, o.hide_get(), "hide_render", o.hide_render, "t", round(tmin, 1), "dims", tuple(round(x, 1) for x in o.dimensions), flush=True)
+    sys.exit(0)
 
 # The picture to the file; the depth to the viewer, to read back.
 sc.use_nodes = True
