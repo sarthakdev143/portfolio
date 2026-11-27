@@ -1,7 +1,7 @@
 {
   "mode": "full",
-  "res": "640x360",
-  "samples": 8,
+  "res": "1280x720",
+  "samples": 16,
   "fps": 24,
   "frames": 168,
   "chunk": 14,
@@ -10,6 +10,7 @@
     "sun": 900000.0,
     "aniso": 0.4,
     "gobo": 6.0,
-    "face": 1200
+    "face": 1200,
+    "exposure": -1.05
   }
 }

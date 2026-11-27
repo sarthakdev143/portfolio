@@ -525,7 +525,20 @@ glare.size = 8
 glare.mix = -0.4
 comp = ct.nodes.new("CompositorNodeComposite")
 ct.links.new(rl.outputs["Image"], glare.inputs["Image"])
-ct.links.new(glare.outputs["Image"], comp.inputs["Image"])
+# A lens vignette: the frame falls to dark at its edges, so the light sits in the middle.
+vig = ct.nodes.new("CompositorNodeEllipseMask")
+vig.width, vig.height = 0.92, 0.86
+vblur = ct.nodes.new("CompositorNodeBlur")
+vblur.use_relative = True
+vblur.factor_x = vblur.factor_y = 38.0
+vblur.filter_type = "GAUSS"
+vmix = ct.nodes.new("CompositorNodeMixRGB")
+vmix.blend_type = "MULTIPLY"
+vmix.inputs[0].default_value = 0.62
+ct.links.new(vig.outputs["Mask"], vblur.inputs["Image"])
+ct.links.new(glare.outputs["Image"], vmix.inputs[1])
+ct.links.new(vblur.outputs["Image"], vmix.inputs[2])
+ct.links.new(vmix.outputs["Image"], comp.inputs["Image"])
 sc.render.use_motion_blur = True
 sc.render.motion_blur_shutter = 0.5
 if os.environ.get("INTRO_PREVIEW") == "1":
