@@ -407,7 +407,7 @@ for k in range(900):
     s.visible_shadow = False
 speck.hide_render = True
 
-# ── The camera: up from the dark, round the statue as it forms, up to the light ──
+# ── The camera: up from the dark, round the statue as it forms, then rising away ──
 cam_data = bpy.data.cameras.new("Cam")
 cam_data.lens = 35
 cam_data.dof.use_dof = True
@@ -427,15 +427,19 @@ shots = [
     (55, (8.0, -27, -6), (0, 0, -1)),
     (100, (-4.0, -24, 1.0), (0, 0, 1.0)),
     (138, (0.0, -19, 3.0), (0, 0, 2.8)),
-    (180, (1.0, -10.5, -4.5), (0, -1.5, 8.0)),
-    (198, (0.8, -10.0, -1.0), (0, -1.5, 12.0)),
-    (LAST, (0.5, -7.0, 12.0), (0, -2.0, 60.0)),
+    (170, (0.5, -14, 4.5), (0, -1, 3.0)),
+    (LAST, (0.0, -20, 19.0), (0, -1, -1.0)),
 ]
 for f, c, l in shots:
     cam.location = c
     target.location = l
     cam.keyframe_insert("location", frame=f)
     target.keyframe_insert("location", frame=f)
+# Rising away into the light: the last second washes out to white, which the site's own
+# flash picks up.
+sc.view_settings.keyframe_insert("exposure", frame=184)
+sc.view_settings.exposure = LOOK["exposure"] + 3.2
+sc.view_settings.keyframe_insert("exposure", frame=LAST)
 for o in (cam, target):
     for fc in o.animation_data.action.fcurves:
         for kp in fc.keyframe_points:
@@ -443,6 +447,8 @@ for o in (cam, target):
 
 # ── Render ────────────────────────────────────────────────────────────────────
 if os.environ.get("INTRO_DRY") == "1":
+    sc.frame_set(205)
+    print(f"exposure at 205: {sc.view_settings.exposure:.2f}", flush=True)
     sc.frame_set(150)
     vis = [o for o in sc.objects if o.name.startswith("frag")]
     import mathutils
