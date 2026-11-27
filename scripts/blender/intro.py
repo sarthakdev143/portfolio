@@ -93,9 +93,9 @@ water.data.materials.append(wm)
 # The sun through a moving surface: a spot with a caustic "gobo" in its beam, so the
 # light breaks into shafts in the water and a net of caustics on the stone.
 sun = bpy.data.lights.new("Sun", "SPOT")
-sun.energy = 5.5e5
-sun.spot_size = math.radians(58)
-sun.spot_blend = 0.6
+sun.energy = 7.5e5
+sun.spot_size = math.radians(150)
+sun.spot_blend = 1.0
 sun.shadow_soft_size = 0.5
 sun.color = (0.86, 0.97, 1.0)
 sun.use_nodes = True
@@ -103,15 +103,15 @@ lt = sun.node_tree
 em = lt.nodes["Emission"]
 tc = lt.nodes.new("ShaderNodeTexCoord")
 mp = lt.nodes.new("ShaderNodeMapping")
-mp.inputs["Scale"].default_value = (7, 7, 7)
+mp.inputs["Scale"].default_value = (2.4, 2.4, 2.4)
 vor = lt.nodes.new("ShaderNodeTexVoronoi")
 vor.voronoi_dimensions = "4D"
 vor.feature = "DISTANCE_TO_EDGE"
 ramp = lt.nodes.new("ShaderNodeValToRGB")
 ramp.color_ramp.elements[0].position = 0.0
 ramp.color_ramp.elements[0].color = (1, 1, 1, 1)
-ramp.color_ramp.elements[1].position = 0.07
-ramp.color_ramp.elements[1].color = (0.06, 0.06, 0.06, 1)
+ramp.color_ramp.elements[1].position = 0.13
+ramp.color_ramp.elements[1].color = (0.025, 0.025, 0.025, 1)
 lt.links.new(tc.outputs["Normal"], mp.inputs["Vector"])
 lt.links.new(mp.outputs["Vector"], vor.inputs["Vector"])
 lt.links.new(vor.outputs["Distance"], ramp.inputs["Fac"])
@@ -134,6 +134,21 @@ fill_obj.location = (0, -30, -14)
 fill_obj.rotation_euler = (math.radians(65), 0, 0)
 fill_obj.visible_volume_scatter = False
 
+# The sun above the surface: what the climb at the end is climbing toward.
+bpy.ops.mesh.primitive_uv_sphere_add(radius=4, location=(-8, 26, 70))
+sun_disc = bpy.context.object
+sdm = bpy.data.materials.new("SunDisc")
+sdm.use_nodes = True
+sdn = sdm.node_tree
+sdn.nodes.clear()
+sde = sdn.nodes.new("ShaderNodeEmission")
+sde.inputs["Color"].default_value = (1.0, 0.97, 0.9, 1)
+sde.inputs["Strength"].default_value = 60.0
+sdo = sdn.nodes.new("ShaderNodeOutputMaterial")
+sdn.links.new(sde.outputs["Emission"], sdo.inputs["Surface"])
+sun_disc.data.materials.append(sdm)
+sun_disc.visible_shadow = False
+
 # The surface far above: bright, rippling.
 bpy.ops.mesh.primitive_plane_add(size=400, location=(0, 0, 21.5))
 surf = bpy.context.object
@@ -145,10 +160,10 @@ ems = n2.nodes.new("ShaderNodeEmission")
 ems.inputs["Color"].default_value = (0.75, 0.95, 1.0, 1)
 ems.inputs["Strength"].default_value = 9.0
 noi = n2.nodes.new("ShaderNodeTexNoise")
-noi.inputs["Scale"].default_value = 0.35
+noi.inputs["Scale"].default_value = 0.9
 cr = n2.nodes.new("ShaderNodeValToRGB")
-cr.color_ramp.elements[0].position = 0.35
-cr.color_ramp.elements[1].position = 0.7
+cr.color_ramp.elements[0].position = 0.45
+cr.color_ramp.elements[1].position = 0.62
 mul = n2.nodes.new("ShaderNodeMath")
 mul.operation = "MULTIPLY"
 mul.inputs[1].default_value = 14.0
@@ -373,7 +388,7 @@ shots = [
     (100, (-4.0, -24, 1.0), (0, 0, 1.0)),
     (138, (0.0, -19, 3.0), (0, 0, 2.8)),
     (172, (0.0, -15.5, 6.0), (0, -1.5, 9.0)),
-    (LAST, (0.5, -10, 19.0), (1.5, -4, 40)),
+    (LAST, (0.0, -12, 16.5), (-6, 18, 62)),
 ]
 for f, c, l in shots:
     cam.location = c

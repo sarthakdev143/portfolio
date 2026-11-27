@@ -68,9 +68,9 @@ dome = dome * mk
 dome = dome / max(dome.max(), 1e-3)
 # Detail: frontal light means bright ~ forward (nose, cheekbones, brow), dark ~ recessed
 # (eye sockets, under the nose); and the fine strands of hair as texture.
-mid = blur(L, 3)
+mid = blur(L, 4.5)
 fine = L - blur(L, 5)
-height = dome * 0.72 + (mid - mid[mk > 0.5].mean()) * 0.32 * mk + fine * 0.12 * mk
+height = dome * 0.8 + (mid - mid[mk > 0.5].mean()) * 0.24 * mk + fine * 0.04 * mk
 # The figure stands out of a rough stone ground.
 ground = 0.02 * (blur(np.random.default_rng(3).random((OH, OW)).astype(np.float32), 6) - 0.5)
 height = np.where(mk > 0.02, height, 0) + ground
