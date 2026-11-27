@@ -1,9 +1,7 @@
 {
   "plates": [
     "about",
-    "about-n",
-    "experience",
-    "experience-n"
+    "about-n"
   ],
   "res": "2400x1600",
   "samples": 32

@@ -569,7 +569,7 @@ def about():
     bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.5, depth=4, location=T(20.5, -13.6, -8.5), rotation=(0, math.pi / 2, 1.1))
     finish(bpy.context.object, pale)
     clay = stone_mat("Clay", (0.56, 0.38, 0.27), 0.5, 0.7)
-    vessel(1.6, -14.75, -9.2, 2.4, clay, rx=math.pi / 2 - 0.12, ry=0.9)
+    vessel(1.6, -15.1, -9.2, 2.4, clay, rx=math.pi / 2 - 0.12, ry=0.9)
     vessel(5.4, -15.95, -11.6, 1.9, clay, rx=0.16, rz=-0.1)
     film_trident(12.5, -13.2, -15, 16, rx=0.05, ry=0.4, rz=-0.12)
     for x, y, z, s in [(1, -15.9, -15, 3), (16, -15.9, -17, 4), (12, -15.9, -6, 1.8), (-7, -15.9, -22, 5), (26, -15.9, -20, 6)]:
