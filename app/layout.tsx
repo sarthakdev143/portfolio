@@ -62,6 +62,9 @@ export const viewport: Viewport = {
 // Runs before the page paints. Where the lake can run (WebGL2), the words wait for it
 // (data-lake="pending": they rise as each chapter arrives); without it, or without
 // JavaScript, they're simply there. If the lake hasn't started within 8 s, stop waiting.
+// Coming back to a page (Back/Forward) in a visit that has already seen the opening:
+// skip it, so the page is simply there, where it was left.
+const BACK = `try{var n=performance.getEntriesByType("navigation")[0];if(n&&n.type==="back_forward"&&sessionStorage.getItem("sp-intro")==="1")document.documentElement.setAttribute("data-back","")}catch(e){}`;
 const LAKE_PENDING = `try{if(window.WebGL2RenderingContext){var d=document.documentElement;d.setAttribute("data-lake","pending");setTimeout(function(){if(d.getAttribute("data-lake")==="pending"){d.setAttribute("data-lake","late")}},8000)}}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -71,6 +74,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={cn(archivo.variable, geistMono.variable)} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: LAKE_PENDING }} />
+        <script dangerouslySetInnerHTML={{ __html: BACK }} />
       </head>
       <body>
         {/* Who this site is about, for search and answer engines (lib/seo). */}

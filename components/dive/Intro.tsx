@@ -11,30 +11,54 @@ import { track } from "@/lib/track";
 
 type Film = { webm: string; mp4: string; poster: string } | null;
 
+// The film hands over to the site's own flash a little before its last frame: the flash
+// is the wash of light the film ends on.
+const HANDOFF = 6.0;
+// Once everything else has loaded, wait this long at most for the film (phones often
+// won't fetch video ahead of play); past it, go in without the film.
+const FILM_GRACE = 3000;
+// The opening plays on a full page load only, not when coming back from another page.
+let openedThisLoad = false;
+// Set before paint on a Back/Forward load in a visit that has seen the opening.
+const isBack = () => document.documentElement.hasAttribute("data-back");
+
 export default function Intro({ film }: { film: Film }) {
-    const [phase, setPhase] = useState<"load" | "film" | "flash" | "done">("load");
+    const [phase, setPhase] = useState<"load" | "film" | "flash" | "done">(() => (openedThisLoad ? "done" : "load"));
     const [pct, setPct] = useState(0);
     const video = useRef<HTMLVideoElement>(null);
     const wantFilm = useRef(false);
+    const finishing = useRef(false);
 
     const finish = useCallback(() => {
+        if (finishing.current) return;
+        finishing.current = true;
         setPhase("flash");
         window.setTimeout(() => setPhase("done"), 900);
     }, []);
 
     useEffect(() => {
+        if (openedThisLoad || isBack()) return;
         const root = document.documentElement;
         const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const saveData = !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
         let seen = false;
         try {
             seen = sessionStorage.getItem("sp-intro") === "1";
         } catch {}
-        wantFilm.current = !!film && !reduce && !seen;
+        wantFilm.current = !!film && !reduce && !seen && !saveData;
+        let restReadyAt = 0;
         const parts = { fonts: false, ocean: false, film: !wantFilm.current };
         let shown = 0;
         let raf = 0;
         const target = () => (parts.fonts ? 25 : 8) + (parts.ocean ? 45 : 0) + (parts.film ? 30 : 0);
         const tick = () => {
+            if (parts.fonts && parts.ocean && !parts.film) {
+                restReadyAt ||= performance.now();
+                if (performance.now() - restReadyAt > FILM_GRACE) {
+                    wantFilm.current = false;
+                    parts.film = true;
+                }
+            }
             // Count toward what's really loaded; never jump, never stall at a fake 99.
             const t = target();
             shown += Math.max(0.15, (t - shown) * 0.06);
@@ -69,7 +93,15 @@ export default function Intro({ film }: { film: Film }) {
         }, 12000);
         const v = video.current;
         const onReady = () => (parts.film = true);
+        // If the film can't load at all, go in without it straight away.
+        const onFail = () => {
+            wantFilm.current = false;
+            parts.film = true;
+        };
+        const lastSource = v?.querySelector("source:last-of-type");
         v?.addEventListener("canplaythrough", onReady);
+        v?.addEventListener("error", onFail);
+        lastSource?.addEventListener("error", onFail);
         if (v && wantFilm.current) v.load();
         return () => {
             cancelAnimationFrame(raf);
@@ -77,15 +109,24 @@ export default function Intro({ film }: { film: Film }) {
             window.clearInterval(noOcean);
             window.clearTimeout(giveUp);
             v?.removeEventListener("canplaythrough", onReady);
+            v?.removeEventListener("error", onFail);
+            lastSource?.removeEventListener("error", onFail);
         };
     }, [film, finish]);
 
     // The page waits while the opening plays.
     useEffect(() => {
         const root = document.documentElement;
+        if (isBack()) {
+            // Leave the page as the browser restores it: no scroll lock, no jump to the top.
+            openedThisLoad = true;
+            root.dataset.intro = "done";
+            return;
+        }
         root.dataset.intro = phase;
         const lenis = getLenis();
         if (phase === "done") {
+            openedThisLoad = true;
             lenis?.start();
             try {
                 sessionStorage.setItem("sp-intro", "1");
@@ -125,7 +166,16 @@ export default function Intro({ film }: { film: Film }) {
                 <span>[</span> Descending <span>]</span>
             </p>
             {film && (
-                <video ref={video} className="dv-intro-film" muted playsInline preload="none" poster={film.poster} onEnded={finish}>
+                <video
+                    ref={video}
+                    className="dv-intro-film"
+                    muted
+                    playsInline
+                    preload="none"
+                    poster={film.poster}
+                    onTimeUpdate={(e) => e.currentTarget.currentTime >= HANDOFF && finish()}
+                    onEnded={finish}
+                >
                     <source src={film.webm} type="video/webm" />
                     <source src={film.mp4} type="video/mp4" />
                 </video>

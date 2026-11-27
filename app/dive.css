@@ -207,11 +207,16 @@ html:not([data-ocean]) .dv-intro,
 /* The page comes in from the light once the opening is done. */
 /* No scrollbar over the opening (from the first paint, before any script runs); it
    comes back behind the flash. */
-html:has(.dv-intro:not([data-phase="flash"])) {
+html:not([data-back]):has(.dv-intro:not([data-phase="flash"])) {
   scrollbar-width: none;
 }
 
-html:has(.dv-intro:not([data-phase="flash"]))::-webkit-scrollbar {
+html:not([data-back]):has(.dv-intro:not([data-phase="flash"]))::-webkit-scrollbar {
+  display: none;
+}
+
+/* Back/Forward within a visit: no opening (see BACK in app/layout.tsx). */
+html[data-back] .dv-intro {
   display: none;
 }
 

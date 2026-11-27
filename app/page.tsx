@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import path from "node:path";
 import Ocean from "@/components/ocean/Ocean";
 import Intro from "@/components/dive/Intro";
 import Header from "@/components/dive/Header";
@@ -81,10 +79,8 @@ function Card({ p }: { p: Featured }) {
     );
 }
 
-/** The opening film, when it has been rendered (scripts/blender, .github/workflows/render-intro.yml). */
-const FILM = existsSync(path.join(process.cwd(), "public", "intro", "intro.mp4"))
-    ? { webm: "/intro/intro.webm", mp4: "/intro/intro.mp4", poster: "/intro/intro-poster.jpg" }
-    : null;
+/** The opening film (rendered by scripts/blender/intro.py on GitHub Actions; see .github/workflows). */
+const FILM = { webm: "/intro/intro.webm", mp4: "/intro/intro.mp4", poster: "/intro/intro-poster.jpg" };
 
 export default function Home() {
     return (
