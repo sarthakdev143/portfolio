@@ -8,7 +8,7 @@ import { PostPipeline } from "@/components/stage/post";
 import { MarineSnow } from "@/components/stage/snow";
 import { createUnderwaterEnvironment, loadTrident } from "@/components/stage/bronze";
 import { createSurface } from "./surface";
-import { AT, AUTO, BEAT_COUNT, poseAt, type Pose } from "./poses";
+import { AT, AUTO, BEAT_COUNT, BEATS, poseAt, type Pose } from "./poses";
 import { createTablet, type BeatObject } from "./beats/tablet";
 import { createSeabed, STRIKE } from "./beats/seabed";
 import { soundChime, soundDepth, soundStrike } from "./sound";
@@ -50,7 +50,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance", stencil: false });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NoToneMapping;
-    let renderScale = 0.75;
+    // Full resolution: measured to hold the frame rate; the adaptive step-down below still
+    // protects weaker GPUs.
+    let renderScale = 1;
     const dpr = () => Math.min(window.devicePixelRatio || 1, 1.5) * renderScale;
     renderer.setPixelRatio(dpr());
 
@@ -58,8 +60,16 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 80);
 
     // The water: darker the deeper the eye goes; the surface at y = 0.
-    // (Gentle: how dark each beat is comes from its exposure, not from the depth alone.)
-    const water = createWaterUniforms({ surfaceY: 0, depthDim: 0.025 });
+    // Lit teal water, as in the film he loved (not a black void): lighter toward the
+    // surface, darker below, where the words sit; barely dimmer with depth.
+    const water = createWaterUniforms({
+        surfaceY: 0,
+        depthDim: 0.006,
+        density: 0.028,
+        deep: [0.006, 0.02, 0.026],
+        body: [0.026, 0.085, 0.1],
+        up: [0.06, 0.19, 0.21],
+    });
     const backdrop = new WaterBackdrop(water);
     scene.add(backdrop.mesh);
 
@@ -78,14 +88,14 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     soft.position.set(-0.55, 0.65, 1);
     scene.add(soft, soft.target);
 
-    const snow = new MarineSnow({ water });
+    const snow = new MarineSnow({ water, shutter: 0.035, streakGain: 1.8, intensity: 0.8 });
     scene.add(snow.points);
     // The water's life: rays from the surface in the shallows, a school far off, bubbles,
     // and a gold trail behind the trident when it moves.
-    const rays = createRays(water);
-    const school = createSchool(water);
+    const rays = createRays(water, { intensity: 0.42, width: [0.8, 2.4] });
+    const school = createSchool(water, { distance: [15, 21], nearFade: [12.5, 14.5], crossChance: 0.85, crossGap: 16, color: [0.014, 0.034, 0.04] });
     const bubbles = createBubbles(water);
-    const trail = createTrail(water);
+    const trail = createTrail(water, { width: 0.24, intensity: 2.6, speedFull: 6 });
     const fx = [rays.object, school.object, bubbles.object, trail.object];
     scene.add(...fx);
     const camTrack = new VelocityTracker();
@@ -118,7 +128,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
 
     let markReady: () => void = () => {};
     const ready = new Promise<void>((r) => (markReady = r));
-    void loadTrident({ water, envMap: env?.texture ?? null, rim: 0.5, color: "#a8743f", patina: 0.18, patinaColor: "#24493f", roughness: 0.26 }).then((t) => {
+    void loadTrident({ water, envMap: env?.texture ?? null, rim: 0.5, color: "#a8743f", patina: 0.07, patinaColor: "#1c3a33", roughness: 0.26 }).then((t) => {
         trident = t;
         pivot.add(t.mesh);
         const bb = t.mesh.geometry.boundingBox!;
@@ -157,12 +167,25 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     const prevCam = new THREE.Vector3();
     const camVel = new THREE.Vector3();
     // The visitor's light: a soft cool light where the pointer points, in the scene.
-    const torch = new THREE.PointLight("#cfe8ec", 0, 7, 2);
+    const torch = new THREE.PointLight("#cfe8ec", 0, 6, 2);
     scene.add(torch);
     const torchAt = new THREE.Vector3();
+    // The camera and its aim follow the timeline through a soft spring: any step in the
+    // path (leaving a beat before its push-in finished) becomes a curve, and moves have weight.
+    const camS = new THREE.Vector3();
+    const lookS = new THREE.Vector3();
+    let camInit = false;
     // Review mode (?still): the slowest update each beat's object has taken, for profiling.
     const probe: number[] | null = typeof window !== "undefined" && window.location.search.includes("still") ? [] : null;
     if (probe) (window as unknown as { __probe: number[] }).__probe = probe;
+    // Review mode: live handles on the shots, the water and the finish (tune without a rebuild).
+    if (typeof window !== "undefined" && /still|probe/.test(window.location.search)) {
+        const w = window as unknown as Record<string, unknown>;
+        w.__shots = BEATS;
+        w.__water = water;
+        w.__post = post;
+        w.__render = { setScale: (s: number) => { renderScale = s; renderer.setPixelRatio(dpr()); api.resize(window.innerWidth, window.innerHeight); } };
+    }
     // ?probe: log the camera each frame (time, position, timeline) to read the motion's curve.
     const camLog: number[][] | null = typeof window !== "undefined" && window.location.search.includes("probe") ? [] : null;
     if (camLog) (window as unknown as { __cam: number[][] }).__cam = camLog;
@@ -220,10 +243,17 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             par.x = damp(par.x, pointer.active ? pointer.x : 0, 1 / 1.2, dt);
             par.y = damp(par.y, pointer.active ? pointer.y : 0, 1 / 1.2, dt);
             const breathe = opts.reduce ? 0 : 1;
-            camera.position.copy(pose.cam).multiplyScalar(K);
+            tmp.copy(pose.cam).multiplyScalar(K);
+            if (!camInit || opts.reduce) camS.copy(tmp);
+            else camS.lerp(tmp, 1 - Math.exp(-dt * 7));
+            camera.position.copy(camS);
             camera.position.x += breathe * Math.sin(time * 0.37) * 0.015;
             camera.position.y += breathe * Math.sin(time * 0.57) * 0.012;
-            look.copy(pose.look).multiplyScalar(K);
+            tmp.copy(pose.look).multiplyScalar(K);
+            if (!camInit || opts.reduce) lookS.copy(tmp);
+            else lookS.lerp(tmp, 1 - Math.exp(-dt * 7));
+            camInit = true;
+            look.copy(lookS);
             let fov = pose.fov;
             if (camera.aspect < 0.8) {
                 const hfov = THREE.MathUtils.degToRad(pose.fov + 4);
@@ -266,10 +296,10 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
                 trident.mesh.localToWorld(head);
                 const f = clamp01(1 - (time - flareAt) / 0.6);
                 trident.bronze.setFillProgress(pose.fill);
-                trident.bronze.glow = pose.glow + 2.2 * f;
+                trident.bronze.glow = pose.glow + 2.2 * f + 1.6 * hovering;
                 trident.bronze.uniforms.uBzRim.value = THREE.MathUtils.lerp(0.35, 0.8, clamp01(pose.key / 3));
                 // Caustics on the metal while it's near the surface.
-                trident.bronze.uniforms.uBzCaustic.value = 1.4 * clamp01((pose.key - 0.8) / 2.2) * lift;
+                trident.bronze.uniforms.uBzCaustic.value = 2.2 * clamp01((pose.key - 0.8) / 2.2) * lift;
                 trident.bronze.uniforms.uBzTime.value = time;
                 trident.bronze.material.envMapIntensity = THREE.MathUtils.lerp(0.2, 0.55, clamp01(pose.key / 3));
                 lamp.position.copy(head);
@@ -295,11 +325,12 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             // The visitor's light: where the pointer points, a little in front of the action.
             if (pointer.active && !opts.reduce) {
                 tmp.set(pointer.x, pointer.y, 0.5).unproject(camera).sub(camera.position).normalize();
-                const reach = Math.max(4, camera.position.distanceTo(look) - 1.2);
+                // Just in front of what's under the pointer: the trident (or the beat's object).
+                const reach = Math.max(3, (trident ? camera.position.distanceTo(head) : camera.position.distanceTo(look)) - 0.7);
                 torchAt.copy(camera.position).addScaledVector(tmp, reach);
                 torch.position.lerp(torchAt, 1 - Math.exp(-dt * 10));
             }
-            torch.intensity = damp(torch.intensity, pointer.active && !opts.reduce ? 7 * lift : 0, 4, dt);
+            torch.intensity = damp(torch.intensity, pointer.active && !opts.reduce ? (22 + 14 * hovering) * lift : 0, 4, dt);
             // The water's sound: muffled with depth, swelling with speed; a thump at the strike.
             soundDepth(clamp01(-camera.position.y / 72), clamp01(camVel.length() / 6));
             if (shown[7] > STRIKE && !struck) {

@@ -59,8 +59,9 @@ export const AT = {
     seabed: [8, -242, -6] as V3,
 };
 
-/** Each beat: where its hold starts and ends, and how it is lit. */
-const BEATS: { a: Shot; b: Shot; light: Light }[] = [
+/** Each beat: where its hold starts and ends, and how it is lit. (Exported for review
+ *  tooling: the scene hangs it on window in ?still mode so shots can be tuned live.) */
+export const BEATS: { a: Shot; b: Shot; light: Light }[] = [
     // 1 · Under the surface, looking up at the trident reaching for the light.
     {
         a: { cam: [-6.6, -11.4, 13.5], look: [-3.5, -4.6, 0], pos: [0, -11, 0], roll: -0.1 },
@@ -71,45 +72,63 @@ const BEATS: { a: Shot; b: Shot; light: Light }[] = [
     {
         a: { cam: [-5, -24, 17], look: [-1.9, -24.2, 0], pos: [0.5, -30, 0], roll: -0.16 },
         b: { cam: [-4.6, -24.5, 16], look: [-1.7, -24.4, 0], pos: [0.5, -30.4, 0], roll: -0.16 },
-        light: { key: 0.5, soft: 0, exposure: 0.62, lamp: 30 },
+        light: { key: 0.5, soft: 0, exposure: 0.95, lamp: 30 },
     },
     // 3 · OSS-Scout: the tablet upper right, the trident beside it as its lamp.
     {
         a: { cam: [-8, -64.5, 40], look: [-1, -64, -2], pos: [15.5, -64, -6], roll: -0.04 },
         b: { cam: [-7, -64.3, 36], look: [-0.6, -64, -2], pos: [15.5, -64.3, -6], roll: -0.04 },
-        light: { key: 1.6, soft: 1, exposure: 0.7, lamp: 36 },
+        light: { key: 1.6, soft: 1, exposure: 1.05, lamp: 36 },
     },
     // 4 · Doomscroller: the stream of fish pours into a vertical frame; the trident to its right.
     {
         a: { cam: [0.5, -97.35, 36.4], look: [0.5, -99, -4], pos: [15.7, -102, -6], roll: 0.04 },
         b: { cam: [0.8, -97.5, 33.5], look: [0.6, -99, -4], pos: [15.7, -102.3, -6], roll: 0.04 },
-        light: { key: 0.8, soft: 0.6, exposure: 0.7, lamp: 30 },
+        light: { key: 0.8, soft: 0.6, exposure: 1.05, lamp: 30 },
     },
     // 5 · Unkneel: looking down at the arena forming; the trident stands behind it.
     {
         a: { cam: [-0.2, -116.1, 28.5], look: [-0.2, -137.8, -6], pos: [22, -141, -10], roll: 0.03 },
         b: { cam: [0, -117.5, 26], look: [0, -137.8, -6], pos: [22, -141.3, -10], roll: 0.03 },
-        light: { key: 0.8, soft: 0.5, exposure: 0.7, lamp: 30 },
+        light: { key: 0.8, soft: 0.5, exposure: 1.05, lamp: 30 },
     },
     // 6 · Toolwarden: the gate forms at the trident's head; the eel comes from the right.
     {
         a: { cam: [-9, -173, 40], look: [-0.5, -172.5, -2], pos: [6, -179.5, -8], roll: 0 },
         b: { cam: [-8, -172.8, 36.5], look: [0, -172.5, -2], pos: [6, -179.8, -8], roll: 0 },
-        light: { key: 0.6, soft: 0.6, exposure: 0.68, lamp: 34 },
+        light: { key: 0.6, soft: 0.6, exposure: 1.05, lamp: 34 },
     },
     // 7 · Proof: the names in the rock light up; the trident to the right.
     {
         a: { cam: [-6, -207.5, 38], look: [1, -207, -4], pos: [19, -209, -4], roll: 0.03 },
         b: { cam: [-5.2, -207.3, 34.5], look: [1.3, -207, -4], pos: [19, -209.3, -4], roll: 0.03 },
-        light: { key: 1.2, soft: 1, exposure: 0.72, lamp: 32 },
+        light: { key: 1.2, soft: 1, exposure: 1.05, lamp: 32 },
     },
     // 8 · The seabed: the trident is planted in the sand; light rises from it.
     {
         a: { cam: [-12, -230.5, 44], look: [1.5, -234.5, -5], pos: [8, -229, -6], roll: 0 },
         b: { cam: [-11, -231, 41], look: [1.8, -234.5, -5], pos: [8, -234.3, -6], roll: 0 },
-        light: { key: 0.7, soft: 0.8, exposure: 0.75, lamp: 40 },
+        light: { key: 0.7, soft: 0.8, exposure: 1.05, lamp: 40 },
     },
 ];
+
+/** Each beat's hold ends closer to its subject: the camera and its aim move together toward
+ *  it (so it grows where it is, and the words stay clear), like the film's push-in. */
+const SUBJECT: (V3 | null)[] = [null, null, AT.tablet, AT.reel, AT.arena, AT.warden, AT.proof, null];
+const PUSH = 0.13;
+for (let k = 0; k < BEATS.length; k++) {
+    const at = SUBJECT[k];
+    if (!at) continue;
+    const a = BEATS[k].a;
+    const d: V3 = [(at[0] - a.cam[0]) * PUSH, (at[1] - a.cam[1]) * PUSH, (at[2] - a.cam[2]) * PUSH];
+    BEATS[k].b = {
+        cam: [a.cam[0] + d[0], a.cam[1] + d[1], a.cam[2] + d[2]],
+        // (the aim drifts a little left as it closes, so the subject moves away from the words)
+        look: [a.look[0] + d[0] - 1.2, a.look[1] + d[1], a.look[2] + d[2]],
+        pos: BEATS[k].b.pos,
+        roll: BEATS[k].b.roll,
+    };
+}
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const smooth = (a: number, b: number, x: number) => {
@@ -184,7 +203,7 @@ export function poseAt(u: number, out: Pose = newPose(), auto?: readonly number[
     // shot (the page then starts again from the top).
     const next = last ? BEATS[0] : BEATS[k + 1];
     if (inHold) {
-        mixShot(p, cur.a, cur.b, ease(h));
+        mixShot(p, cur.a, cur.b, ease(hc));
         mixLight(p, cur.light, cur.light, 0);
     } else {
         mixShot(p, cur.b, next.a, t, k === 0 ? 1.2 : last ? 1 : 2.5);
@@ -237,7 +256,7 @@ export function poseAt(u: number, out: Pose = newPose(), auto?: readonly number[
     }
     // Light from the surface dies away as we go down (and returns on the way back up).
     if (k === 0) p.key = lerp(3, 0.5, smooth(0.1, 0.8, t));
-    if (k === 0 && !inHold) p.exposure = lerp(1, 0.62, smooth(0.2, 0.95, t));
+    if (k === 0 && !inHold) p.exposure = lerp(1, 0.95, smooth(0.2, 0.95, t));
     p.rays = k === 0 ? (inHold ? 1 : 1 - smooth(0.2, 0.7, t)) : last && !inHold ? smooth(0.6, 1, t) : 0;
     p.fov = (k === 0 ? lerp(32, 30, t) : last && !inHold ? lerp(30, 32, t) : 30) + p.fovPush;
     return p;

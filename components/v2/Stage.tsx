@@ -134,14 +134,15 @@ export default function Stage() {
             const k = Math.floor(u);
             const f = u - k;
             if (k >= beats.length || f <= beats[k].hold) return;
-            const into = (f - beats[k].hold) / (1 - beats[k].hold);
             // Past the hold by any deliberate amount: one gesture, one beat.
             const pastPx = (f - beats[k].hold) * beats[k].h;
             const last = k + 1 >= beats.length;
             const end = document.documentElement.scrollHeight - window.innerHeight;
             let target: number;
-            if (dir === "down") target = pastPx >= 6 ? (last ? end : holdMid(k + 1)) : holdEnd(k);
-            else target = into <= 0.88 ? holdEnd(k) : last ? end : holdMid(k + 1);
+            // Intent, either way: past a rest point by any deliberate amount means "go on".
+            const leftPx = (1 - f) * beats[k].h; // how far short of the next beat
+            if (dir === "down") target = pastPx >= 3 ? (last ? end : holdMid(k + 1)) : holdEnd(k);
+            else target = leftPx >= 6 || last ? holdEnd(k) : holdMid(k + 1);
             const dist = Math.abs(target - S) / window.innerHeight;
             const lenis = getLenis() as unknown as { scrollTo: (t: number, o: object) => void } | null;
             settling = true;

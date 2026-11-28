@@ -211,7 +211,7 @@ if (uBzCaustic > 0.001) {
   vec2 cuv = vec2(vBzWorld.x + vBzWorld.y * 0.35, vBzWorld.z + vBzWorld.y * 0.55) * 0.55;
   float cs = min(bzCaustic(cuv, uBzTime * 0.45), 1.6);
   float up = 0.3 + 0.7 * smoothstep(-0.2, 0.8, normalize(vBzObjN).y);
-  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.8, 0.97, 1.0) * cs * up * uBzCaustic;
+  totalEmissiveRadiance += vec3(0.62, 0.8, 0.82) * cs * up * uBzCaustic * 0.35;
 }`;
 
 function color(c: WaterColor | THREE.ColorRepresentation) {

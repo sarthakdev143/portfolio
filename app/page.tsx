@@ -45,19 +45,19 @@ export default function Home() {
                 </nav>
             </header>
             <main className="v2-track">
-                <section id="top" className="v2-beat" data-beat="0" data-hold="0.2" aria-labelledby="b1">
+                <section id="top" className="v2-beat" data-beat="0" data-hold="0.04" aria-labelledby="b1">
                     <div className="v2-layer v2-layer-1" data-state="out" data-dir="down">
                         <Label n="01">— Full-stack &amp; AI engineer</Label>
                         <Statement id="b1" as="h1" lead="Sarthak Parulekar." line="I build AI that works on its own." />
                     </div>
                 </section>
-                <section id="projects" className="v2-beat" data-beat="1" data-hold="0.12" aria-labelledby="b2">
+                <section id="projects" className="v2-beat" data-beat="1" data-hold="0.04" aria-labelledby="b2">
                     <div className="v2-layer v2-layer-2" data-state="out" data-dir="down">
                         <Label n="02">— Selected work</Label>
                         <Statement id="b2" as="h2" lead="Four things I built." line="Each does a job by itself." />
                     </div>
                 </section>
-                <section id="oss-scout" className="v2-beat" data-beat="2" data-hold="0.12" data-href="/work/oss-scout" data-hit="Open the OSS-Scout case study" aria-labelledby="b3">
+                <section id="oss-scout" className="v2-beat" data-beat="2" data-hold="0.04" data-href="/work/oss-scout" data-hit="Open the OSS-Scout case study" aria-labelledby="b3">
                     <div className="v2-layer v2-layer-3" data-state="out" data-dir="down">
                         <Label n="03">— AI agent · 6 PRs merged</Label>
                         <Statement id="b3" as="h2" lead="OSS-Scout." line="Finds a bug in open source, fixes it, sends the PR." />
@@ -71,7 +71,7 @@ export default function Home() {
                         </p>
                     </div>
                 </section>
-                <section id="doomscroller" className="v2-beat" data-beat="3" data-hold="0.12" data-href="/work/doomscroller" data-hit="Open the Doomscroller case study" aria-labelledby="b4">
+                <section id="doomscroller" className="v2-beat" data-beat="3" data-hold="0.04" data-href="/work/doomscroller" data-hit="Open the Doomscroller case study" aria-labelledby="b4">
                     <div className="v2-layer" data-state="out" data-dir="down">
                         <Label n="04">— Automation pipeline · 2 channels, 100k+ views</Label>
                         <Statement id="b4" as="h2" lead="Doomscroller." line="A Shorts channel that edits and posts itself." />
@@ -85,7 +85,7 @@ export default function Home() {
                         </p>
                     </div>
                 </section>
-                <section id="unkneel" className="v2-beat" data-beat="4" data-hold="0.12" data-href="https://unkneel.pages.dev" data-hit="Play Unkneel (opens a new tab)" aria-labelledby="b5">
+                <section id="unkneel" className="v2-beat" data-beat="4" data-hold="0.04" data-href="https://unkneel.pages.dev" data-hit="Play Unkneel (opens a new tab)" aria-labelledby="b5">
                     <div className="v2-layer" data-state="out" data-dir="down">
                         <Label n="05">— Browser game · up to 12 players</Label>
                         <Statement id="b5" as="h2" lead="Unkneel." line="A 12-player shooter you join from a link." />
@@ -96,7 +96,7 @@ export default function Home() {
                         </p>
                     </div>
                 </section>
-                <section id="toolwarden" className="v2-beat" data-beat="5" data-hold="0.12" data-href="https://github.com/sarthakdev143-lite/toolwarden" data-hit="Toolwarden on GitHub (opens a new tab)" aria-labelledby="b6">
+                <section id="toolwarden" className="v2-beat" data-beat="5" data-hold="0.04" data-href="https://github.com/sarthakdev143-lite/toolwarden" data-hit="Toolwarden on GitHub (opens a new tab)" aria-labelledby="b6">
                     <div className="v2-layer" data-state="out" data-dir="down">
                         <Label n="06">— AI security · 617 tests</Label>
                         <Statement id="b6" as="h2" lead="Toolwarden." line="A firewall that stops AI tools turning on you." />
@@ -107,13 +107,13 @@ export default function Home() {
                         </p>
                     </div>
                 </section>
-                <section id="proof" className="v2-beat" data-beat="6" data-hold="0.12" aria-labelledby="b7">
+                <section id="proof" className="v2-beat" data-beat="6" data-hold="0.04" aria-labelledby="b7">
                     <div className="v2-layer" data-state="out" data-dir="down">
                         <Label n="07">— Open source</Label>
                         <Statement id="b7" as="h2" lead="Merged upstream." line="My code is in Apache, OWASP and Kornia." />
                     </div>
                 </section>
-                <section id="contact" className="v2-beat" data-beat="7" data-hold="0.45" aria-labelledby="b8">
+                <section id="contact" className="v2-beat" data-beat="7" data-hold="0.2" aria-labelledby="b8">
                     <div className="v2-layer" data-state="out" data-dir="down">
                         <Label n="08">— Contact</Label>
                         <Statement id="b8" as="h2" lead="Let’s build something" line="that runs itself." />
