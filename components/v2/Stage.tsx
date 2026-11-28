@@ -13,7 +13,6 @@ import type { SceneApi } from "./scene";
 import { HOLDS } from "./poses";
 
 const SETTLE_IDLE = 160; // ms without input before the scroll settles
-const IO = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 type Beat = { el: HTMLElement; layer: HTMLElement | null; top: number; h: number; hold: number };
 
@@ -34,11 +33,15 @@ export default function Stage() {
         // ── Beats, measured from the page itself ──
         let beats: Beat[] = [];
         const measure = () => {
-            beats = [...document.querySelectorAll<HTMLElement>(".v2-beat")].map((el) => ({
+            const els = [...document.querySelectorAll<HTMLElement>(".v2-beat")];
+            beats = els.map((el, i) => ({
                 el,
                 layer: el.querySelector<HTMLElement>(".v2-layer"),
                 top: el.offsetTop,
-                h: el.offsetHeight,
+                // The last beat can only be scrolled until the page's bottom meets the
+                // screen's: its timeline runs over that shorter span, so the very bottom
+                // is the very end of the rise.
+                h: el.offsetHeight - (i === els.length - 1 ? window.innerHeight : 0),
                 // The still part of the beat, where its change plays out (data-hold).
                 hold: Number(el.dataset.hold) || 0.35,
             }));
@@ -54,7 +57,10 @@ export default function Stage() {
         };
         // Where the scroll settles on a beat: just inside its hold, so its change is still to
         // come and the visitor scrolls it through.
-        const holdMid = (k: number) => beats[k].top + beats[k].h * beats[k].hold * (k === 0 ? 0.3 : 0.08);
+        /** The end of a beat's hold: where a visitor who pushed a little past it comes back to
+         *  (their place is kept; the change there has already played). */
+        const holdEnd = (k: number) => beats[k].top + beats[k].h * beats[k].hold - 4;
+        const holdMid = (k: number) => beats[k].top + beats[k].h * beats[k].hold * (k === 0 ? 0.3 : 0.04);
         /** The beat whose hold is nearest a scroll position. */
         const nearest = (y: number) => {
             let best = 0;
@@ -129,14 +135,19 @@ export default function Stage() {
             const f = u - k;
             if (k >= beats.length || f <= beats[k].hold) return;
             const into = (f - beats[k].hold) / (1 - beats[k].hold);
+            // Past the hold by any deliberate amount: one gesture, one beat.
+            const pastPx = (f - beats[k].hold) * beats[k].h;
+            const last = k + 1 >= beats.length;
+            const end = document.documentElement.scrollHeight - window.innerHeight;
             let target: number;
-            if (dir === "down") target = into >= 0.12 && k + 1 < beats.length ? holdMid(k + 1) : holdMid(k);
-            else target = into <= 0.88 ? holdMid(k) : k + 1 < beats.length ? holdMid(k + 1) : holdMid(k);
-            if (k + 1 >= beats.length && dir === "down" && into >= 0.12) return; // past the last beat: free water
+            if (dir === "down") target = pastPx >= 6 ? (last ? end : holdMid(k + 1)) : holdEnd(k);
+            else target = into <= 0.88 ? holdEnd(k) : last ? end : holdMid(k + 1);
             const dist = Math.abs(target - S) / window.innerHeight;
             const lenis = getLenis() as unknown as { scrollTo: (t: number, o: object) => void } | null;
             settling = true;
-            if (lenis) lenis.scrollTo(target, { duration: Math.min(1.4, Math.max(0.6, 0.5 + 0.6 * dist)), easing: IO });
+            // The rise back to the surface is the longest move: give it room.
+            const dur = target === end ? 3.8 : Math.min(3.0, Math.max(2.4, 2.0 + 0.3 * dist));
+            if (lenis) lenis.scrollTo(target, { duration: dur, easing: (t: number) => t });
             else window.scrollTo({ top: target, behavior: "smooth" });
         };
 
@@ -146,7 +157,7 @@ export default function Stage() {
             const lenis = getLenis() as unknown as { scrollTo: (t: number, o: object) => void } | null;
             const steps = Math.abs(k - Math.round(uOf(S)));
             settling = true;
-            if (lenis) lenis.scrollTo(holdMid(k), { duration: Math.min(3, 1.2 + 0.25 * Math.max(0, steps - 1)), easing: IO });
+            if (lenis) lenis.scrollTo(holdMid(k), { duration: Math.min(3.8, 2.4 + 0.35 * Math.max(0, steps - 1)), easing: (t: number) => t });
             else window.scrollTo({ top: holdMid(k), behavior: "smooth" });
         };
         const onKey = (e: KeyboardEvent) => {
@@ -180,6 +191,18 @@ export default function Stage() {
             window.setTimeout(() => go(k + 1), 420);
         };
         hit.addEventListener("click", onHit);
+        const onEnter = () => scene?.hover(true);
+        const onLeaveHit = () => scene?.hover(false);
+        hit.addEventListener("pointerenter", onEnter);
+        hit.addEventListener("pointerleave", onLeaveHit);
+        hit.addEventListener("focus", onEnter);
+        hit.addEventListener("blur", onLeaveHit);
+        const onWater = (e: PointerEvent) => {
+            const t = e.target as Element | null;
+            if (!live || t?.closest("a, button, input, textarea, select, label, [role=dialog], .v2-layer")) return;
+            scene?.flare();
+        };
+        window.addEventListener("pointerdown", onWater);
 
         // ── Pointer ──
         const pointer = { x: 0, y: 0, active: false };
@@ -265,9 +288,36 @@ export default function Stage() {
             // Settle once the visitor has let go inside a move between beats.
             if (!reduce && !noSettle && live && !settling && now - lastInput > SETTLE_IDLE && Math.abs(step) < 0.0015 * window.innerHeight) settle();
             if (settling && Math.abs(S - Sm) < 1 && now - lastInput > SETTLE_IDLE + 1600) settling = false;
+            const bottom = document.documentElement.scrollHeight - window.innerHeight;
+            if (live && !reduce && bottom > 0 && Sm >= bottom - 2 && S >= bottom - 2) {
+                // The rise ends on beat 1's opening shot: land exactly there.
+                const top = beats[0].top + 1;
+                const lenis = getLenis() as unknown as { scrollTo: (t: number, o: object) => void } | null;
+                if (lenis) lenis.scrollTo(top, { immediate: true, force: true });
+                else window.scrollTo(0, top);
+                S = Sm = lastY = top;
+                settling = false;
+            }
         };
 
-        void import("./scene").then(({ createScene }) => {
+        // While the loader counts, the page must stay free (a frozen counter reads as broken):
+        // build the world only once the film is actually playing (video decodes off the main
+        // thread), or straight away when there's no film. It is ready long before the film ends.
+        const filmPlaying = () =>
+            new Promise<void>((res) => {
+                if (root.dataset.v2Film !== "playing") return res();
+                const started = performance.now();
+                const id = window.setInterval(() => {
+                    const v = document.querySelector<HTMLVideoElement>(".v2-intro video, video");
+                    if (root.dataset.v2Film !== "playing" || (v && v.currentTime > 0.15) || performance.now() - started > 12000) {
+                        window.clearInterval(id);
+                        res();
+                    }
+                }, 100);
+            });
+        void filmPlaying()
+            .then(() => import("./scene"))
+            .then(({ createScene }) => {
             if (disposed) return;
             scene = createScene(canvas, { reduce });
             scene.resize(window.innerWidth, window.innerHeight);
@@ -295,6 +345,11 @@ export default function Stage() {
             document.removeEventListener("pointerleave", onLeave);
             window.removeEventListener("resize", onResize);
             hit.removeEventListener("click", onHit);
+            hit.removeEventListener("pointerenter", onEnter);
+            hit.removeEventListener("pointerleave", onLeaveHit);
+            hit.removeEventListener("focus", onEnter);
+            hit.removeEventListener("blur", onLeaveHit);
+            window.removeEventListener("pointerdown", onWater);
             delete root.dataset.v2;
             delete root.dataset.v2Cue;
             scene?.dispose();

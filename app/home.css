@@ -1,7 +1,13 @@
 /* ─────────────────────────────────────────────────────────────────────────────
-   The new home (beats 1–2). One fixed stage: the canvas and the words never scroll;
-   the page's height is only the timeline. Darkness keeps the words legible: nothing
-   sits behind them. Palette and type from the art direction.
+   The new home. One fixed stage: the canvas and the words never scroll; the page's
+   height is only the timeline. Darkness keeps the words legible: nothing sits behind
+   them. Palette and type from the art direction.
+
+   Motion: only transform, opacity and clip-path move (and a brief blur on a statement's
+   two lines as they arrive), so it all stays on the compositor next to the WebGL scene.
+   Every beat's layer sits on the same spot; a beat is hidden only by each child's own
+   out-state style, so anything new inside a layer needs one. Under reduced motion
+   everything is simply there (the block at the end).
    ───────────────────────────────────────────────────────────────────────────── */
 
 .v2 {
@@ -13,6 +19,9 @@
   --in: cubic-bezier(0.7, 0, 0.84, 0);
   --io: cubic-bezier(0.65, 0, 0.35, 1);
   --soft: cubic-bezier(0.33, 1, 0.68, 1);
+  --rise: cubic-bezier(0.2, 1.3, 0.35, 1); /* a soft overshoot (~3%), then settles */
+  --leave: cubic-bezier(0.5, 0, 0.75, 0); /* quick, accelerating away */
+  --glide: cubic-bezier(0.76, 0, 0.24, 1); /* strong in-out: the loader's exit */
   --m: 48px; /* page margin */
   font-family: var(--v2-sans), system-ui, sans-serif;
   color: var(--ink);
@@ -55,23 +64,55 @@ html:has(.v2) .grain {
 }
 
 .v2-beat[data-beat="7"] {
-  height: 170vh; /* the seabed: the strike, then the words to stay */
+  height: 320vh; /* the seabed (144vh: the strike, the words) + the rise back to the surface */
 }
 
-/* A beat's links: they arrive after the words. */
-.v2-links {
-  display: flex;
-  gap: 28px;
-  margin: 26px 0 0;
+/* Sound: a quiet switch, bottom left, with a small level mark that breathes when on. */
+.v2-sound {
+  position: fixed;
+  left: var(--m);
+  bottom: 22px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  background: none;
+  cursor: pointer;
   opacity: 0;
-  transform: translate3d(0, 10px, 0);
-  transition: opacity 240ms var(--in), transform 240ms var(--in);
+  transition: opacity 900ms var(--soft) 600ms, color 300ms var(--soft);
 }
 
-.v2-layer[data-state="in"] .v2-links {
+html[data-v2="live"] .v2-sound {
   opacity: 1;
-  transform: none;
-  transition: opacity 600ms var(--out) 700ms, transform 800ms var(--out) 700ms;
+}
+
+html[data-sheet] .v2-sound {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.v2-sound i {
+  display: inline-block;
+  width: 14px;
+  height: 9px;
+  background:
+    linear-gradient(currentColor, currentColor) 0 100% / 2px 30% no-repeat,
+    linear-gradient(currentColor, currentColor) 4px 100% / 2px 60% no-repeat,
+    linear-gradient(currentColor, currentColor) 8px 100% / 2px 40% no-repeat,
+    linear-gradient(currentColor, currentColor) 12px 100% / 2px 20% no-repeat;
+  opacity: 0.7;
+}
+
+.v2-sound i[data-on] {
+  color: var(--gold);
+  animation: v2-level 1.4s var(--io) infinite alternate;
+}
+
+@keyframes v2-level {
+  to {
+    background-size: 2px 70%, 2px 30%, 2px 90%, 2px 50%;
+  }
 }
 
 .v2-tail {
@@ -122,7 +163,12 @@ html[data-v2="live"] .v2-chrome {
   gap: 28px;
 }
 
+/* ── Links: an underline draws in from the left on hover and focus, and leaves to the
+   right; an arrow (.v2-go: the words in .v2-u, the arrow in .v2-arr) nudges the way it
+   points. Links without the spans (the header, /about) underline whole. ── */
+
 .v2-link {
+  position: relative;
   pointer-events: auto;
   display: inline-block;
   padding: 12px 0;
@@ -142,6 +188,72 @@ html[data-v2="live"] .v2-chrome {
   outline-offset: 4px;
 }
 
+.v2-link::after,
+.v2-go .v2-u::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 11px; /* ~3px under the baseline, inside the link's 12px padding */
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: 100% 50%;
+  transition: transform 420ms var(--out);
+  pointer-events: none;
+}
+
+.v2-go::after {
+  content: none;
+}
+
+.v2-u {
+  position: relative;
+  display: inline-block;
+}
+
+.v2-go .v2-u::after {
+  bottom: -1px;
+}
+
+.v2-arr {
+  --nudge: translate3d(4px, 0, 0);
+  display: inline-block;
+  transition: transform 460ms var(--out);
+}
+
+.v2-arr[data-arr="ne"] {
+  --nudge: translate3d(3px, -3px, 0);
+}
+
+.v2-arr[data-arr="se"] {
+  --nudge: translate3d(3px, 3px, 0);
+}
+
+.v2-link:focus-visible::after,
+.v2-go:focus-visible .v2-u::after {
+  transform: none;
+  transform-origin: 0 50%;
+  transition-duration: 640ms;
+}
+
+.v2-go:focus-visible .v2-arr {
+  transform: var(--nudge);
+}
+
+@media (hover: hover) {
+  .v2-link:hover::after,
+  .v2-go:hover .v2-u::after {
+    transform: none;
+    transform-origin: 0 50%;
+    transition-duration: 640ms;
+  }
+
+  .v2-go:hover .v2-arr {
+    transform: var(--nudge);
+  }
+}
+
 /* ── A beat's words: fixed to the frame, choreographed in and out ── */
 
 .v2-layer {
@@ -158,26 +270,54 @@ html[data-v2="live"] .v2-chrome {
   pointer-events: auto;
 }
 
-.v2-label {
-  margin: 0 0 22px;
-  opacity: 0;
-  transform: translate3d(0, 8px, 0);
-  transition: opacity 240ms var(--in), transform 240ms var(--in);
+/* Every beat's layer sits on the same spot: a hidden beat's links must not catch the
+   pointer (.v2-link turns pointer events back on for the header). */
+.v2-layer[data-state="out"] .v2-link {
+  pointer-events: none;
 }
 
-.v2-label b {
-  font-weight: 500;
-  color: var(--gold);
+/* The label: the gold number flips up digit by digit, the words decode (Stage). It
+   leaves the way the scroll goes. */
+.v2-label {
+  margin: 0 0 22px;
+  line-height: 1.5;
+  opacity: 0;
+  transform: translate3d(0, 8px, 0);
+  transition: opacity 220ms var(--in), transform 260ms var(--in);
+}
+
+.v2-layer[data-state="out"][data-dir="down"] .v2-label {
+  transform: translate3d(0, -8px, 0);
 }
 
 .v2-layer[data-state="in"] .v2-label {
   opacity: 1;
   transform: none;
-  transition: opacity 500ms var(--out), transform 700ms var(--out);
+  transition: opacity 500ms var(--out), transform 800ms var(--out);
 }
 
-.v2-layer[data-state="out"][data-dir="up"] .v2-label {
-  transform: translate3d(0, -8px, 0);
+.v2-num {
+  font-weight: 500;
+  color: var(--gold);
+}
+
+/* Each digit in its own mask. */
+.v2-dg {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+}
+
+.v2-dg > span {
+  display: inline-block;
+  transform: translate3d(0, 105%, 0);
+  /* Back under the mask once the label has faded, ready to flip up again. */
+  transition: transform 0s linear 320ms;
+}
+
+.v2-layer[data-state="in"] .v2-dg > span {
+  transform: none;
+  transition: transform 760ms var(--rise) calc(60ms + var(--k, 0) * 90ms);
 }
 
 .v2-statement {
@@ -199,41 +339,119 @@ html[data-v2="live"] .v2-chrome {
   color: var(--ink-dim);
 }
 
-/* Each word rises out of its own mask. */
+/* Each word rises out of its own mask; the mask has headroom above for the overshoot
+   and room below for descenders. */
 .v2-w {
   display: inline-block;
   overflow: hidden;
-  padding-bottom: 0.12em;
-  margin-bottom: -0.12em;
   vertical-align: top;
+  padding: 0.08em 0.06em 0.14em;
+  margin: -0.08em -0.06em -0.14em;
 }
 
+/* Waiting below (before the first entrance, or after leaving on the way up). Leaving
+   downward (scrolling up), the bright line goes first: it's nearest the edge. */
 .v2-w > span {
   display: inline-block;
-  transform: translate3d(0, 112%, 0);
-  transition: transform 550ms var(--in);
-  transition-delay: calc(var(--i) * 40ms);
+  transform-origin: 0 60%;
+  transform: translate3d(0, 118%, 0) rotate(2deg);
+  opacity: 0;
+  transition: transform 440ms var(--leave), opacity 320ms var(--leave);
+  transition-delay: calc((1 - var(--l, 0)) * 50ms + var(--j, 0) * 12ms);
 }
 
+/* Leaving upward (scrolling down): the lead goes first. */
 .v2-layer[data-state="out"][data-dir="down"] .v2-w > span {
-  transform: translate3d(0, -112%, 0);
+  transform: translate3d(0, -118%, 0) rotate(-2deg);
+  transition-delay: calc(var(--l, 0) * 50ms + var(--j, 0) * 12ms);
 }
 
+/* In: the dim lead first, then the bright line; word by word within each, with a soft
+   overshoot as each settles. */
 .v2-layer[data-state="in"] .v2-w > span {
   transform: none;
-  transition: transform 1100ms var(--out);
-  transition-delay: calc(120ms + var(--i) * 70ms);
+  opacity: 1;
+  transition: transform 1150ms var(--rise), opacity 650ms var(--soft);
+  transition-delay: calc(140ms + var(--l, 0) * 240ms + var(--j, 0) * 55ms);
 }
 
-/* Entering from above when travelling back up. */
+/* Coming back up: from above, a little quicker. */
 .v2-layer[data-state="in"][data-dir="up"] .v2-w > span {
-  transition-delay: calc(60ms + var(--i) * 50ms);
+  transition-delay: calc(80ms + var(--l, 0) * 180ms + var(--j, 0) * 40ms);
 }
 
-/* Before the first entrance the words wait below their masks. */
-.v2-layer[data-fresh] .v2-w > span {
-  transform: translate3d(0, 112%, 0);
+/* Before the first entrance the words wait below their masks (this outranks the
+   out-and-down rule above, so the first entrance rises from below). */
+.v2-layer[data-fresh][data-state][data-dir] .v2-w > span {
+  transform: translate3d(0, 118%, 0) rotate(2deg);
+  opacity: 0;
   transition: none;
+}
+
+/* The rest of a fresh layer waits below too (the out-and-down rules would park it
+   above, and the first entrance would fall instead of rise). */
+.v2-layer[data-fresh][data-state][data-dir] .v2-label {
+  transform: translate3d(0, 8px, 0);
+  transition: none;
+}
+
+.v2-layer[data-fresh][data-state][data-dir] :is(.v2-links > *, .v2-mail, .v2-acts, .v2-foot) {
+  translate: 0 10px;
+  transition: none;
+}
+
+/* Each line sharpens out of a brief blur as it arrives: two filters per beat, only
+   while arriving (no fill: once done there is no filter at all). */
+.v2-layer[data-state="in"] .v2-lead,
+.v2-layer[data-state="in"] .v2-line {
+  animation: v2-focus 900ms var(--soft) backwards;
+  animation-delay: calc(140ms + var(--l, 0) * 240ms);
+}
+
+.v2-layer[data-state="in"][data-dir="up"] .v2-lead,
+.v2-layer[data-state="in"][data-dir="up"] .v2-line {
+  animation-delay: calc(80ms + var(--l, 0) * 180ms);
+}
+
+@keyframes v2-focus {
+  from {
+    filter: blur(6px);
+  }
+  to {
+    filter: blur(0);
+  }
+}
+
+/* A beat's links: they arrive after the words, one after another. */
+.v2-links {
+  display: flex;
+  gap: 28px;
+  margin: 26px 0 0;
+}
+
+.v2-links > * {
+  --at: calc(var(--links-at, 760ms) + var(--c, 0) * 90ms);
+  opacity: 0;
+  translate: 0 10px;
+  transition: color 300ms var(--soft), opacity 200ms var(--in), translate 240ms var(--in);
+}
+
+.v2-links > :nth-child(2) {
+  --c: 1;
+}
+
+.v2-links > :nth-child(3) {
+  --c: 2;
+}
+
+.v2-layer[data-state="out"][data-dir="down"] .v2-links > * {
+  translate: 0 -10px;
+}
+
+.v2-layer[data-state="in"] .v2-links > * {
+  opacity: 1;
+  translate: none;
+  transition: color 300ms var(--soft), opacity 600ms var(--out) var(--at), translate 900ms var(--out) var(--at);
 }
 
 /* ── The cue to scroll: once, at the start ── */
@@ -285,6 +503,42 @@ html[data-v2-cue] .v2-cue {
   }
 }
 
+/* ── Where you are in the dive: one hairline on the right edge, gold for the part
+   travelled (ui/DiveLine). Not under the scroll cue (it has its own line) or the panel. ── */
+
+.v2-dive {
+  position: fixed;
+  z-index: 4;
+  top: calc(50% - 14vh);
+  right: calc(var(--m) / 2);
+  width: 1px;
+  height: 28vh;
+  overflow: hidden;
+  background: rgb(234 242 239 / 0.15);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 700ms var(--soft);
+}
+
+.v2-dive > span {
+  position: absolute;
+  inset: 0;
+  background: var(--gold);
+  transform: scaleY(0);
+  transform-origin: 50% 0;
+}
+
+html[data-v2="live"] .v2-dive {
+  opacity: 1;
+  transition-delay: 300ms;
+}
+
+html[data-v2-cue] .v2-dive,
+html[data-sheet] .v2-dive {
+  opacity: 0;
+  transition-delay: 0ms;
+}
+
 /* The trident itself is the way in: an invisible button over it. */
 .v2-hit {
   position: fixed;
@@ -301,19 +555,35 @@ html[data-v2-cue] .v2-cue {
   outline-offset: 4px;
 }
 
-/* ── Contact: the address, two ways to write, the links ── */
+/* ── Contact: the address, two ways to write, the links, one after another ── */
 
 .v2-contact {
   margin-top: 26px;
-  opacity: 0;
-  transform: translate3d(0, 10px, 0);
-  transition: opacity 240ms var(--in), transform 240ms var(--in);
 }
 
-.v2-layer[data-state="in"] .v2-contact {
+.v2-mail,
+.v2-acts {
+  opacity: 0;
+  translate: 0 10px;
+  transition: opacity 200ms var(--in), translate 240ms var(--in);
+}
+
+.v2-mail {
+  --at: 560ms;
+}
+
+.v2-acts {
+  --at: 660ms;
+}
+
+.v2-layer[data-state="out"][data-dir="down"] :is(.v2-mail, .v2-acts) {
+  translate: 0 -10px;
+}
+
+.v2-layer[data-state="in"] :is(.v2-mail, .v2-acts) {
   opacity: 1;
-  transform: none;
-  transition: opacity 600ms var(--out) 600ms, transform 800ms var(--out) 600ms;
+  translate: none;
+  transition: opacity 600ms var(--out) var(--at), translate 900ms var(--out) var(--at);
 }
 
 .v2-mail {
@@ -325,18 +595,40 @@ html[data-v2-cue] .v2-cue {
 }
 
 .v2-mail a {
+  position: relative;
   font-size: clamp(1.25rem, 0.9rem + 1.3vw, 2rem);
   font-weight: 500;
   letter-spacing: -0.01em;
   color: var(--ink);
   text-decoration: none;
-  background: linear-gradient(var(--gold), var(--gold)) 0 100% / 0 1px no-repeat;
-  transition: background-size 600ms var(--out);
 }
 
-.v2-mail a:hover,
-.v2-mail a:focus-visible {
-  background-size: 100% 1px;
+.v2-mail a::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -0.04em;
+  height: 1px;
+  background: var(--gold);
+  transform: scaleX(0);
+  transform-origin: 100% 50%;
+  transition: transform 460ms var(--out);
+  pointer-events: none;
+}
+
+.v2-mail a:focus-visible::after {
+  transform: none;
+  transform-origin: 0 50%;
+  transition-duration: 720ms;
+}
+
+@media (hover: hover) {
+  .v2-mail a:hover::after {
+    transform: none;
+    transform-origin: 0 50%;
+    transition-duration: 720ms;
+  }
 }
 
 .v2-copy,
@@ -345,6 +637,10 @@ html[data-v2-cue] .v2-cue {
   border: 0;
   background: none;
   cursor: pointer;
+}
+
+.v2-close::after {
+  bottom: 9px;
 }
 
 .v2-copy {
@@ -362,7 +658,8 @@ html[data-v2-cue] .v2-cue {
   gap: 14px;
 }
 
-/* The two ways to write: quiet outlined pills that fill with gold. */
+/* The two ways to write: quiet outlined pills that fill with gold from the side the
+   pointer comes in on, and empty toward the side it leaves by (data-from, Contact). */
 .v2-act {
   position: relative;
   overflow: hidden;
@@ -378,7 +675,7 @@ html[data-v2-cue] .v2-cue {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: color 420ms var(--out), border-color 420ms var(--out);
+  transition: color 380ms var(--soft) 40ms, border-color 420ms var(--out), transform 320ms var(--out);
 }
 
 .v2-act::before {
@@ -388,19 +685,36 @@ html[data-v2-cue] .v2-cue {
   z-index: -1;
   background: var(--gold);
   transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 520ms var(--out);
+  transform-origin: 0 50%;
+  transition: transform 560ms var(--out);
 }
 
-.v2-act:hover,
+.v2-act[data-from="r"]::before {
+  transform-origin: 100% 50%;
+}
+
 .v2-act:focus-visible {
   color: #1b1204;
   border-color: var(--gold);
 }
 
-.v2-act:hover::before,
 .v2-act:focus-visible::before {
   transform: none;
+}
+
+@media (hover: hover) {
+  .v2-act:hover {
+    color: #1b1204;
+    border-color: var(--gold);
+  }
+
+  .v2-act:hover::before {
+    transform: none;
+  }
+}
+
+.v2-act:active {
+  transform: scale(0.97);
 }
 
 .v2-act-quiet {
@@ -408,7 +722,136 @@ html[data-v2-cue] .v2-cue {
 }
 
 .v2-links-contact {
+  --links-at: 780ms;
   margin-top: 22px;
+}
+
+/* ── The colophon (components/SiteFooter) under the contact links: one quiet line in
+   the band below the layer, its privacy notes opening upward over the contact. ── */
+
+.v2-foot {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  padding-top: max(14px, calc(11vh - 60px));
+  opacity: 0;
+  translate: 0 8px;
+  transition: opacity 200ms var(--in), translate 240ms var(--in);
+}
+
+.v2-layer[data-state="out"][data-dir="down"] .v2-foot {
+  translate: 0 -8px;
+}
+
+.v2-layer[data-state="in"] .v2-foot {
+  opacity: 1;
+  translate: none;
+  transition: opacity 700ms var(--out) 1050ms, translate 900ms var(--out) 1050ms;
+}
+
+.v2-foot .foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 26px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.v2-foot .foot > :last-child {
+  margin-left: 0;
+}
+
+.v2-foot .foot .kicker,
+.v2-foot .foot summary,
+.v2-foot .foot .foot-terminal {
+  font-family: var(--v2-mono), ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgb(126 152 154 / 0.78);
+  text-shadow: 0 1px 8px rgb(2 8 11 / 0.7);
+}
+
+.v2-foot .foot summary,
+.v2-foot .foot .foot-terminal {
+  transition: color 300ms var(--soft);
+}
+
+/* The notes anchor to the colophon itself (left with the layer), not to the summary. */
+.v2-foot .foot .foot-privacy {
+  position: static;
+}
+
+.v2-foot .foot .foot-terminal {
+  min-height: 40px;
+  gap: 8px;
+  padding: 0;
+}
+
+.v2-foot .foot .foot-terminal-kbd {
+  border-color: rgb(234 242 239 / 0.24);
+}
+
+.v2-foot .foot .foot-privacy[open] summary,
+.v2-foot .foot summary:focus-visible,
+.v2-foot .foot .foot-terminal:focus-visible {
+  color: var(--ink);
+}
+
+.v2-foot .foot summary:focus-visible,
+.v2-foot .foot .foot-terminal:focus-visible {
+  outline: 1px solid var(--ink);
+  outline-offset: 4px;
+}
+
+@media (hover: hover) {
+  .v2-foot .foot summary:hover,
+  .v2-foot .foot .foot-terminal:hover {
+    color: var(--ink);
+  }
+}
+
+.v2-foot .foot .foot-privacy-body {
+  bottom: calc(100% + 10px);
+  left: 0;
+  width: min(56ch, calc(100vw - 2 * var(--m)));
+  max-width: none;
+  max-height: min(56vh, 440px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 10px;
+  padding: 20px 22px;
+  background: #03090c;
+  border: 1px solid rgb(234 242 239 / 0.12);
+  box-shadow: 0 24px 60px rgb(0 4 8 / 0.55);
+  color: var(--ink-dim);
+  font-family: var(--v2-sans), system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
+  letter-spacing: 0;
+  text-transform: none;
+  animation: v2-pop 420ms var(--out) both;
+}
+
+.v2-foot .foot .foot-privacy-body p {
+  margin: 0;
+}
+
+.v2-foot .foot .foot-privacy-body a {
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: 1px solid rgb(255 196 118 / 0.55);
+}
+
+@keyframes v2-pop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
 }
 
 /* ── The panel for the forms ── */
@@ -468,13 +911,20 @@ html[data-sheet] .v2-chrome {
   pointer-events: none;
 }
 
-/* ── The opening film ── */
+/* ── The opening: the loader, then the film ── */
 
+/* In the server's HTML for everyone, shown only when the boot script (ui/loader) has
+   stamped <html>: no flash for repeat visits, and no loader at all without JavaScript. */
 .v2-intro {
+  display: none;
   position: fixed;
   inset: 0;
   z-index: 80;
   background: #02080b;
+}
+
+html[data-v2-load] .v2-intro {
+  display: block;
 }
 
 .v2-intro-film {
@@ -489,6 +939,159 @@ html[data-sheet] .v2-chrome {
 
 .v2-intro[data-phase="film"] .v2-intro-film {
   opacity: 1;
+}
+
+/* The loader, on a strict grid at the foot of the frame:
+     Sarthak Parulekar ··························· 000
+     ─────────────────────────────────────────────── (gold as the film arrives)
+     FULL-STACK & AI ENGINEER ················· SKIP ↘ */
+.v2-load {
+  position: absolute;
+  left: var(--m);
+  right: var(--m);
+  bottom: 28px;
+  pointer-events: none;
+}
+
+.v2-load-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 24px;
+  padding-bottom: 10px;
+}
+
+.v2-load-name {
+  --at: 180ms;
+  --out-at: 40ms;
+  margin: 0;
+  font-size: clamp(1.25rem, 0.95rem + 1.1vw, 2rem);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.v2-load-n {
+  margin: 0;
+  font-size: clamp(4.5rem, 2rem + 8vw, 9.5rem);
+  font-weight: 500;
+  line-height: 0.9;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+/* Masks: clip-path (not overflow) so each keeps its text baseline for the grid. */
+.v2-load-m,
+.v2-load-d {
+  display: inline-block;
+  clip-path: inset(0);
+}
+
+.v2-load-m {
+  padding: 0.14em 0.06em 0.18em;
+  margin: -0.14em -0.06em -0.18em;
+}
+
+/* Fixed-width cells: the digits never jostle as they change. */
+.v2-load-d {
+  --at: calc(120ms + var(--k, 0) * 80ms);
+  --out-at: calc(var(--k, 0) * 60ms);
+  width: 1ch;
+  padding: 0.12em 0.06em 0.08em;
+  margin: -0.12em -0.06em -0.08em;
+  box-sizing: content-box;
+  text-align: center;
+}
+
+.v2-load-m > span,
+.v2-load-d > span {
+  display: inline-block;
+}
+
+.v2-load-rule {
+  position: relative;
+  display: block;
+  height: 1px;
+  background: rgb(234 242 239 / 0.14);
+  transform-origin: 0 50%;
+}
+
+.v2-load-rule > i {
+  position: absolute;
+  inset: 0;
+  background: var(--gold);
+  transform: scaleX(0); /* the driver sets it as the film arrives */
+  transform-origin: 0 50%;
+}
+
+.v2-load-line {
+  --at: 340ms;
+  --out-at: 110ms;
+  margin: 0;
+  padding: 12px 0; /* the Skip link's, so the two share a baseline */
+}
+
+/* In, from the first paint: the rule draws, the digits and words rise into their masks. */
+html[data-v2-load] .v2-load-m > span,
+html[data-v2-load] .v2-load-d > span {
+  animation: v2-load-in 1000ms var(--out) var(--at, 0ms) both;
+}
+
+html[data-v2-load] .v2-load-rule {
+  animation: v2-load-draw 1200ms var(--io) 60ms both;
+}
+
+/* Out (any phase after loading, so nothing snaps back): the digits slide up out of their
+   masks one after another, the words with them, the rule draws closed to the right... */
+.v2-intro:not([data-phase="wait"]) .v2-load-m > span,
+.v2-intro:not([data-phase="wait"]) .v2-load-d > span {
+  animation: v2-load-out 560ms var(--glide) var(--out-at, 0ms) both;
+}
+
+.v2-intro:not([data-phase="wait"]) .v2-load-rule {
+  transform-origin: 100% 50%;
+  animation: v2-load-close 640ms var(--glide) 150ms both;
+}
+
+/* ...and the frame fades into the film, */
+.v2-intro[data-phase="film"] .v2-load,
+.v2-intro[data-phase="white"] .v2-load {
+  opacity: 0;
+  transition: opacity 480ms var(--soft);
+}
+
+/* or, with no film, the whole opening fades off the world. */
+.v2-intro[data-phase="drop"] {
+  opacity: 0;
+  transition: opacity 640ms var(--soft) 460ms;
+}
+
+@keyframes v2-load-in {
+  from {
+    transform: translate3d(0, 130%, 0);
+  }
+}
+
+@keyframes v2-load-out {
+  to {
+    transform: translate3d(0, -130%, 0);
+  }
+}
+
+@keyframes v2-load-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes v2-load-close {
+  to {
+    transform: scaleX(0);
+  }
 }
 
 /* The film ends in light; the white then lifts off the live world. */
@@ -559,6 +1162,26 @@ html[data-sheet] .v2-chrome {
     max-width: none;
   }
 
+  /* The loader's top row fits a 320px screen. */
+  .v2-load-top {
+    gap: 12px;
+  }
+
+  .v2-load-name {
+    font-size: min(1.25rem, 5.4vw);
+  }
+
+  .v2-load-n {
+    font-size: min(4.5rem, 17vw);
+  }
+
+  /* No band below the layer to sit in: the colophon follows the links. */
+  .v2-foot {
+    position: relative;
+    top: auto;
+    padding-top: 16px;
+  }
+
   .v2-beat[data-beat="0"] {
     height: 160svh;
   }
@@ -576,22 +1199,76 @@ html[data-sheet] .v2-chrome {
   }
 
   .v2-beat[data-beat="7"] {
-    height: 160svh;
+    height: 300svh;
+  }
+
+  .v2-sound {
+    bottom: 14px;
   }
 }
 
 /* ── Less motion: the words are simply there ── */
 
 @media (prefers-reduced-motion: reduce) {
+  html[data-v2-load] .v2-intro {
+    display: none;
+  }
+
   .v2-w > span,
-  .v2-layer[data-fresh] .v2-w > span,
-  .v2-layer[data-state] .v2-w > span {
+  .v2-layer[data-state] .v2-w > span,
+  .v2-layer[data-state][data-dir] .v2-w > span,
+  .v2-layer[data-state="out"][data-dir="down"] .v2-w > span,
+  .v2-layer[data-fresh][data-state][data-dir] .v2-w > span {
+    transform: none;
+    opacity: 1;
+    transition: none;
+  }
+
+  .v2-layer[data-state] .v2-lead,
+  .v2-layer[data-state] .v2-line,
+  .v2-foot .foot .foot-privacy-body {
+    animation: none;
+  }
+
+  .v2-label,
+  .v2-layer[data-state] .v2-label,
+  .v2-layer[data-state="out"][data-dir="down"] .v2-label,
+  .v2-dg > span,
+  .v2-layer[data-state] .v2-dg > span {
+    opacity: 1;
     transform: none;
     transition: none;
   }
 
-  .v2-label {
+  .v2-links > *,
+  .v2-layer[data-state] .v2-links > *,
+  .v2-layer[data-state="out"][data-dir="down"] .v2-links > *,
+  .v2-mail,
+  .v2-acts,
+  .v2-layer[data-state] :is(.v2-mail, .v2-acts),
+  .v2-layer[data-state="out"][data-dir="down"] :is(.v2-mail, .v2-acts),
+  .v2-foot,
+  .v2-layer[data-state] .v2-foot,
+  .v2-layer[data-state="out"][data-dir="down"] .v2-foot {
+    opacity: 1;
+    translate: none;
     transition: none;
+  }
+
+  .v2-link::after,
+  .v2-go .v2-u::after,
+  .v2-mail a::after,
+  .v2-arr,
+  .v2-act,
+  .v2-act::before,
+  .v2-dive {
+    transition: none;
+  }
+
+  .v2-go:hover .v2-arr,
+  .v2-go:focus-visible .v2-arr,
+  .v2-act:active {
+    transform: none;
   }
 
   .v2-layer[data-state="out"] {

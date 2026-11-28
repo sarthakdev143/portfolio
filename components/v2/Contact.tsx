@@ -2,14 +2,23 @@
 // components/v2/Contact.tsx
 // The last beat's way to reach Sarthak, in plain view: the address (copy it, or mail it),
 // and the two forms (a message, the visitor log) a click away in a panel from the right.
+// The two buttons fill with gold from the side the pointer comes in on, and empty toward
+// the side it leaves by (data-from, app/home.css); from the left for the keyboard.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SITE_CONFIG } from "@/lib/config";
 import { getLenis } from "@/lib/lenis";
 import { track } from "@/lib/track";
 import { Message, VisitorLog } from "@/components/home/Contact";
+import { Arrow } from "./ui/Arrow";
 
 type Panel = "message" | "log" | null;
+
+/** Which half of the button the pointer is on as it comes in or goes out. */
+const side = (e: React.PointerEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.dataset.from = e.clientX - r.left < r.width / 2 ? "l" : "r";
+};
 
 export default function Contact() {
     const [open, setOpen] = useState<Panel>(null);
@@ -76,22 +85,22 @@ export default function Contact() {
                 </button>
             </p>
             <div className="v2-acts">
-                <button type="button" className="v2-act" onClick={(e) => show("message", e)}>
+                <button type="button" className="v2-act" onPointerEnter={side} onPointerLeave={side} onClick={(e) => show("message", e)}>
                     Write to me
                 </button>
-                <button type="button" className="v2-act v2-act-quiet" onClick={(e) => show("log", e)}>
+                <button type="button" className="v2-act v2-act-quiet" onPointerEnter={side} onPointerLeave={side} onClick={(e) => show("log", e)}>
                     Sign the visitor log
                 </button>
             </div>
             <p className="v2-links v2-links-contact">
-                <a className="v2-mono v2-link" href={SITE_CONFIG.socials.github} target="_blank" rel="noopener noreferrer">
-                    GitHub ↗
+                <a className="v2-mono v2-link v2-go" href={SITE_CONFIG.socials.github} target="_blank" rel="noopener noreferrer">
+                    <span className="v2-u">GitHub</span> <Arrow d="ne" />
                 </a>
-                <a className="v2-mono v2-link" href={SITE_CONFIG.socials.linkedin} target="_blank" rel="noopener noreferrer">
-                    LinkedIn ↗
+                <a className="v2-mono v2-link v2-go" href={SITE_CONFIG.socials.linkedin} target="_blank" rel="noopener noreferrer">
+                    <span className="v2-u">LinkedIn</span> <Arrow d="ne" />
                 </a>
-                <a className="v2-mono v2-link" href={SITE_CONFIG.resumePath} target="_blank" rel="noopener noreferrer" onClick={() => track("resume_click", { from: "v2-contact" })}>
-                    Résumé ↗
+                <a className="v2-mono v2-link v2-go" href={SITE_CONFIG.resumePath} target="_blank" rel="noopener noreferrer" onClick={() => track("resume_click", { from: "v2-contact" })}>
+                    <span className="v2-u">Résumé</span> <Arrow d="ne" />
                 </a>
             </p>
             {open &&

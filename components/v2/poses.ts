@@ -30,10 +30,20 @@ export type Pose = {
     prog: number[];
     /** How present each beat's object should be (0: not drawn). */
     near: number[];
+    /** In a move between beats: how far along (0 in a hold). */
+    travel: number;
+    /** The camera's bank (radians) and its widening (degrees) while travelling. */
+    bank: number;
+    fovPush: number;
+    /** God rays from the surface (shallow water only). */
+    rays: number;
 };
 
 /** Each beat's hold as a fraction of its section (set by Stage from the page). */
-export const HOLDS: number[] = [0.3, 0.5, 0.55, 0.5, 0.5, 0.5, 0.5, 0.85];
+export const HOLDS: number[] = [0.3, 0.5, 0.55, 0.5, 0.5, 0.5, 0.5, 0.45];
+
+/** How long each beat's change plays by itself once you arrive (seconds). */
+export const AUTO = [0, 3.2, 3.6, 4.6, 4.2, 4.2, 4.6, 2.8];
 
 type V3 = [number, number, number];
 type Shot = { cam: V3; look: V3; pos: V3; roll: number };
@@ -59,8 +69,8 @@ const BEATS: { a: Shot; b: Shot; light: Light }[] = [
     },
     // 2 · Deep water, level with the trident's head: the gold climbs its flutes.
     {
-        a: { cam: [-4.6, -25.4, 15], look: [-1.7, -25.2, 0], pos: [0.5, -30, 0], roll: -0.16 },
-        b: { cam: [-4.2, -26.2, 14.2], look: [-1.5, -25.8, 0], pos: [0.5, -30.4, 0], roll: -0.16 },
+        a: { cam: [-5, -24, 17], look: [-1.9, -24.2, 0], pos: [0.5, -30, 0], roll: -0.16 },
+        b: { cam: [-4.6, -24.5, 16], look: [-1.7, -24.4, 0], pos: [0.5, -30.4, 0], roll: -0.16 },
         light: { key: 0.5, soft: 0, exposure: 0.62, lamp: 30 },
     },
     // 3 · OSS-Scout: the tablet upper right, the trident beside it as its lamp.
@@ -145,61 +155,90 @@ export function newPose(): Pose {
         fov: 32,
         prog: new Array(BEAT_COUNT).fill(0),
         near: new Array(BEAT_COUNT).fill(0),
+        travel: 0,
+        bank: 0,
+        fovPush: 0,
+        rays: 0,
     };
 }
 
-export function poseAt(u: number, out: Pose = newPose()): Pose {
+/**
+ * @param auto each beat's change as played by itself since arrival (0–1); the change shown
+ *   is the further of that and the scroll's own progress through the hold.
+ */
+export function poseAt(u: number, out: Pose = newPose(), auto?: readonly number[]): Pose {
     const p = out;
     const k = Math.min(BEAT_COUNT - 1, Math.max(0, Math.floor(u)));
     const f = Math.min(1, u - k);
     const hold = HOLDS[k] ?? 0.5;
     const inHold = f < hold;
-    const h = inHold ? f / hold : 1; // hold progress
+    const h = inHold ? f / hold : 1; // hold progress (the camera's)
     const last = k === BEAT_COUNT - 1;
-    const t = inHold || last ? 0 : ease((f - hold) / (1 - hold)); // travel progress
+    const raw = inHold ? 0 : (f - hold) / (1 - hold);
+    const t = ease(raw); // travel progress
+    // The change: played by itself on arrival, or pushed along by the scroll.
+    const hc = inHold ? Math.max(h, auto?.[k] ?? 0) : 1;
 
     const cur = BEATS[k];
-    if (inHold || last) {
+    // After the last beat the dive rises back to the surface, ending on beat 1's opening
+    // shot (the page then starts again from the top).
+    const next = last ? BEATS[0] : BEATS[k + 1];
+    if (inHold) {
         mixShot(p, cur.a, cur.b, ease(h));
         mixLight(p, cur.light, cur.light, 0);
     } else {
-        const next = BEATS[k + 1];
-        mixShot(p, cur.b, next.a, t, k === 0 ? 1.2 : 2.5);
+        mixShot(p, cur.b, next.a, t, k === 0 ? 1.2 : last ? 1 : 2.5);
         mixLight(p, cur.light, next.light, smooth(0.1, 0.9, t));
     }
+    p.travel = inHold ? 0 : raw;
+    // The camera leans into a move and widens a touch at its fastest: the feel of speed.
+    const pace = inHold ? 0 : Math.sin(Math.PI * raw);
+    const dx = next.a.cam[0] - cur.b.cam[0];
+    p.bank = pace * 0.05 * Math.sign(dx || 1) * (last ? 0.5 : 1);
+    p.fovPush = pace * (last ? 7 : 4);
 
-    // Each beat's own change: 0 before its hold, scrubbed through it, 1 after.
-    for (let i = 0; i < BEAT_COUNT; i++) p.prog[i] = i < k ? 1 : i > k ? 0 : h;
+    // Each beat's own change: 0 before its hold, played through it, 1 after.
+    for (let i = 0; i < BEAT_COUNT; i++) p.prog[i] = i < k ? 1 : i > k ? 0 : hc;
     // How present each object is: its own section, and the travel into it.
     for (let i = 0; i < BEAT_COUNT; i++) {
         const d = u - i;
-        p.near[i] = d > -1 && d < 1.35 ? 1 : 0;
+        p.near[i] = d > -1 && d < 1.35 && !(last && !inHold && i < k) ? 1 : 0;
     }
 
-    // The trident's gold: none at the surface; it climbs during beat 2's hold; then it stays.
+    // The trident's gold: none at the surface; it climbs during beat 2; then it stays (and
+    // dims away as the dive rises back into the light).
     if (k === 0) {
         p.fill = 0;
         p.glow = 0;
         p.lamp = inHold ? 0 : 6 * smooth(0.7, 1, t);
     } else if (k === 1 && inHold) {
-        p.fill = smooth(0.05, 0.8, h);
-        p.glow = 3.5 * smooth(0.0, 0.5, h);
-        p.lamp = lerp(6, 30, smooth(0.1, 0.85, h));
+        p.fill = smooth(0.05, 0.8, hc);
+        p.glow = 3.5 * smooth(0.0, 0.5, hc);
+        p.lamp = lerp(6, 30, smooth(0.1, 0.85, hc));
     } else {
         p.fill = 1;
         p.glow = 3.5;
     }
     // Beat 3's lamp swells as the crack seals.
-    if (k === 2 && inHold) p.lamp = lerp(30, 42, smooth(0.2, 0.9, h));
-    // Beat 8: the trident drops and is planted (by the strike, a third of the way in).
+    if (k === 2 && inHold) p.lamp = lerp(30, 42, smooth(0.2, 0.9, hc));
     if (last) {
-        const drop = smooth(0, 0.34, h);
-        p.pos.y = lerp(cur.a.pos[1], cur.b.pos[1], drop * drop);
-        p.lamp = lerp(30, 46, smooth(0.3, 0.6, h));
+        if (inHold) {
+            // The trident drops and is planted (by the strike, a third of the way in).
+            const drop = smooth(0, 0.34, hc);
+            p.pos.y = lerp(cur.a.pos[1], cur.b.pos[1], drop * drop);
+            p.lamp = lerp(30, 46, smooth(0.3, 0.6, hc));
+        } else {
+            // Rising: the gold dims as the light from above takes over.
+            const dim = 1 - smooth(0.55, 0.95, t);
+            p.fill = dim;
+            p.glow = 3.5 * dim;
+            p.lamp = 46 * dim;
+        }
     }
-    // Light from the surface dies away as we go down.
+    // Light from the surface dies away as we go down (and returns on the way back up).
     if (k === 0) p.key = lerp(3, 0.5, smooth(0.1, 0.8, t));
     if (k === 0 && !inHold) p.exposure = lerp(1, 0.62, smooth(0.2, 0.95, t));
-    p.fov = k === 0 ? lerp(32, 30, t) : 30;
+    p.rays = k === 0 ? (inHold ? 1 : 1 - smooth(0.2, 0.7, t)) : last && !inHold ? smooth(0.6, 1, t) : 0;
+    p.fov = (k === 0 ? lerp(32, 30, t) : last && !inHold ? lerp(30, 32, t) : 30) + p.fovPush;
     return p;
 }

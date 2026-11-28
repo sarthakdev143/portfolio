@@ -103,6 +103,9 @@ export type BronzeUniforms = {
     uBzShaft: { value: THREE.Vector3 };
     uBzRefOrigin: { value: THREE.Vector3 };
     uBzRefInvUnit: { value: number };
+    /** Caustics from the surface crawling over the metal (0 deep down). */
+    uBzCaustic: { value: number };
+    uBzTime: { value: number };
 };
 
 const VERT_DECLS = /* glsl */ `
@@ -113,9 +116,27 @@ attribute float aCavity;
 #endif
 varying vec3 vBzRef;
 varying vec3 vBzObjN;
-varying float vBzCavity;`;
+varying float vBzCavity;
+varying vec3 vBzWorld;`;
 
 const FRAG_DECLS = /* glsl */ `
+uniform float uBzCaustic;
+uniform float uBzTime;
+varying vec3 vBzWorld;
+// Light through a rippling surface: a bright moving web (the tileable caustic iteration).
+float bzCaustic(vec2 uv, float time) {
+  vec2 p = mod(uv * 6.28318, 6.28318) - 250.0;
+  vec2 i = p;
+  float c = 1.0;
+  for (int n = 0; n < 4; n++) {
+    float t = time * (1.0 - (3.5 / float(n + 1)));
+    i = p + vec2(cos(t - i.x) + sin(t + i.y), sin(t - i.y) + cos(t + i.x));
+    c += 1.0 / length(vec2(p.x / (sin(i.x + t) / 0.005), p.y / (cos(i.y + t) / 0.005)));
+  }
+  c /= 4.0;
+  c = 1.17 - pow(c, 1.4);
+  return pow(abs(c), 8.0);
+}
 uniform float uFill;
 uniform float uGlow;
 uniform vec3 uBzGold;
@@ -183,7 +204,15 @@ const FRAG_METALNESS = "metalnessFactor = mix(metalnessFactor, uBzPatinaMetal, b
 const FRAG_EMISSIVE = /* glsl */ `
 // A brighter band rides the front as the fill climbs.
 totalEmissiveRadiance += uBzGold * (uGlow * bzLit * (bzFilled + 1.5 * bzFront));
-totalEmissiveRadiance += uBzGold * (uBzRim * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0));`;
+totalEmissiveRadiance += uBzGold * (uBzRim * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0));
+// Near the surface, light through the waves crawls over the metal (strongest on what
+// faces up, still there on the sides).
+if (uBzCaustic > 0.001) {
+  vec2 cuv = vec2(vBzWorld.x + vBzWorld.y * 0.35, vBzWorld.z + vBzWorld.y * 0.55) * 0.55;
+  float cs = min(bzCaustic(cuv, uBzTime * 0.45), 1.6);
+  float up = 0.3 + 0.7 * smoothstep(-0.2, 0.8, normalize(vBzObjN).y);
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.8, 0.97, 1.0) * cs * up * uBzCaustic;
+}`;
 
 function color(c: WaterColor | THREE.ColorRepresentation) {
     return typeof c === "object" && !(c instanceof THREE.Color) ? new THREE.Color().setRGB(c[0], c[1], c[2], THREE.LinearSRGBColorSpace) : new THREE.Color(c);
@@ -211,6 +240,8 @@ export class Bronze {
             uBzShaft: { value: new THREE.Vector3(TRIDENT_REFERENCE.shaftRadius, TRIDENT_REFERENCE.shaftMinY, TRIDENT_REFERENCE.shaftMaxY) },
             uBzRefOrigin: { value: new THREE.Vector3() },
             uBzRefInvUnit: { value: 1 },
+            uBzCaustic: { value: 0 },
+            uBzTime: { value: 0 },
         };
         this.material = new THREE.MeshStandardMaterial({
             color: o.color,
@@ -232,6 +263,7 @@ export class Bronze {
                 v,
                 "#include <begin_vertex>",
                 /* glsl */ `vBzRef = (transformed - uBzRefOrigin) * uBzRefInvUnit;
+vBzWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
 #ifdef BZ_CAVITY
 vBzCavity = aCavity;
 #else

@@ -8,9 +8,15 @@ import { PostPipeline } from "@/components/stage/post";
 import { MarineSnow } from "@/components/stage/snow";
 import { createUnderwaterEnvironment, loadTrident } from "@/components/stage/bronze";
 import { createSurface } from "./surface";
-import { AT, poseAt, type Pose } from "./poses";
+import { AT, AUTO, BEAT_COUNT, poseAt, type Pose } from "./poses";
 import { createTablet, type BeatObject } from "./beats/tablet";
-import { createSeabed } from "./beats/seabed";
+import { createSeabed, STRIKE } from "./beats/seabed";
+import { soundChime, soundDepth, soundStrike } from "./sound";
+import { createBubbles } from "./fx/bubbles";
+import { createTrail } from "./fx/trail";
+import { createRays } from "./fx/rays";
+import { createSchool } from "./fx/school";
+import { VelocityTracker } from "./fx/common";
 import { createReel } from "./beats/reel";
 import { createArena } from "./beats/arena";
 import { createWarden } from "./beats/warden";
@@ -31,6 +37,8 @@ export type SceneApi = {
     focusRect(k: number): { x: number; y: number; w: number; h: number } | null;
     /** The trident answers a click: its gold flares. */
     flare(): void;
+    /** The visitor's pointer is over the current beat's object (it brightens). */
+    hover(on: boolean): void;
     dispose(): void;
 };
 
@@ -72,6 +80,18 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
 
     const snow = new MarineSnow({ water });
     scene.add(snow.points);
+    // The water's life: rays from the surface in the shallows, a school far off, bubbles,
+    // and a gold trail behind the trident when it moves.
+    const rays = createRays(water);
+    const school = createSchool(water);
+    const bubbles = createBubbles(water);
+    const trail = createTrail(water);
+    const fx = [rays.object, school.object, bubbles.object, trail.object];
+    scene.add(...fx);
+    const camTrack = new VelocityTracker();
+    const headTrack = new VelocityTracker();
+    const ZERO = new THREE.Vector3();
+    let burstDone = false;
 
     const post = new PostPipeline(renderer, { samples: 4, exposure: 0, bloomStrength: 0.55, vignette: 0.42, grain: 0.022, aberration: 0, toneMapping: "aces" });
 
@@ -111,6 +131,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             obj.group.visible = true;
             obj.update(0.5, 0);
         }
+        for (const o of fx) o.visible = true;
         scene.traverse((o) => {
             if (o.frustumCulled) {
                 culled.push(o);
@@ -125,9 +146,26 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     }).catch(() => markReady());
 
     const pose: Pose = poseAt(0);
+    // Each beat's change plays by itself once you arrive (AUTO seconds), and what's shown
+    // follows its target smoothly, so arriving, scrolling and leaving never pop.
+    const arrived = new Array(BEAT_COUNT).fill(-1);
+    const auto = new Array(BEAT_COUNT).fill(0);
+    const shown = new Array(BEAT_COUNT).fill(0);
+    let hovering = 0;
+    let hoverWant = 0;
+    let struck = false;
+    const prevCam = new THREE.Vector3();
+    const camVel = new THREE.Vector3();
+    // The visitor's light: a soft cool light where the pointer points, in the scene.
+    const torch = new THREE.PointLight("#cfe8ec", 0, 7, 2);
+    scene.add(torch);
+    const torchAt = new THREE.Vector3();
     // Review mode (?still): the slowest update each beat's object has taken, for profiling.
     const probe: number[] | null = typeof window !== "undefined" && window.location.search.includes("still") ? [] : null;
     if (probe) (window as unknown as { __probe: number[] }).__probe = probe;
+    // ?probe: log the camera each frame (time, position, timeline) to read the motion's curve.
+    const camLog: number[][] | null = typeof window !== "undefined" && window.location.search.includes("probe") ? [] : null;
+    if (camLog) (window as unknown as { __cam: number[][] }).__cam = camLog;
     const look = new THREE.Vector3();
     const par = new THREE.Vector2(); // pointer parallax, damped
     let flareAt = -10;
@@ -159,7 +197,19 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
                 acc = 0;
                 frames = 0;
             }
-            poseAt(u, pose);
+            // Arrival: the first moment inside a beat's section starts its change playing.
+            const kNow = Math.floor(u);
+            for (let k = 0; k < BEAT_COUNT; k++) {
+                if (u < k - 0.02) arrived[k] = -1;
+                else if (k === kNow && arrived[k] < 0) {
+                    arrived[k] = time;
+                    // A soft bell as a beat's change begins (rising a step each beat).
+                    if (k > 0) soundChime([0, 2, 4, 7, 9, 12, 14][(k - 1) % 7]);
+                }
+                const a = AUTO[k] > 0 && arrived[k] >= 0 ? clamp01((time - arrived[k]) / AUTO[k]) : 0;
+                auto[k] = a * a * (3 - 2 * a);
+            }
+            poseAt(u, pose, auto);
 
             // The opening: the dark lifts, then the trident thrusts up through the surface.
             const it = intro * 2.6; // seconds
@@ -197,6 +247,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             look.x += par.x * 0.28;
             look.y += par.y * 0.16;
             camera.lookAt(look);
+            // Leaning into a move.
+            if (!opts.reduce) camera.rotateZ(pose.bank);
             if (Math.abs(camera.fov - fov) > 0.01) {
                 camera.fov = fov;
                 camera.updateProjectionMatrix();
@@ -205,9 +257,10 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             // The trident: on the path, rolling, with a slow bob and a turn on its shaft.
             pivot.position.copy(pose.pos).multiplyScalar(K);
             pivot.position.y += (thrust - 1) * 0.95 + breathe * Math.sin(time * 1.85) * 0.02;
-            pivot.rotation.set(0, 0, pose.roll);
+            // It leans a little toward the pointer, as if it noticed you.
+            pivot.rotation.set(-par.y * 0.05 * breathe, 0, pose.roll - par.x * 0.04 * breathe);
             if (trident) {
-                trident.mesh.rotation.y = breathe * (0.14 * Math.sin(time * 0.35) + 0.3 * pose.fill * Math.sin(time * 0.22));
+                trident.mesh.rotation.y = breathe * (0.14 * Math.sin(time * 0.35) + 0.3 * pose.fill * Math.sin(time * 0.22) + par.x * 0.18);
                 trident.mesh.updateMatrixWorld();
                 head.copy(headLocal);
                 trident.mesh.localToWorld(head);
@@ -215,9 +268,12 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
                 trident.bronze.setFillProgress(pose.fill);
                 trident.bronze.glow = pose.glow + 2.2 * f;
                 trident.bronze.uniforms.uBzRim.value = THREE.MathUtils.lerp(0.35, 0.8, clamp01(pose.key / 3));
+                // Caustics on the metal while it's near the surface.
+                trident.bronze.uniforms.uBzCaustic.value = 1.4 * clamp01((pose.key - 0.8) / 2.2) * lift;
+                trident.bronze.uniforms.uBzTime.value = time;
                 trident.bronze.material.envMapIntensity = THREE.MathUtils.lerp(0.2, 0.55, clamp01(pose.key / 3));
                 lamp.position.copy(head);
-                lamp.intensity = pose.lamp + 60 * f;
+                lamp.intensity = (pose.lamp + 60 * f) * (1 + 0.35 * hovering);
             }
 
             // The tablet only exists near its beat.
@@ -226,10 +282,30 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
                 obj.group.visible = pose.near[k] > 0;
                 if (!obj.group.visible) continue;
                 const t0 = performance.now();
-                obj.update(pose.prog[k], time);
+                shown[k] = damp(shown[k], pose.prog[k], 3.2, dt);
+                obj.update(shown[k], time);
                 if (probe) probe[k] = Math.max(probe[k] ?? 0, performance.now() - t0);
             }
 
+            hovering = damp(hovering, hoverWant, 6, dt);
+            // How fast the camera is moving (for the water's sense of speed).
+            if (dt > 0) camVel.subVectors(camera.position, prevCam).divideScalar(dt);
+            prevCam.copy(camera.position);
+            // (camVel feeds the sound; the snow has its own smoothed tracker.)
+            // The visitor's light: where the pointer points, a little in front of the action.
+            if (pointer.active && !opts.reduce) {
+                tmp.set(pointer.x, pointer.y, 0.5).unproject(camera).sub(camera.position).normalize();
+                const reach = Math.max(4, camera.position.distanceTo(look) - 1.2);
+                torchAt.copy(camera.position).addScaledVector(tmp, reach);
+                torch.position.lerp(torchAt, 1 - Math.exp(-dt * 10));
+            }
+            torch.intensity = damp(torch.intensity, pointer.active && !opts.reduce ? 7 * lift : 0, 4, dt);
+            // The water's sound: muffled with depth, swelling with speed; a thump at the strike.
+            soundDepth(clamp01(-camera.position.y / 72), clamp01(camVel.length() / 6));
+            if (shown[7] > STRIKE && !struck) {
+                struck = true;
+                soundStrike();
+            } else if (shown[7] < STRIKE - 0.05) struck = false;
             key.intensity = pose.key * 0.5 * lift;
             soft.intensity = pose.soft * 1.6 * lift;
             surface.update(time, lift, par.x, camera.position.y);
@@ -241,8 +317,33 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
                 const d = camera.position.distanceTo(pivot.position);
                 snow.setStir(tmp.multiplyScalar(d).add(camera.position), stir, 1.2);
             } else snow.setStir(null);
+            // The water's sense of speed and light: streaks in the snow when the camera
+            // moves, specks catching the lamp; bubbles and a gold trail off the trident.
+            snow.setMotion(opts.reduce ? ZERO : camTrack.update(camera.position, dt));
+            snow.setLamp(trident ? head : null, lamp.color, clamp01(lamp.intensity / 40));
             snow.update(time, camera);
+            rays.strength = lift * pose.rays;
+            rays.update(time, camera);
+            school.strength = lift * (pose.near[3] > 0 ? 0.35 : 1);
+            const objDist = objects.reduce((m, o) => (o.obj.group.visible ? Math.max(m, camera.position.distanceTo(o.obj.group.position)) : m), 0);
+            school.keepBehind(trident ? Math.max(camera.position.distanceTo(head), objDist) + 1.5 : null);
+            school.setAvoid(camera.aspect < 0.8 ? -1.2 : -1.2, -1.2, camera.aspect < 0.8 ? 1.2 : -0.25, camera.aspect < 0.8 ? -0.15 : 0.2);
+            school.update(dt, time, camera);
+            if (trident) {
+                const hs = headTrack.update(head, dt).length();
+                trail.strength = opts.reduce ? 0 : clamp01(pose.glow / 3.5) * lift;
+                trail.update(head, dt, camera);
+                if (!opts.reduce) bubbles.trail(head, 28 * clamp01((hs - 1.5) / 6.5));
+                bubbles.setLamp(head, lamp.color, clamp01(lamp.intensity / 40));
+                // The opening: as the trident thrusts up, a burst of bubbles from below its head.
+                if (!burstDone && !opts.reduce && intro * 2.6 > 0.95) {
+                    burstDone = true;
+                    bubbles.burst(tmp.copy(head).add(new THREE.Vector3(0, -0.6, 0)), 60, 0.5);
+                }
+            }
+            bubbles.update(dt, time, camera);
 
+            if (camLog && camLog.length < 20000) camLog.push([time, camera.position.x, camera.position.y, camera.position.z, u]);
             post.set({ exposure: pose.exposure * lift });
             post.render(scene, camera);
         },
@@ -251,6 +352,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             renderer.getDrawingBufferSize(size);
             post.setSize(size.x, size.y);
             snow.setSize(size.y);
+            bubbles.setSize(size.y);
             camera.aspect = w / h;
             camera.updateProjectionMatrix();
         },
@@ -273,6 +375,10 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
         },
         flare() {
             flareAt = performance.now() / 1000;
+            if (trident) bubbles.burst(head, 40, 0.35);
+        },
+        hover(on) {
+            hoverWant = on ? 1 : 0;
         },
         dispose() {
             trident?.dispose();
@@ -280,6 +386,10 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             env?.dispose();
             surface.dispose();
             snow.dispose();
+            rays.dispose();
+            school.dispose();
+            bubbles.dispose();
+            trail.dispose();
             backdrop.dispose();
             post.dispose();
             renderer.dispose();

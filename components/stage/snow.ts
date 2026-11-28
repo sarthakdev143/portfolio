@@ -10,6 +10,16 @@
 //
 // Motion repeats exactly every PERIOD seconds (all its frequencies are multiples of
 // 1/PERIOD), so the shader clock wraps without a seam and never loses float precision.
+//
+// Speed: given the camera's velocity (setMotion), each speck smears into a short soft
+// streak along the way it crosses the screen, like motion blur over a film shutter. The
+// streak is drawn inside the point sprite (a capsule, oriented by the projected motion),
+// so it costs no extra geometry; its brightness is spread over its length so each speck
+// keeps its energy (a long streak is a faint one, as in a real exposure). With no motion
+// the maths reduces exactly to the round speck.
+//
+// Lamp: specks within a few units of a point light (the trident's gold lamp) catch it,
+// brighter and at most 35% tinted toward the lamp's colour: lit matter, not new dots.
 import * as THREE from "three";
 import { createWaterUniforms, WATER_GLSL, withDefaults, type WaterUniforms } from "./water";
 
@@ -38,6 +48,26 @@ export type SnowOptions = {
      *  (specks behind the camera are wasted). */
     ahead: number;
     seed: number;
+    /** Speed streaks: the virtual shutter, seconds. A speck smears over the screen
+     *  distance the camera's motion carries it in this time. Short, because the film's
+     *  travels run at 8-45 units/s: a longer shutter saturates every streak. */
+    shutter: number;
+    /** Longest streak (a soft cap, approached, not clipped), as a fraction of the
+     *  viewport height, so it holds when the adaptive render scale changes. */
+    streakMax: number;
+    /** Screen motion (drawing-buffer pixels per shutter) a speck absorbs before it
+     *  starts to streak: the camera's idle breath must leave the snow round. */
+    streakMin: number;
+    /** 1 keeps a streaking speck's energy exactly; above 1 lets streaks read a little
+     *  brighter than the physics (only ever applied to specks that are streaking). */
+    streakGain: number;
+    /** How far a lamp's light reaches into the snow, world units. */
+    lampRadius: number;
+    /** A speck right at the lamp is (1 + lampGain) times as bright. Kept low: the bloom
+     *  starts feeding near 0.3-0.5 scene-linear, and lit specks must not bloom into dots. */
+    lampGain: number;
+    /** Largest share of the lamp's colour in a speck (hard-clamped to 0.35). */
+    lampTint: number;
     /** Shared water (for fading with distance); private defaults if omitted. */
     water?: WaterUniforms;
 };
@@ -55,7 +85,20 @@ export const SNOW_DEFAULTS: Readonly<Omit<SnowOptions, "water">> = {
     maxPointSize: 40,
     ahead: 0.3,
     seed: 3,
+    shutter: 0.01,
+    streakMax: 0.08,
+    streakMin: 1.5,
+    streakGain: 1,
+    lampRadius: 3.5,
+    lampGain: 1,
+    lampTint: 0.35,
 };
+
+/** The capsule's extra energy per unit of (streak length / speck diameter), for this
+ *  sprite's profile at its sharpest (in focus) and softest (out of focus). Integrals of
+ *  exp(-k r²)(1 - r²) over a disk and across a line, for k = 4 and k = 2. */
+const ENERGY_SHARP = 2.62;
+const ENERGY_SOFT = 2.16;
 
 const VERT = /* glsl */ `
 ${WATER_GLSL}
@@ -70,8 +113,22 @@ uniform float uMaxSize;
 uniform float uNear;
 uniform vec4 uStir;         // xyz: world point, w: strength (0 = off)
 uniform float uStirRadius;
+uniform vec3 uMotion;       // the camera's world velocity, units/s
+uniform float uShutter;
+uniform float uStreakMax;   // fraction of the viewport height
+uniform float uStreakMin;   // pixels
+uniform float uStreakGain;
+uniform vec4 uLamp;         // xyz: world position, w: strength 0-1 (0 = off)
+uniform vec3 uLampColor;    // the lamp's hue at the snow's own luminance
+uniform float uLampRadius;
+uniform float uLampGain;
+uniform float uLampTint;
+uniform vec3 uColor;
 varying float vAlpha;
 varying float vSoft;
+varying vec3 vColor;
+varying vec3 vStreak;       // xy: streak direction in sprite space (y down), z: half-length / sprite half-size
+varying float vDot;         // the round speck's radius / sprite half-size
 const float W = 6.2831853 / ${PERIOD.toFixed(1)};
 void main() {
   float s = aParams.z * 6.2831853;
@@ -92,26 +149,70 @@ void main() {
   // Under ~1.5 px a point crawls between pixels and shimmers: hold the sprite at 1.5 px
   // and fade it by its true coverage instead.
   float cover = clamp(px / 1.5, 0.0, 1.0);
-  gl_PointSize = clamp(px, 1.5, uMaxSize);
+  float dotPx = clamp(px, 1.5, uMaxSize);
+
+  // Speed streaks. The speck is still and the eye moves: a shutter-time ago the camera
+  // was uMotion * uShutter behind, so in view space the speck was that much further
+  // along (rotated into view space). The streak runs from there to here, on screen.
+  vec3 mv0 = mv.xyz + mat3(viewMatrix) * (uMotion * uShutter);
+  float slen = 0.0;
+  vec2 sdir = vec2(1.0, 0.0);
+  if (depth > 0.05 && -mv0.z > 0.05) {
+    vec4 c0 = projectionMatrix * vec4(mv0, 1.0);
+    // NDC to drawing-buffer pixels: x needs the aspect, which the projection carries.
+    vec2 toPx = 0.5 * uViewportHeight * vec2(projectionMatrix[1][1] / projectionMatrix[0][0], 1.0);
+    vec2 d = (gl_Position.xy / gl_Position.w - c0.xy / c0.w) * toPx;
+    float raw = length(d);
+    // The first uStreakMin pixels are absorbed (the idle breath stays round). Then a soft
+    // cap: linear while short, easing toward the longest, so fast travel never turns
+    // every speck into the same line (nearer specks still streak longer: a depth cue).
+    float cap = uStreakMax * uViewportHeight;
+    slen = cap * (1.0 - exp(-max(raw - uStreakMin, 0.0) / max(cap, 1e-3)));
+    sdir = raw > 1e-4 ? d / raw : vec2(1.0, 0.0);
+    // Centre the sprite on the middle of the streak (a blur spans then -> now).
+    gl_Position.xy -= sdir * (0.5 * slen) / toPx * gl_Position.w;
+  }
+  float size = dotPx + slen;
+  gl_PointSize = size;
+  // gl_PointCoord runs y-down, screen space runs y-up.
+  vStreak = vec3(sdir.x, -sdir.y, slen / size);
+  vDot = dotPx / size;
+
   vec3 e = abs(q) * 2.0;
   float edge = 1.0 - smoothstep(0.7, 1.0, max(e.x, max(e.y, e.z)));
   float twinkle = 1.0 - aParams.w * (0.5 + 0.5 * sin(uTime * W * 60.0 + s * 11.0));
   vAlpha = aParams.y * edge * cover * cover * twinkle * smoothstep(uNear, uNear * 2.5, depth) * stageTransmittance(depth);
   // Close specks are out of focus: softer.
   vSoft = 1.0 - smoothstep(uNear * 2.0, uNear * 8.0, depth);
+  // Spread the speck's light over its streak (exactly 1 when it isn't streaking).
+  float energy = 1.0 / (1.0 + mix(${ENERGY_SHARP.toFixed(3)}, ${ENERGY_SOFT.toFixed(3)}, vSoft) * slen / dotPx);
+  vAlpha *= energy * mix(1.0, uStreakGain, smoothstep(0.0, 6.0, slen));
+
+  // The lamp: a soft inverse-square-like pool that reaches exactly zero at uLampRadius.
+  float lx = clamp(length(wp - uLamp.xyz) / max(uLampRadius, 1e-3), 0.0, 1.0);
+  float lf = 1.0 - lx * lx;
+  float lit = clamp(uLamp.w, 0.0, 1.0) * lf * lf * (0.35 + 0.65 / (1.0 + 9.0 * lx * lx));
+  vColor = mix(uColor, uLampColor, min(uLampTint, 0.35) * lit);
+  vAlpha *= 1.0 + max(uLampGain, 0.0) * lit;
 }`;
 
 const FRAG = /* glsl */ `
-uniform vec3 uColor;
 uniform float uIntensity;
 varying float vAlpha;
 varying float vSoft;
+varying vec3 vColor;
+varying vec3 vStreak;
+varying float vDot;
 void main() {
   vec2 q = gl_PointCoord * 2.0 - 1.0;
-  float r2 = dot(q, q);
+  // Distance to the streak's centre line (a segment of half-length vStreak.z), in units
+  // of the speck's radius. Not streaking, this is exactly length(q).
+  float t = clamp(dot(q, vStreak.xy), -vStreak.z, vStreak.z);
+  vec2 e = (q - vStreak.xy * t) / max(vDot, 1e-3);
+  float r2 = dot(e, e);
   // A round, soft sprite that reaches exactly zero at its square's inscribed circle.
   float a = exp(-r2 * mix(4.0, 2.0, vSoft)) * max(1.0 - r2, 0.0);
-  gl_FragColor = vec4(uColor * (a * vAlpha * uIntensity), 1.0);
+  gl_FragColor = vec4(vColor * (a * max(vAlpha, 0.0) * uIntensity), 1.0);
 }`;
 
 export type SnowUniforms = {
@@ -127,7 +228,20 @@ export type SnowUniforms = {
     uStirRadius: { value: number };
     uColor: { value: THREE.Color };
     uIntensity: { value: number };
+    uMotion: { value: THREE.Vector3 };
+    uShutter: { value: number };
+    uStreakMax: { value: number };
+    uStreakMin: { value: number };
+    uStreakGain: { value: number };
+    uLamp: { value: THREE.Vector4 };
+    uLampColor: { value: THREE.Color };
+    uLampRadius: { value: number };
+    uLampGain: { value: number };
+    uLampTint: { value: number };
 };
+
+/** Faster than any camera move in the film; anything above is a bad input, not motion. */
+const MAX_MOTION = 80;
 
 export class MarineSnow {
     readonly points: THREE.Points;
@@ -136,6 +250,11 @@ export class MarineSnow {
     private readonly velocity: THREE.Vector3;
     private readonly ahead: number;
     private readonly fwd = new THREE.Vector3();
+    /** The motion setMotion asked for; the uniform eases toward it (frame jitter in the
+     *  caller's velocity would otherwise flicker every streak's length). */
+    private readonly motionTarget = new THREE.Vector3();
+    /** The lamp's colour as given; re-matched to the snow's luminance each update. */
+    private readonly lampColor = new THREE.Color(1, 1, 1);
     private last = -1;
 
     constructor(options: Partial<SnowOptions> = {}) {
@@ -176,6 +295,16 @@ export class MarineSnow {
             uStirRadius: { value: 2.5 },
             uColor: { value: new THREE.Color(o.color) },
             uIntensity: { value: o.intensity },
+            uMotion: { value: new THREE.Vector3() },
+            uShutter: { value: Math.max(0, o.shutter) },
+            uStreakMax: { value: Math.max(0, o.streakMax) },
+            uStreakMin: { value: Math.max(0, o.streakMin) },
+            uStreakGain: { value: Math.max(0, o.streakGain) },
+            uLamp: { value: new THREE.Vector4(0, 0, 0, 0) },
+            uLampColor: { value: new THREE.Color(1, 1, 1) },
+            uLampRadius: { value: Math.max(1e-3, o.lampRadius) },
+            uLampGain: { value: Math.max(0, o.lampGain) },
+            uLampTint: { value: Math.min(0.35, Math.max(0, o.lampTint)) },
         };
         this.material = new THREE.ShaderMaterial({
             uniforms: { ...(o.water ?? createWaterUniforms()), ...this.uniforms },
@@ -211,6 +340,37 @@ export class MarineSnow {
         this.uniforms.uStirRadius.value = Math.max(1e-3, radius);
     }
 
+    /**
+     * The camera's world velocity, units per second, once per frame: specks streak along
+     * their screen motion when it is fast. Pass a smoothed velocity (e.g. VelocityTracker
+     * in components/v2/fx/common.ts), and zero on a jump; the snow eases toward it over
+     * ~70 ms either way. Camera rotation is not included: only travel streaks.
+     */
+    setMotion(velocity: THREE.Vector3Like) {
+        const { x, y, z } = velocity;
+        if (!Number.isFinite(x + y + z)) {
+            this.motionTarget.set(0, 0, 0);
+            return;
+        }
+        this.motionTarget.set(x, y, z).clampLength(0, MAX_MOTION);
+    }
+
+    /**
+     * A point light whose glow the specks near it catch (the trident's gold lamp).
+     * `strength` is 0-1 (clamped): 1 is the lamp at full beat brightness, e.g. pass
+     * clamp(lamp.intensity / 40, 0, 1). Pass a THREE.Color (e.g. `lamp.color`) to avoid
+     * parsing a string every frame. Null turns it off.
+     */
+    setLamp(position: THREE.Vector3Like | null, color: THREE.ColorRepresentation = 0xffc476, strength = 1) {
+        const l = this.uniforms.uLamp.value;
+        if (!position || !Number.isFinite(position.x + position.y + position.z)) {
+            l.w = 0;
+            return;
+        }
+        this.lampColor.set(color);
+        l.set(position.x, position.y, position.z, Number.isFinite(strength) ? Math.min(1, Math.max(0, strength)) : 0);
+    }
+
     /** Seconds (any monotonic clock), and the camera the frame is drawn from. */
     update(time: number, camera: THREE.Camera) {
         const u = this.uniforms;
@@ -225,6 +385,14 @@ export class MarineSnow {
         camera.getWorldPosition(u.uCenter.value);
         camera.getWorldDirection(this.fwd);
         u.uCenter.value.addScaledVector(this.fwd, box * this.ahead);
+        // Streak motion eases toward what setMotion asked for.
+        u.uMotion.value.lerp(this.motionTarget, 1 - Math.exp(-14 * dt));
+        // The lamp tints hue, not brightness: its colour at the snow's own luminance.
+        const c = u.uColor.value;
+        const lc = this.lampColor;
+        const ref = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        const own = 0.2126 * lc.r + 0.7152 * lc.g + 0.0722 * lc.b;
+        u.uLampColor.value.copy(lc).multiplyScalar(own > 1e-5 ? ref / own : 0);
     }
 
     dispose() {
