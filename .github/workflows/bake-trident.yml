@@ -1,0 +1,66 @@
+# Bakes the hero trident's crafted surface (scripts/blender/trident_detail.py) in Blender
+# on GitHub's runners, so none of it ever runs on a laptop: the game mesh with fresh UVs,
+# a tangent-space normal map and a masks texture, encoded to WebP, then previews of what
+# ships (scripts/blender/trident_preview.py). Everything lands in the run's artifacts.
+name: Bake trident
+
+on:
+  push:
+    branches: [bake/trident-detail]
+  workflow_dispatch:
+
+concurrency:
+  group: bake-trident
+  cancel-in-progress: true
+
+jobs:
+  bake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries Blender needs, even headless; WebP tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 libegl1 webp > /dev/null
+      - uses: actions/cache@v4
+        with:
+          path: blender
+          key: blender-4.2.3-linux-x64
+      - name: Blender 4.2 LTS
+        run: |
+          if [ ! -x blender/blender ]; then
+            curl -sL https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz | tar -xJ
+            mv blender-4.2.3-linux-x64 blender
+          fi
+      - name: Bake
+        run: ./blender/blender -b --python-exit-code 1 -P scripts/blender/trident_detail.py -- --out out
+      - name: Encode
+        run: |
+          mkdir -p out/dec out/variants
+          for m in normal masks; do
+            cwebp -quiet -q 90 -m 6 -sharp_yuv -metadata none out/trident-$m.png -o out/trident-$m.webp
+            cwebp -quiet -q 95 -m 6 -sharp_yuv -metadata none out/trident-$m.png -o out/variants/trident-$m-q95.webp
+            cwebp -quiet -near_lossless 60 -z 9 -metadata none out/trident-$m.png -o out/variants/trident-$m-nl60.webp
+            cwebp -quiet -lossless -z 9 -metadata none out/trident-$m.png -o out/variants/trident-$m-lossless.webp
+            dwebp -quiet out/trident-$m.webp -o out/dec/trident-$m.png
+          done
+          ls -la out out/variants
+          echo "shipped total: $(( $(stat -c %s out/trident-detail.glb) + $(stat -c %s out/trident-normal.webp) + $(stat -c %s out/trident-masks.webp) )) bytes"
+      - name: Previews
+        run: ./blender/blender -b --python-exit-code 1 -P scripts/blender/trident_preview.py -- --dir out --maps out/dec --out previews
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trident-detail
+          path: |
+            out/*.glb
+            out/*.webp
+            out/*.png
+            out/*.npy
+            out/variants
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trident-previews
+          path: previews
+          retention-days: 14
