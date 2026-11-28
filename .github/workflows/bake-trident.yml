@@ -42,6 +42,7 @@ jobs:
           name: trident-detail
           path: |
             out/*.glb
+            out/*.avif
             out/*.webp
             out/*.png
             out/*.npy

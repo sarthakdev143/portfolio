@@ -51,8 +51,8 @@ ap.add_argument("--out", default="out")
 ap.add_argument("--size", type=int, default=1024)
 ap.add_argument("--ao-samples", type=int, default=512)
 ap.add_argument("--head-scale", type=float, default=1.4)
-ap.add_argument("--normal-q", type=int, default=90)
-ap.add_argument("--masks-q", type=int, default=86)
+ap.add_argument("--normal-q", type=int, default=82, help="AVIF quality of the shipped normal map")
+ap.add_argument("--masks-q", type=int, default=78, help="AVIF quality of the shipped masks")
 args = ap.parse_args(argv)
 OUT = os.path.abspath(args.out)
 os.makedirs(OUT, exist_ok=True)
@@ -227,7 +227,7 @@ bpy.ops.object.mode_set(mode="EDIT")
 # shaft cut into lengths where its collars hide the seams (unwrapped whole, its 12.6
 # units would set the packing's scale), the rings, tubes and spheres as rectangles, the
 # cones unrolled exactly. The blades and barbs, leaf-shaped, get Blender's smart project.
-CUTS = (-6.6, -2.0, 2.6, 4.25)
+CUTS = (-6.6, -4.3, -2.0, 0.3, 2.6, 4.25)
 bm = bmesh.from_edit_mesh(me)
 bm.faces.ensure_lookup_table()
 bm.faces.index_update()
@@ -279,7 +279,34 @@ for f in bm.faces:
         for l in f.loops:
             l[uvl].uv *= args.head_scale
 bmesh.update_edit_mesh(me)
-bpy.ops.uv.pack_islands(rotate=True, rotate_method="CARDINAL", scale=True, margin_method="FRACTION", margin=0.007, shape_method="CONCAVE")
+# Blender's packer does better on some layouts with exact shapes, on others with boxes
+# (most of these islands are rectangles): try both, keep the fuller.
+
+
+def uv_cover():
+    bpy.ops.object.mode_set(mode="OBJECT")
+    a = np.empty(len(me.loops) * 2)
+    me.uv_layers.active.data.foreach_get("uv", a)
+    a = a.reshape(-1, 2)
+    me.calc_loop_triangles()
+    lp = np.empty(len(me.loop_triangles) * 3, np.int64)
+    me.loop_triangles.foreach_get("loops", lp)
+    t = a[lp.reshape(-1, 3)]
+    d1, d2 = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
+    bpy.ops.object.mode_set(mode="EDIT")
+    return 0.5 * np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]).sum()
+
+
+def pack(shape):
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.pack_islands(rotate=True, rotate_method="CARDINAL", scale=True, margin_method="FRACTION", margin=0.007, shape_method=shape)
+    return uv_cover()
+
+
+covers = {shape: pack(shape) for shape in ("AABB", "CONCAVE")}
+log("packing: " + ", ".join(f"{k} {v:.3f}" for k, v in covers.items()))
+if covers["AABB"] > covers["CONCAVE"]:
+    pack("AABB")
 bpy.ops.object.mode_set(mode="OBJECT")
 
 uvs = np.empty(len(me.loops) * 2, np.float64)
@@ -460,40 +487,64 @@ def run(cmd):
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
 
 
-log("normal map, error against the intended normals as three reconstructs them:")
-nobj_png = score("png (8-bit)", read_image(os.path.join(OUT, "trident-normal.png")))
 dec = os.path.join(OUT, "dec")
 os.makedirs(dec, exist_ok=True)
-variants = {}
-if shutil.which("cwebp"):
-    for name, opts in (("webp-q%d" % args.normal_q, ["-q", str(args.normal_q)]), ("webp-q96", ["-q", "96"])):
-        f = os.path.join(dec, f"normal-{name}.webp")
-        run(["cwebp", "-quiet", "-m", "6", "-sharp_yuv", "-metadata", "none", *opts, os.path.join(OUT, "trident-normal.png"), "-o", f])
-        run(["dwebp", "-quiet", f, "-o", f + ".png"])
-        variants[name] = (f, score(f"{name} {os.path.getsize(f) // 1024} KB", read_image(f + ".png")))
-if shutil.which("avifenc"):
-    for q in (70, 82):
-        f = os.path.join(dec, f"normal-avif444-q{q}.avif")
-        try:
-            run(["avifenc", "-y", "444", "-q", str(q), "-s", "3", "-j", "all", os.path.join(OUT, "trident-normal.png"), f])
-            run(["avifdec", f, f + ".png"])
-            variants[f"avif-q{q}"] = (f, score(f"avif 444 q{q} {os.path.getsize(f) // 1024} KB", read_image(f + ".png")))
-        except subprocess.CalledProcessError as err:
-            log(f"  avif q{q} failed: {err}")
-ship = "webp-q%d" % args.normal_q
-if ship in variants:
-    shutil.copy(variants[ship][0], os.path.join(OUT, "trident-normal.webp"))
-    shutil.copy(variants[ship][0] + ".png", os.path.join(dec, "normal-shipped.png"))
-    write_png(os.path.join(OUT, "preview-nobj.png"), variants[ship][1] * 0.5 + 0.5)
-    m = os.path.join(OUT, "trident-masks.webp")
-    run(["cwebp", "-quiet", "-m", "6", "-sharp_yuv", "-metadata", "none", "-q", str(args.masks_q), os.path.join(OUT, "trident-masks.png"), "-o", m])
-    run(["dwebp", "-quiet", m, "-o", os.path.join(dec, "masks.png")])
-    mm = read_image(os.path.join(dec, "masks.png"))
-    log(f"masks webp q{args.masks_q}: {os.path.getsize(m) // 1024} KB, mean abs error R {np.abs(mm[..., 0] - masks[..., 0])[fill1].mean():.4f} G {np.abs(mm[..., 1] - masks[..., 1])[fill1].mean():.4f} B {np.abs(mm[..., 2] - masks[..., 2])[fill1].mean():.4f}")
-else:
-    write_png(os.path.join(OUT, "preview-nobj.png"), nobj_png * 0.5 + 0.5)
-    shutil.copy(os.path.join(OUT, "trident-normal.png"), os.path.join(dec, "normal-shipped.png"))
-    shutil.copy(os.path.join(OUT, "trident-masks.png"), os.path.join(dec, "masks.png"))
+
+
+def webp(src, dst, q):
+    run(["cwebp", "-quiet", "-m", "6", "-sharp_yuv", "-metadata", "none", "-q", str(q), src, "-o", dst])
+    run(["dwebp", "-quiet", dst, "-o", dst + ".png"])
+    return read_image(dst + ".png")
+
+
+def avif(src, dst, q):
+    # 4:4:4: the channels are independent data, not colour, so no chroma subsampling.
+    run(["avifenc", "-y", "444", "-q", str(q), "-s", "3", "-j", "all", src, dst])
+    run(["avifdec", dst, dst + ".png"])
+    return read_image(dst + ".png")
+
+
+def kb(f):
+    return f"{os.path.getsize(f) // 1024} KB"
+
+
+NPNG = os.path.join(OUT, "trident-normal.png")
+MPNG = os.path.join(OUT, "trident-masks.png")
+log("normal map, error against the intended normals as three reconstructs them:")
+score("png (8-bit)", read_image(NPNG))
+for q in (70, 90):
+    f = os.path.join(dec, f"normal-q{q}.avif")
+    n_ = avif(NPNG, f, q)
+    score(f"avif 444 q{q} {kb(f)}", n_)
+f = os.path.join(OUT, "trident-normal.avif")
+nobj_ship = score(f"shipped avif q{args.normal_q}", avif(NPNG, f, args.normal_q))
+log(f"  (shipped: trident-normal.avif, {kb(f)})")
+shutil.copy(f + ".png", os.path.join(dec, "normal-shipped.png"))
+f = os.path.join(OUT, "trident-normal.webp")
+score("fallback webp q90", webp(NPNG, f, 90))
+log(f"  (fallback: trident-normal.webp, {kb(f)})")
+# The preview renders read normals as three will reconstruct them from the shipped map,
+# spread into the margins, so filtering at seams pulls in neighbours, not a default.
+write_png(os.path.join(OUT, "preview-nobj.png"), dilate(nobj_ship * fill1[..., None], fill1, 24) * 0.5 + 0.5)
+
+
+def mask_err(name, mm, f):
+    e = np.abs(mm - masks)[fill1].mean(0)
+    log(f"  masks {name:18s} {kb(f)}: mean abs error R {e[0]:.4f} G {e[1]:.4f} B {e[2]:.4f}")
+
+
+log("masks:")
+for q in (64, 90):
+    f = os.path.join(dec, f"masks-q{q}.avif")
+    mask_err(f"avif 444 q{q}", avif(MPNG, f, q), f)
+f = os.path.join(OUT, "trident-masks.avif")
+mask_err(f"shipped avif q{args.masks_q}", avif(MPNG, f, args.masks_q), f)
+shutil.copy(f + ".png", os.path.join(dec, "masks.png"))
+f = os.path.join(OUT, "trident-masks.webp")
+mask_err("fallback webp q88", webp(MPNG, f, 88), f)
+for f in os.listdir(OUT):  # the decoded copies were for scoring; they don't ship
+    if f.endswith(".avif.png") or f.endswith(".webp.png"):
+        shutil.move(os.path.join(OUT, f), os.path.join(dec, f))
 
 # ── The GLB ──────────────────────────────────────────────────────────────────────────
 me.materials.clear()
@@ -519,7 +570,6 @@ for f in sorted(os.listdir(OUT)):
     p = os.path.join(OUT, f)
     if os.path.isfile(p):
         log(f"  {f}: {os.path.getsize(p) / 1024:.0f} KB")
-for f in ("trident-detail.glb", "trident-normal.webp", "trident-masks.webp"):
-    if os.path.exists(os.path.join(OUT, f)):
-        total += os.path.getsize(os.path.join(OUT, f))
-log(f"shipped: {total / 1024:.0f} KB")
+for f in ("trident-detail.glb", "trident-normal.avif", "trident-masks.avif"):
+    total += os.path.getsize(os.path.join(OUT, f))
+log(f"shipped (GLB + AVIF maps): {total / 1024:.0f} KB")

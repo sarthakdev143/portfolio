@@ -549,7 +549,7 @@ def chart(part, P):
     k = part["kind"]
     x, y, z = P[:, 0], P[:, 1], P[:, 2]
     if k == "shaft":
-        al = np.arctan2(y, x) + 1.4 * z / 8.0  # along the twist; +-pi is a channel's line
+        al = wrap(np.arctan2(y, x) + 1.4 * z / 8.0)  # along the twist; the seam, +-pi, is a channel's line
         return al[:, None], lambda A, P: np.stack([A[:, 0] * 0.29, P[:, 2]], axis=1)
     if k == "rope":
         c = np.asarray(part["c"])
