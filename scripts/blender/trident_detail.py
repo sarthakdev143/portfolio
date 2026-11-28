@@ -162,6 +162,17 @@ for e in me.edges:
     if a != b:
         parent[a] = b
 roots = np.array([find(i) for i in range(len(me.vertices))])
+# The curve tubes (crossbar, prongs) keep their end caps as separate flat islands; each
+# joins the tube it closes (its rim sits exactly on the tube's end ring).
+flat, solid = [], []
+for r in np.unique(roots):
+    c = co[roots == r]
+    (flat if np.linalg.svd(c - c.mean(0), compute_uv=False)[-1] < 1e-4 else solid).append(r)
+for r in flat:
+    c = co[roots == r]
+    best = min(solid, key=lambda s: np.min(np.linalg.norm(co[roots == s][None, :, :] - c[:, None, :], axis=2)))
+    roots[roots == r] = best
+log(f"{len(flat)} flat caps joined to their tubes")
 isl = {}
 for r in np.unique(roots):
     c = co[roots == r]
