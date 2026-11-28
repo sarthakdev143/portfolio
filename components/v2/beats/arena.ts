@@ -21,6 +21,7 @@
 import * as THREE from "three";
 import { injectAt, injectWaterFog, WATER_GLSL, type WaterUniforms } from "@/components/stage/water";
 import type { BeatObject } from "./tablet";
+import { ARENA, clock, ease, progressAt } from "./timing";
 
 // ── Shape and timing ─────────────────────────────────────────────────────────────────
 
@@ -37,12 +38,17 @@ const DP = 0.07;
 const DT = 0.55;
 /** Samples per trail. */
 const S = 40;
-/** Players join one after another at these progresses (in order of how far they came). */
-const JOIN0 = 0.3;
-const JOIN_STEP = 0.022;
-/** The ring turns gold once it is closed; then the players drop in and play. */
-const GOLD_AT: readonly [number, number] = [0.62, 0.74];
-const PLAY: readonly [number, number] = [0.64, 0.94];
+/** Players join one after another (in order of how far they came), a beat apart in time:
+ *  the n-th at the progress where the beat's clock reads ARENA.join + n * ARENA.step
+ *  (timing.ts), so the lobby fills at an even count, not in a rush in its middle. The ring
+ *  turns gold once it is closed; then the players drop in and play (both on the clock). */
+const joinAt = (rank: number) => progressAt(ARENA.join + rank * ARENA.step);
+const JOIN_FIRST = joinAt(0);
+const JOIN_LAST = joinAt(N - 1);
+const GOLD_AT = ARENA.gold;
+const PLAY = ARENA.play;
+/** How brief the flare is as a player joins (its head) and lights its tick (progress). */
+const JOIN_FLARE = 0.022;
 /** The ring ribbon's half-width (its glow; the line is a fine core inside it). */
 const RING_HW = 0.16;
 const RING_Y = 0.006;
@@ -80,6 +86,8 @@ const RIPPLE_WOBBLE = 0.014;
  *  where they should sit in the picture at the start, seen from the recommended camera:
  *  at (-2.2, 6.1, 10.6) looking at (-2.2, -0.55, 0), 30 degree fov, 16:9, which puts the
  *  disc right of centre and leaves the bottom-left (where the beat's words are) dark.
+ *  (The beat's camera now sits a sixth further back, to leave the trident room at the
+ *  right: they all stay in the picture, a little nearer its middle, clear of the words.)
  *  All twelve are on screen, round every other edge of the picture and through the
  *  depth, from a mid-distance glow to a faint one deep behind the arena. */
 const STARTS: readonly (readonly [number, number, number])[] = [
@@ -109,10 +117,6 @@ const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const smooth = (a: number, b: number, x: number) => {
     const t = clamp01((x - a) / (b - a));
     return t * t * (3 - 2 * t);
-};
-const smoother = (a: number, b: number, x: number) => {
-    const t = clamp01((x - a) / (b - a));
-    return t * t * t * (t * (t * 6 - 15) + 10);
 };
 const glslColor = (c: THREE.Color) => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
 const f = (x: number) => x.toFixed(5);
@@ -167,7 +171,7 @@ function makePlayers(): Player[] {
     const order = dist.map((_, i) => i).sort((a, b) => dist[a] - dist[b]);
     const join = new Array<number>(N);
     order.forEach((i, rank) => {
-        join[i] = JOIN0 + rank * JOIN_STEP;
+        join[i] = joinAt(rank);
     });
     // Slots in the turning formation (30 degrees apart): sort by where each would join
     // in the formation's own frame, then turn the whole formation to suit them best.
@@ -374,7 +378,7 @@ const RING_VERT = /* glsl */ `
 ${WATER_GLSL}
 uniform float uProgress;
 uniform float uTime;
-uniform vec4 uJoin[${N}];       // x: the player's slot angle, y: the progress it joins at
+uniform vec4 uJoin[${N}];       // x: player k's slot angle, y: the progress it joins at; z: when the k-th to join does (its tick)
 uniform vec4 uFlash[${FLASHES}]; // xyz: where (group space), w: strength
 uniform vec2 uRipple;           // the visitor's cursor: x the ring's angle nearest it, y how strongly the ring answers
 attribute vec4 aRing;           // x: angle / along / corner x, y: side / corner y, z: kind (0 ring, 1 tick, 2 flash), w: tick or flash index
@@ -414,9 +418,9 @@ void main() {
     mv = viewMatrix * modelMatrix * vec4(lp, 1.0);
   } else if (kind < 1.5) {
     // A tick on the dial: the k-th lights as the k-th player joins, with a brief flare.
-    float pj = ${f(JOIN0)} + aRing.w * ${f(JOIN_STEP)};
+    float pj = uJoin[int(aRing.w + 0.5)].z;
     vLit = smoothstep(pj - 0.004, pj + 0.008, uProgress);
-    float g = (uProgress - pj) / 0.012;
+    float g = (uProgress - pj) / ${f(JOIN_FLARE)};
     vFlare = exp(-g * g);
     vRing = vec4(aRing.y, aRing.x, kind, 0.0);
     mv = viewMatrix * modelMatrix * vec4(position, 1.0);
@@ -667,6 +671,7 @@ export function createArena(
     players.forEach((pl, i) => {
         joins[i * 4] = pl.slot;
         joins[i * 4 + 1] = pl.join;
+        joins[i * 4 + 2] = joinAt(i);
     });
 
     // ── Trails and heads ──
@@ -877,8 +882,11 @@ uniform float uRingGold;`,
             wanted = clamp01(s);
         },
         update(progress, time) {
+            // The players' ways in run on the progress itself (eased from rest by the
+            // scene); the ring's gold and the game take over on the beat's own clock.
             const p = clamp01(progress);
-            const w = smoother(PLAY[0], PLAY[1], p);
+            const tc = clock(p);
+            const w = ease(PLAY[0], PLAY[1], tc);
 
             // The disc hangs level in the water, breathing a little (first, so the
             // cursor's ray is taken into the group as it is drawn this frame).
@@ -904,7 +912,7 @@ uniform float uRingGold;`,
                     trail[o + 3] = 1;
                 }
                 // The head flares as it joins the ring.
-                const g = (p - pl.join) / 0.012;
+                const g = (p - pl.join) / JOIN_FLARE;
                 const glow = 1 + 1.6 * Math.exp(-g * g);
                 const o = i * S * 4;
                 trail[o + 3] = glow;
@@ -963,10 +971,10 @@ uniform float uRingGold;`,
             // (for the light it casts on the stone); gold once closed.
             let lit = 0;
             for (let i = 0; i < N; i++) lit += clamp01((OMEGA * (p - players[i].join)) / (TAU / N));
-            const gold = smoother(GOLD_AT[0], GOLD_AT[1], p);
+            const gold = ease(GOLD_AT[0], GOLD_AT[1], tc);
             ringU.uProgress.value = p;
             ringU.uGold.value = gold;
-            ringU.uGlimmer.value = 0.04 + 0.08 * smooth(JOIN0, JOIN0 + N * JOIN_STEP, p);
+            ringU.uGlimmer.value = 0.04 + 0.08 * smooth(JOIN_FIRST, JOIN_LAST, p);
             ringU.uTime.value = time;
             discU.uRingLit.value = (lit / N) * (1 + 1.4 * gold);
             discU.uRingGold.value = gold;

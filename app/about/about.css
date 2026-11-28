@@ -86,15 +86,27 @@
   color: rgb(234 242 239 / 0.78);
 }
 
-.v2-about a {
+/* The document's links: a quiet gold underline that brightens under the pointer. (The
+   header's mono links are .v2-link, as on the dive.) */
+.v2-about-main a {
   color: inherit;
-  text-decoration-color: rgb(255 196 118 / 0.5);
-  text-underline-offset: 3px;
+  text-decoration: underline 1px rgb(255 196 118 / 0.45);
+  text-underline-offset: 4px;
+  transition: text-decoration-color 300ms var(--soft), color 300ms var(--soft);
 }
 
-.v2-about a:hover,
-.v2-about a:focus-visible {
+.v2-about-main a:focus-visible {
+  outline: 1px solid rgb(234 242 239 / 0.75);
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
+.v2-about-main a:is(:hover, :focus-visible) {
   text-decoration-color: var(--gold);
+}
+
+.v2-about-main a:active {
+  color: var(--gold);
 }
 
 .v2-about-skills {
@@ -127,6 +139,23 @@
   .v2-about-skills div {
     grid-template-columns: 1fr;
     gap: 4px;
+  }
+
+  /* Thumb-sized targets for the header (the words stay where they were). */
+  .v2-about-head {
+    padding: 12px 0;
+  }
+
+  .v2-about-head .v2-link {
+    padding: 16px 0;
+  }
+
+  .v2-about-head .v2-link::after {
+    bottom: 15px;
+  }
+
+  .v2-about-head .v2-link:focus-visible::before {
+    inset: 11px -7px;
   }
 }
 

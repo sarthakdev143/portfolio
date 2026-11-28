@@ -147,6 +147,78 @@ html[data-sheet] .v2-sound {
   outline: none;
 }
 
+/* Back from a case study, that beat's frame (the case cover) holds over the canvas while the
+   world rebuilds under it, then dissolves into it once it's live (ui/crossing.ts). Cropped
+   as the case page crops it, so the two pages hold the same picture. */
+.v2-plate {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: none;
+  pointer-events: none;
+}
+
+.v2-plate[data-on] {
+  display: block;
+}
+
+.v2-plate img {
+  object-fit: cover;
+  object-position: 50% 50%;
+}
+
+html[data-v2="live"] .v2-plate[data-on] {
+  opacity: 0;
+  transition: opacity 1100ms var(--soft) 150ms;
+}
+
+/* ── Between pages: the browser's own cross-document view transition (ui/crossing.ts) ──
+   The old page dissolves into the new one; from a beat to its case study they hold the same
+   frame, so only the shade, the chrome and the words change. The words that were showing
+   leave on their own, rising and blurring out as a beat's words leave; a case title rises
+   through its masks as it always does (live, unfaded, above the dissolve); from a beat to its
+   case study the name holds and glides into the title. Under reduced motion, no transition.
+   (The pseudo-elements hang off <html>, outside .v2: plain values here, not the tokens.) */
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 720ms;
+  animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+}
+
+::view-transition-group(v2-words) {
+  animation-duration: 420ms;
+}
+
+::view-transition-old(v2-words) {
+  animation: v2-vt-leave 420ms cubic-bezier(0.5, 0, 0.75, 0) both;
+}
+
+::view-transition-new(v2-title) {
+  animation: none;
+}
+
+::view-transition-group(v2-lead),
+::view-transition-old(v2-lead),
+::view-transition-new(v2-lead) {
+  animation-duration: 900ms;
+  animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+@keyframes v2-vt-leave {
+  to {
+    opacity: 0;
+    transform: translate3d(0, -22px, 0);
+    filter: blur(5px);
+  }
+}
+
 /* ── Chrome: four quiet labels, nothing else ── */
 
 .v2-mono {
@@ -200,9 +272,28 @@ html[data-v2="live"] .v2-chrome {
   color: var(--ink);
 }
 
+/* The keyboard's ring: drawn close around the words (the link's tall padding is only there
+   for the pointer), the underline drawn too. */
 .v2-link:focus-visible {
-  outline: 1px solid var(--ink);
-  outline-offset: 4px;
+  outline: none;
+}
+
+.v2-link:focus-visible::before {
+  content: "";
+  position: absolute;
+  inset: 7px -7px;
+  border: 1px solid rgb(234 242 239 / 0.75);
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+/* Pressed: a pixel down, at once. */
+.v2-link:active {
+  transform: translate3d(0, 1px, 0);
+}
+
+.v2 :is(a, button, summary) {
+  -webkit-tap-highlight-color: transparent;
 }
 
 .v2-link::after,
@@ -245,6 +336,10 @@ html[data-v2="live"] .v2-chrome {
 
 .v2-arr[data-arr="se"] {
   --nudge: translate3d(3px, 3px, 0);
+}
+
+.v2-arr[data-arr="w"] {
+  --nudge: translate3d(-4px, 0, 0);
 }
 
 .v2-link:focus-visible::after,
@@ -520,24 +615,46 @@ html[data-v2-cue] .v2-cue {
   }
 }
 
-/* ── Where you are in the dive: one hairline on the right edge, gold for the part
-   travelled (ui/DiveLine). Not under the scroll cue (it has its own line) or the panel. ── */
+/* ── The chapters: one hairline on the right edge, gold for the part travelled, a short
+   mark for each beat (ui/DiveLine). Over it the names unfold to its left, faint, the one
+   under the pointer or the focus in full. Hidden (and out of the tab order) until the
+   world is live, and while the panel is open. ── */
 
 .v2-dive {
+  --h: 28vh;
+  --hit: 44px; /* each mark's target, centred on the line */
   position: fixed;
   z-index: 4;
-  top: calc(50% - 14vh);
+  top: calc(50% - var(--h) / 2);
   right: calc(var(--m) / 2);
   width: 1px;
-  height: 28vh;
-  overflow: hidden;
-  background: rgb(234 242 239 / 0.15);
-  pointer-events: none;
+  height: var(--h);
   opacity: 0;
-  transition: opacity 700ms var(--soft);
+  visibility: hidden;
+  transition: opacity 500ms var(--soft), visibility 0s linear 500ms;
 }
 
-.v2-dive > span {
+html[data-v2="live"] .v2-dive {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 700ms var(--soft) 300ms, visibility 0s;
+}
+
+html[data-sheet] .v2-dive {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 300ms var(--soft), visibility 0s linear 300ms;
+}
+
+.v2-dive-line {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: rgb(234 242 239 / 0.16);
+  pointer-events: none;
+}
+
+.v2-dive-line > span {
   position: absolute;
   inset: 0;
   background: var(--gold);
@@ -545,15 +662,110 @@ html[data-v2-cue] .v2-cue {
   transform-origin: 50% 0;
 }
 
-html[data-v2="live"] .v2-dive {
-  opacity: 1;
-  transition-delay: 300ms;
+.v2-dive ol {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-html[data-v2-cue] .v2-dive,
-html[data-sheet] .v2-dive {
+.v2-dive li {
+  position: absolute;
+  top: calc(var(--k) / var(--n) * 100%);
+  right: calc(var(--hit) / -2);
+  width: var(--hit);
+  height: max(24px, calc(var(--h) / var(--n)));
+  translate: 0 -50%;
+}
+
+.v2-dive-a {
+  position: absolute;
+  inset: 0;
+  display: block;
+  outline: none;
+}
+
+/* The mark: a short rule from the line, leftward. Longer and bright for where you are. */
+.v2-dive-a::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: calc(var(--hit) / 2);
+  width: 6px;
+  height: 1px;
+  background: rgb(234 242 239 / 0.5);
+  transform-origin: 100% 50%;
+  transition: transform 420ms var(--out), background-color 300ms var(--soft);
+}
+
+.v2-dive-a[aria-current]::after {
+  transform: scaleX(2.34);
+  background: var(--ink);
+}
+
+.v2-dive-name {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--hit) / 2 + 24px);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0;
+  white-space: nowrap;
+  color: var(--ink);
+  text-shadow: 0 1px 10px rgb(2 8 11 / 0.85), 0 0 2px rgb(2 8 11 / 0.6);
   opacity: 0;
+  translate: 8px -50%;
+  pointer-events: none;
+  transition: opacity 200ms var(--soft), translate 420ms var(--out);
+}
+
+.v2-dive-name b {
+  font-weight: 500;
+  color: var(--gold);
+}
+
+@media (hover: hover) {
+  .v2-dive:hover .v2-dive-name {
+    opacity: 0.45;
+    translate: 0 -50%;
+    pointer-events: auto; /* the names are part of the target once they show */
+    transition-delay: calc(var(--k) * 16ms);
+  }
+
+  .v2-dive-a:hover::after {
+    transform: scaleX(2.34);
+    background: var(--ink);
+  }
+
+  .v2-dive .v2-dive-a:hover .v2-dive-name {
+    opacity: 1;
+    transition-delay: 0ms;
+  }
+}
+
+.v2-dive:has(.v2-dive-a:focus-visible) .v2-dive-name {
+  opacity: 0.45;
+  translate: 0 -50%;
+  transition-delay: calc(var(--k) * 16ms);
+}
+
+.v2-dive .v2-dive-a:focus-visible .v2-dive-name {
+  opacity: 1;
+  outline: 1px solid rgb(234 242 239 / 0.75);
+  outline-offset: 4px;
+  border-radius: 2px;
   transition-delay: 0ms;
+}
+
+.v2-dive-a:focus-visible::after {
+  transform: scaleX(2.34);
+  background: var(--ink);
+}
+
+.v2-dive-a:active::after {
+  background: var(--gold);
 }
 
 /* The trident itself is the way in: an invisible button over it. */
@@ -656,6 +868,7 @@ html[data-sheet] .v2-dive {
   cursor: pointer;
 }
 
+.v2-copy::after,
 .v2-close::after {
   bottom: 9px;
 }
@@ -667,6 +880,11 @@ html[data-sheet] .v2-dive {
 .v2-copy:hover,
 .v2-copy:focus-visible {
   color: var(--ink);
+}
+
+/* Copied: gold for as long as it says so. */
+.v2-copy[data-done] {
+  color: var(--gold);
 }
 
 .v2-acts {
@@ -713,6 +931,8 @@ html[data-sheet] .v2-dive {
 .v2-act:focus-visible {
   color: #1b1204;
   border-color: var(--gold);
+  outline: 1px solid rgb(255 196 118 / 0.8);
+  outline-offset: 4px;
 }
 
 .v2-act:focus-visible::before {
@@ -732,6 +952,7 @@ html[data-sheet] .v2-dive {
 
 .v2-act:active {
   transform: scale(0.97);
+  transition-duration: 380ms, 420ms, 90ms;
 }
 
 .v2-act-quiet {
@@ -906,8 +1127,33 @@ html[data-sheet] .v2-dive {
   margin-bottom: 24px;
 }
 
+/* Its contents follow a step behind the panel, so it reads as a drawer, not a cut. */
+.v2-sheet > * {
+  animation: v2-sheet-in 700ms var(--out) 120ms backwards;
+}
+
+.v2-sheet > * + * {
+  animation-delay: 200ms;
+}
+
+/* Leaving: quicker than it came, accelerating away; the veil lifts with it. */
+.v2-veil[data-closing] {
+  animation: v2-fade-out 340ms var(--in) both;
+}
+
+.v2-sheet[data-closing] {
+  pointer-events: none;
+  animation: v2-slide-out 380ms var(--leave) both;
+}
+
 @keyframes v2-fade {
   from {
+    opacity: 0;
+  }
+}
+
+@keyframes v2-fade-out {
+  to {
     opacity: 0;
   }
 }
@@ -915,6 +1161,19 @@ html[data-sheet] .v2-dive {
 @keyframes v2-slide {
   from {
     transform: translate3d(100%, 0, 0);
+  }
+}
+
+@keyframes v2-slide-out {
+  to {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+@keyframes v2-sheet-in {
+  from {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0);
   }
 }
 
@@ -1166,12 +1425,45 @@ html[data-v2-load] .v2-load-rule {
     --m: 20px;
   }
 
+  /* Thumb-sized targets for the header (the words stay where they were). */
   .v2-chrome {
-    padding: 14px var(--m);
+    padding: 10px var(--m);
   }
 
   .v2-chrome-right {
     gap: 18px;
+  }
+
+  .v2-chrome .v2-link {
+    padding: 16px 0;
+  }
+
+  .v2-chrome .v2-link::after {
+    bottom: 15px;
+  }
+
+  .v2-chrome .v2-link:focus-visible::before {
+    inset: 11px -7px;
+  }
+
+  .v2-copy {
+    padding: 14px 0;
+  }
+
+  .v2-copy::after {
+    bottom: 13px;
+  }
+
+  /* The plate crops as the case page does on a phone (app/work/[slug]/case.css). */
+  .v2-plate img {
+    object-position: 74% 40%;
+  }
+
+  /* The chapters sit higher, clear of the last beat's buttons, with taller marks. */
+  .v2-dive {
+    --h: 34svh;
+    --hit: 36px;
+    top: 15svh;
   }
 
   .v2-layer {
@@ -1278,13 +1570,20 @@ html[data-v2-load] .v2-load-rule {
   .v2-arr,
   .v2-act,
   .v2-act::before,
-  .v2-dive {
+  .v2-dive,
+  html[data-v2="live"] .v2-dive,
+  html[data-sheet] .v2-dive,
+  .v2-dive-a::after,
+  .v2-dive-name,
+  .v2 .v2-dive:hover .v2-dive-name,
+  .v2 .v2-dive:has(.v2-dive-a:focus-visible) .v2-dive-name {
     transition: none;
   }
 
   .v2-go:hover .v2-arr,
   .v2-go:focus-visible .v2-arr,
-  .v2-act:active {
+  .v2-act:active,
+  .v2-link:active {
     transform: none;
   }
 
@@ -1292,7 +1591,30 @@ html[data-v2-load] .v2-load-rule {
     opacity: 0;
   }
 
+  .v2-dive-name {
+    translate: 0 -50%;
+  }
+
   .v2-cue i::after {
     animation: none;
+  }
+
+  /* The panel fades in and out where it is; nothing slides. */
+  .v2-sheet,
+  .v2-veil {
+    animation: v2-fade 200ms var(--soft) both;
+  }
+
+  .v2-sheet > * {
+    animation: none;
+  }
+
+  .v2-sheet[data-closing],
+  .v2-veil[data-closing] {
+    animation: v2-fade-out 160ms linear both;
+  }
+
+  html[data-v2="live"] .v2-plate[data-on] {
+    transition-duration: 400ms;
   }
 }

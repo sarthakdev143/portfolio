@@ -22,9 +22,15 @@
 // frame the light has run, which fish have settled, how far the bar has played), so
 // scrolling back plays it backwards exactly. Time only keeps it alive: the river's flow,
 // tails beating, glints, the sea moving in the picture.
+//
+// The phases are placed on the beat's own clock (timing.ts: even in time, 8 s), and
+// overlap: the fish start down the stream while the light is still lapping the frame, and
+// each swims for three and a half to four seconds, so they pour in together at a fish's
+// pace (3 units a second at most, a quarter of what it was) instead of darting in one by one.
 import * as THREE from "three";
 import { WATER_GLSL, type WaterUniforms } from "@/components/stage/water";
 import type { BeatObject } from "./tablet";
+import { clock, cruise, REEL } from "./timing";
 
 // ── Shape ────────────────────────────────────────────────────────────────────────────
 
@@ -93,13 +99,18 @@ const WAKE_FOLLOW = 2.2;
 const CUR_EASE = 5;
 const SWEEP_FULL = 0.25;
 
-// ── Timeline (progress 0-1) ──────────────────────────────────────────────────────────
+// ── Timeline (the beat's own clock, 0-1: timing.ts REEL) ─────────────────────────────
 
-const BEND: readonly [number, number] = [0, 0.14]; // the stream swings round to the corner
-const TRACE: readonly [number, number] = [0.14, 0.42]; // its leaders run once round the edges
-const ARRIVE: readonly [number, number] = [0.42, 0.88]; // the first and the last fish settle
-const DEVELOP: readonly [number, number] = [0.5, 0.93]; // the picture's contrast comes up
-const BAR: readonly [number, number] = [0.86, 0.99]; // the playback line
+const BEND = REEL.bend; // the stream swings round to the corner
+const TRACE = REEL.trace; // its leaders run once round the edges, at a steady pace
+const ARRIVE = REEL.arrive; // the first and the last fish settle
+const DEVELOP = REEL.develop; // the picture's contrast comes up
+const BAR = REEL.bar; // the playback line
+/** How long a picture fish swims, from leaving its place in the stream to settling: a
+ *  base, and more for a longer way (clock per unit of path), so all swim at about the
+ *  same unhurried pace. */
+const SWIM = 0.3;
+const SWIM_PER_UNIT = 0.025;
 
 // ── The stream's approach: a lazy curve at the start, bent into the corner by the end ──
 // Catmull-Rom control points (group space; the frame is centred on the origin, facing +z).
@@ -145,11 +156,6 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const smooth = (a: number, b: number, x: number) => {
     const t = clamp01((x - a) / (b - a));
     return t * t * (3 - 2 * t);
-};
-/** Slow to leave, slow to arrive: for anything that travels. */
-const smoother = (a: number, b: number, x: number) => {
-    const t = clamp01((x - a) / (b - a));
-    return t * t * t * (t * (t * 6 - 15) + 10);
 };
 /** A hex colour as a GLSL scene-linear vec3 (three decodes sRGB hex to linear). */
 const glslColor = (hex: string) => {
@@ -345,7 +351,7 @@ void main() {
     // approach to the corner and swims up into its slot.
     float hd = aFishA.w * uApproachLen;
     float e = clamp((uProgress - aFishC.x) / max(aFishC.y - aFishC.x, 1e-3), 0.0, 1.0);
-    float ee = e * e * e * (e * (e * 6.0 - 15.0) + 10.0);
+    float ee = e * e * (3.0 - 2.0 * e);
     vec3 S = vec3(aFishB.zw, 0.0);
     // From the corner: along the bottom a little, then up its column, arriving heading up.
     vec3 b1 = uEntry + vec3(0.42, 0.0, 0.0);
@@ -635,7 +641,7 @@ export function createReel(
     const approachWidth = (s: number) => 0.44 + 0.1 * Math.sin(s * 0.85 + 0.5);
 
     function build(p: number) {
-        const bend = smoother(BEND[0], BEND[1], p);
+        const bend = smooth(BEND[0], BEND[1], p);
         for (let k = 0; k < 6; k++) for (let c = 0; c < 3; c++) ctrl[(k + 1) * 3 + c] = lerp(LAZY[k][c], BENT[k][c], bend);
         for (let c = 0; c < 3; c++) {
             ctrl[21 + c] = lerp(LAZY_END[c], BENT_END[c], bend);
@@ -659,7 +665,7 @@ export function createReel(
         // and away from there; the light alone runs down the last edge (beside the
         // approach, which comes down that side). A plume at the bottom-left corner would
         // drift down behind the beat's words.
-        const lap = Math.min(PERIM * smoother(TRACE[0], TRACE[1], p), LAP_MAX);
+        const lap = Math.min(PERIM * cruise(TRACE[0], TRACE[1], p), LAP_MAX);
         let tx = 0, ty = 0, tz = 0;
         if (lap > 1e-4) {
             const steps = Math.max(1, Math.ceil(lap / 0.04));
@@ -765,7 +771,7 @@ export function createReel(
             const lb = 0.5 * (0.42 + Math.hypot(b2x - b1x, b2y - b1y) + Math.hypot(sx - b2x, sy - b2y) + Math.hypot(sx - ENTRY[0], sy - ENTRY[1]));
             const lt = (1 - home) * approachBent + lb;
             const p1 = lerp(ARRIVE[0], ARRIVE[1], order);
-            C[o * 2] = p1 - (0.12 + 0.02 * lt);
+            C[o * 2] = p1 - (SWIM + SWIM_PER_UNIT * lt);
             C[o * 2 + 1] = p1;
             o++;
         }
@@ -877,7 +883,8 @@ export function createReel(
             wanted = clamp01(s);
         },
         update(progress, time) {
-            const p = clamp01(progress);
+            // Everything below runs on the beat's own clock.
+            const p = clock(clamp01(progress));
             // The route only changes with the progress: rebuild it then, never otherwise.
             if (p !== builtAt) {
                 build(p);
@@ -888,10 +895,10 @@ export function createReel(
             // Wrapped here in double precision, so the river never loses float precision.
             fishU.uFlow.value = (time * FLOW) % 1;
             fishU.uDevelop.value = smooth(DEVELOP[0], DEVELOP[1], p);
-            fishU.uEndDim.value = smooth(0.72, 0.95, p);
-            lineU.uHead.value = PERIM * smoother(TRACE[0], TRACE[1], p);
-            lineU.uHeadOn.value = smooth(TRACE[0] - 0.01, TRACE[0] + 0.02, p) * (1 - smooth(TRACE[1], TRACE[1] + 0.08, p));
-            lineU.uBar.value = smoother(BAR[0], BAR[1], p);
+            fishU.uEndDim.value = smooth(0.8, 0.96, p);
+            lineU.uHead.value = PERIM * cruise(TRACE[0], TRACE[1], p);
+            lineU.uHeadOn.value = smooth(TRACE[0] - 0.01, TRACE[0] + 0.03, p) * (1 - smooth(TRACE[1], TRACE[1] + 0.1, p));
+            lineU.uBar.value = cruise(BAR[0], BAR[1], p, 0.3);
             // It hangs in the water, turning very slowly.
             inner.rotation.y = Math.sin(time * 0.19) * 0.05;
             inner.rotation.x = Math.sin(time * 0.15) * 0.015;

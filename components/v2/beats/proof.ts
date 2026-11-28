@@ -5,8 +5,9 @@
 // five names in classical capitals, a roll of honour: APACHE FLINK, OWASP, KORNIA,
 // TABULARIS, CAREER-OPS. Through the beat's hold, gold light runs into the cuts one name
 // after another, each from left to right, settling first in the bottom of each V-cut and
-// then filling it to its edges, with a white-hot front where it is running now. The last
-// name completes at progress 0.9.
+// then filling it to its edges, with a white-hot front where it is running now. The names
+// are a beat apart in time (on the beat's own clock, timing.ts NAMES), each pours in
+// slowly, runs and slows into its last letter; the last completes at 0.92 and is held.
 //
 // Everything is baked on the CPU at load, so the frame costs one draw call:
 //   the names are drawn with Canvas 2D (a generic serif: web fonts aren't loaded into
@@ -18,6 +19,7 @@
 import * as THREE from "three";
 import { injectAt, injectWaterFog, type WaterUniforms } from "@/components/stage/water";
 import type { BeatObject } from "./tablet";
+import { clock, NAMES as NAME_CUES } from "./timing";
 
 // ── Tunables ─────────────────────────────────────────────────────────────────────────
 
@@ -44,8 +46,8 @@ const ROW_PITCH = 0.43;
 const CAP = 0.235;
 const MAX_LINE = 3.9; // the widest name is scaled down to fit this, if needed
 const TRACKING = 0.12; // letter spacing, em (inscriptions are set wide)
-/** When each name's gold runs (progress): name k from T0 + k·STEP, for DUR. */
-const T0 = 0.06, STEP = 0.168, DUR = 0.17;
+/** When each name's gold runs (the beat's clock): name k from T0 + k·STEP, for DUR. */
+const { t0: T0, step: STEP, dur: DUR } = NAME_CUES;
 
 const rowY = (k: number) => (2 - k) * ROW_PITCH; // row 0 at the top
 
@@ -474,7 +476,9 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.8, 0.93, 1.0) * (${glslFloat(
 float pfRowF = (uPfRows.x - vBumpMapUv.y) / uPfRows.y;
 vec4 pfName = uPfNames[int(clamp(floor(pfRowF + 0.5), 0.0, 4.0))];
 float pfAlong = clamp((vBumpMapUv.x - pfName.x) / max(pfName.y - pfName.x, 1e-4), 0.0, 1.0);
-float pfT = mix(pfName.z, pfName.w, pfAlong);
+// The front runs eased (slow out of the first letter, slow into the last): this point is
+// reached when a smoothstep of the name's own time reads pfAlong (its inverse, here).
+float pfT = mix(pfName.z, pfName.w, 0.5 - sin(asin(1.0 - 2.0 * pfAlong) / 3.0));
 // Gold settles in the bottom of the V first, then fills it to its edges.
 float pfTs = pfT + (1.0 - pfData.g) * 0.006;
 float pfFill = smoothstep(pfTs, pfTs + 0.004, uPfProgress);
@@ -544,7 +548,7 @@ export function createProof(water: WaterUniforms, envMap: THREE.Texture | null):
             if (ray) rayW.copy(ray);
         },
         update(progress, time) {
-            uniforms.uPfProgress.value = clamp01(progress);
+            uniforms.uPfProgress.value = clock(clamp01(progress));
             uniforms.uPfTime.value = time;
             // It hangs in the water, all but still: just enough to move the light on it.
             mesh.rotation.y = Math.sin(time * 0.19) * 0.02;

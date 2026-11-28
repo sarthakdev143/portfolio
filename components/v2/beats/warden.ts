@@ -20,6 +20,7 @@
 import * as THREE from "three";
 import { injectAt, injectWaterFog, WATER_GLSL, type WaterUniforms } from "@/components/stage/water";
 import type { BeatObject } from "./tablet";
+import { clock, ease, WARD } from "./timing";
 
 // ── Tunables ─────────────────────────────────────────────────────────────────────────
 
@@ -589,31 +590,33 @@ export function createWarden(water: WaterUniforms, envMap: THREE.Texture | null)
             if (ray) rayW.copy(ray);
         },
         update(progress, time) {
-            const p = clamp01(progress);
+            // The beat's own clock (timing.ts WARD: even in time), each phase eased on it.
+            const p = clock(clamp01(progress));
             // A time step for the easing (clamped: the beat may have been off screen).
             const dt = last < 0 ? 0 : Math.min(0.1, Math.max(0, time - last));
             last = time;
 
-            // The ward: the lattice draws out to the rim (0.04-0.72), the rim sweeps round
-            // and closes (0.58-0.8), then it fires: a ripple runs out and it brightens.
-            const grow = smooth(0.04, 0.72, p);
-            const pulse = smooth(0.77, 0.81, p) * (1 - smooth(0.88, 0.97, p));
-            const glow = 1 + 0.3 * smooth(0.78, 0.92, p);
+            // The ward: the lattice draws out from the trident's head to the rim, the rim
+            // sweeps round and closes, then it fires: a ripple runs out and it brightens.
+            const fire = WARD.fire;
+            const grow = ease(WARD.grow[0], WARD.grow[1], p);
+            const pulse = ease(fire, fire + 0.04, p) * (1 - ease(fire + 0.12, fire + 0.24, p));
+            const glow = 1 + 0.3 * ease(fire + 0.01, fire + 0.16, p);
             wardU.uGrow.value = (WARD_R + 0.45) * grow;
-            wardU.uRing.value = smooth(0.58, 0.8, p);
-            wardU.uPulseR.value = -0.3 + (WARD_R + 0.9) * smooth(0.78, 0.95, p);
+            wardU.uRing.value = ease(WARD.rim[0], WARD.rim[1], p);
+            wardU.uPulseR.value = -0.3 + (WARD_R + 0.9) * ease(fire + 0.01, fire + 0.2, p);
             wardU.uPulseA.value = pulse;
             wardU.uGlow.value = glow;
             wardU.uTime.value = time;
 
-            // The eel: glides in, slowing as the ward forms (0-0.74), waits, then as the
-            // ward fires whips round the U-turn (0.76-0.88) and flees out to the right
-            // (0.85-1). A sum of eased steps: continuous, and the same both ways.
-            const approach = 1 - Math.pow(1 - clamp01(p / 0.74), 2.2);
-            const turn = smooth(0.76, 0.88, p);
-            const flee = smooth(0.85, 1, p);
+            // The eel: glides in from rest, slowing as the ward forms, waits, then as the
+            // ward fires whips round the U-turn and flees out to the right. A sum of eased
+            // steps: continuous, and the same both ways.
+            const approach = 1 - Math.pow(1 - ease(0, fire - 0.02, p), 1.6);
+            const turn = ease(WARD.turn[0], WARD.turn[1], p);
+            const flee = ease(WARD.flee[0], WARD.flee[1], p);
             eelU.uEelHead.value = HEAD_START + (APPROACH - HESITATE - HEAD_START) * approach + turnLen * turn + FLEE * flee;
-            eelU.uEelFlinch.value = smooth(0.76, 0.82, p) * (1 - smooth(0.86, 1, p));
+            eelU.uEelFlinch.value = ease(fire - 0.01, fire + 0.05, p) * (1 - ease(fire + 0.1, fire + 0.25, p));
             eelU.uEelPresence.value = 1 - 0.6 * flee;
             eelU.uEelWard.value = 0.9 * grow * glow * (1 + 1.5 * pulse);
             eelU.uEelTime.value = time;
@@ -621,7 +624,7 @@ export function createWarden(water: WaterUniforms, envMap: THREE.Texture | null)
             // Curiosity, until the ward is nearly closed: the snout leans toward the nearest
             // point of the visitor's ray, across the route only (it turns, it doesn't lunge).
             // Group space: the eel mesh sits at the group's origin, unrotated.
-            const curious = hasRay ? strength * (1 - smooth(0.66, 0.78, p)) : 0;
+            const curious = hasRay ? strength * (1 - ease(WARD.rim[0] + 0.1, fire, p)) : 0;
             aim.set(0, 0, 0);
             if (curious > 0) {
                 routeAt(eelU.uEelHead.value, head, route);

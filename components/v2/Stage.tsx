@@ -447,7 +447,12 @@ export default function Stage() {
                 window.dispatchEvent(new Event("v2:ready"));
             });
             void Promise.all([scene.ready, filmDone]).then(() => {
-                if (!disposed) t0 = performance.now();
+                if (disposed) return;
+                // Back from a case study (ui/crossing.ts sets data-v2-return): the world is
+                // already open, so skip its opening and go live at once on the beat we left.
+                const back = "v2Return" in root.dataset;
+                t0 = back ? performance.now() - 2600 : performance.now();
+                if (back) scene?.finish(nearest(window.scrollY));
             });
         });
 

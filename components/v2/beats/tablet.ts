@@ -8,6 +8,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { applyWaterFog, injectWaterFog, type WaterUniforms } from "@/components/stage/water";
+import { clock, cruise, HEAL } from "./timing";
 
 export type BeatObject = {
     group: THREE.Group;
@@ -292,7 +293,9 @@ totalEmissiveRadiance += (diffuseColor.rgb * 2.4 + vec3(0.02, 0.035, 0.04)) * ve
             const k = 1 - Math.exp(-dt * 4);
             uniforms.uPtr.value.z += (ptrWant - uniforms.uPtr.value.z) * k;
             lean.lerp(leanWant, 1 - Math.exp(-dt * 2.2));
-            uniforms.uHeal.value = heal;
+            // The gold waits for the trident's bow, runs down the crack at a steady pace
+            // (easing in at the top, slowing into the last of it), and the seal is held.
+            uniforms.uHeal.value = cruise(HEAL[0], HEAL[1], clock(heal), 0.22);
             uniforms.uTime.value = time;
             // It hangs in the water, turning very slowly.
             mesh.rotation.y = 0.18 + Math.sin(time * 0.21) * 0.05 + lean.x * 0.14;

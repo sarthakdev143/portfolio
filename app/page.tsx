@@ -2,8 +2,10 @@
 // The home page: one dive. The opening film, then eight beats in one world: the canvas and
 // every line of text are fixed to the screen, and scrolling drives a timeline
 // (components/v2). The words are all here in the HTML, in reading order, for search
-// engines and screen readers; the detail lives on /about and /work/[slug].
-import Link from "next/link";
+// engines and screen readers; the detail lives on /about and /work/[slug]. Links to those
+// pages are full loads, so the browser's view transition carries the frame across
+// (components/v2/ui/crossing.ts).
+import Image from "next/image";
 import { SITE_CONFIG } from "@/lib/config";
 import { IBM_Plex_Mono, Instrument_Sans } from "next/font/google";
 import Stage from "@/components/v2/Stage";
@@ -13,6 +15,11 @@ import Intro from "@/components/v2/Intro";
 import { Label } from "@/components/v2/ui/Label";
 import { Arrow } from "@/components/v2/ui/Arrow";
 import DiveLine from "@/components/v2/ui/DiveLine";
+import Passage from "@/components/v2/ui/Passage";
+import { PageLink } from "@/components/v2/ui/PageLink";
+import { Prefetch } from "@/components/v2/ui/Prefetch";
+import { COVERS, COVER_SIZES } from "@/components/v2/ui/covers";
+import { PLATE_BOOT } from "@/components/v2/ui/crossing";
 import SoundToggle from "@/components/v2/SoundToggle";
 import SiteFooter from "@/components/SiteFooter";
 import TerminalHost from "@/components/terminal/TerminalHost";
@@ -22,20 +29,40 @@ import "./home.css";
 const sans = Instrument_Sans({ subsets: ["latin"], axes: ["wdth"], variable: "--v2-sans" });
 const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--v2-mono" });
 
+/** The chapter line's names for the eight beats, in order (each id is its section's). */
+const CHAPTERS = [
+    { id: "top", name: "Intro" },
+    { id: "projects", name: "Selected work" },
+    { id: "oss-scout", name: "OSS-Scout" },
+    { id: "doomscroller", name: "Doomscroller" },
+    { id: "unkneel", name: "Unkneel" },
+    { id: "toolwarden", name: "Toolwarden" },
+    { id: "proof", name: "Open source" },
+    { id: "contact", name: "Contact" },
+];
+
 export default function Home() {
     return (
         <div className={`v2 ${sans.variable} ${mono.variable}`}>
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(profilePageJsonLd()) }} />
             <Intro />
             <Stage />
+            {/* Back from a case study, its beat's frame holds here until the world is live
+                under it (ui/crossing.ts); hidden, and not even fetched, on any other visit. */}
+            {Object.entries(COVERS).map(([slug, src]) => (
+                <div key={slug} className="v2-plate" data-for={slug} aria-hidden="true" suppressHydrationWarning>
+                    <Image src={src!} alt="" fill sizes={COVER_SIZES} />
+                </div>
+            ))}
+            <script dangerouslySetInnerHTML={{ __html: PLATE_BOOT }} />
             <header className="v2-chrome">
                 <a className="v2-mono v2-link" href="#top">
                     Sarthak Parulekar
                 </a>
                 <nav className="v2-chrome-right" aria-label="Site">
-                    <Link className="v2-mono v2-link" href="/about">
+                    <PageLink className="v2-mono v2-link" href="/about">
                         About
-                    </Link>
+                    </PageLink>
                     <a className="v2-mono v2-link" href="#contact">
                         Contact
                     </a>
@@ -44,6 +71,7 @@ export default function Home() {
                     </a>
                 </nav>
             </header>
+            <DiveLine chapters={CHAPTERS} />
             <main className="v2-track">
                 <section id="top" className="v2-beat" data-beat="0" data-hold="0.04" aria-labelledby="b1">
                     <div className="v2-layer v2-layer-1" data-state="out" data-dir="down">
@@ -62,9 +90,9 @@ export default function Home() {
                         <Label n="03">— AI agent · 6 PRs merged</Label>
                         <Statement id="b3" as="h2" lead="OSS-Scout." line="Finds a bug in open source, fixes it, sends the PR." />
                         <p className="v2-links">
-                            <Link className="v2-mono v2-link v2-go" href="/work/oss-scout">
+                            <PageLink className="v2-mono v2-link v2-go" href="/work/oss-scout">
                                 <span className="v2-u">Case study</span> <Arrow d="e" />
-                            </Link>
+                            </PageLink>
                             <a className="v2-mono v2-link v2-go" href="https://github.com/sarthakdev143-lite/oss-scout" target="_blank" rel="noopener noreferrer">
                                 <span className="v2-u">Source</span> <Arrow d="ne" />
                             </a>
@@ -76,9 +104,9 @@ export default function Home() {
                         <Label n="04">— Automation pipeline · 2 channels, 100k+ views</Label>
                         <Statement id="b4" as="h2" lead="Doomscroller." line="A Shorts channel that edits and posts itself." />
                         <p className="v2-links">
-                            <Link className="v2-mono v2-link v2-go" href="/work/doomscroller">
+                            <PageLink className="v2-mono v2-link v2-go" href="/work/doomscroller">
                                 <span className="v2-u">Case study</span> <Arrow d="e" />
-                            </Link>
+                            </PageLink>
                             <a className="v2-mono v2-link v2-go" href="https://github.com/sarthakdev143-lite/doomscroller" target="_blank" rel="noopener noreferrer">
                                 <span className="v2-u">Source</span> <Arrow d="ne" />
                             </a>
@@ -125,9 +153,10 @@ export default function Home() {
                     </div>
                 </section>
             </main>
-            <DiveLine />
             <SoundToggle />
             <TerminalHost />
+            <Passage at="dive" />
+            <Prefetch />
             <p className="v2-cue v2-mono" aria-hidden="true">
                 <span>Scroll</span>
                 <i />

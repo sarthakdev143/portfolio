@@ -47,10 +47,12 @@
   overflow: hidden;
 }
 
-/* The frame fades into the water below it, so the page reads as one sea. */
+/* The frame fades into the water below it, so the page reads as one sea. Cropped from the
+   centre, as the dive's camera frames it (and as the dive's plate crops it: app/home.css),
+   so the two pages hold one picture through the transition between them. */
 .v2-case-art {
   object-fit: cover;
-  object-position: 60% 50%;
+  object-position: 50% 50%;
   -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 98%);
   mask-image: linear-gradient(to bottom, #000 62%, transparent 98%);
 }
@@ -67,6 +69,27 @@
   position: absolute;
   bottom: 14vh;
   z-index: 2;
+}
+
+/* Arriving (ui/crossing.ts): the title is its own layer in the transition, rising live over
+   the dissolve. From the project's beat on the dive, its name is already on screen: it holds
+   and glides into place (its own layer too), and only the rest of the title rises. */
+html[data-v2-arrive] .v2-case-layer {
+  view-transition-name: v2-title;
+}
+
+html[data-v2-arrive] .v2-case-layer[data-lead] .v2-lead {
+  view-transition-name: v2-lead;
+}
+
+.v2-case-layer[data-lead][data-state][data-dir] .v2-lead .v2-w > span {
+  transform: none;
+  opacity: 1;
+  transition: none;
+}
+
+.v2-case-layer[data-lead][data-state] .v2-lead {
+  animation: none;
 }
 
 .v2-case-cue {
@@ -304,13 +327,31 @@ p.v2-case-body {
   font-size: clamp(2.2rem, 1.2rem + 3.4vw, 4.5rem);
   line-height: 1;
   letter-spacing: -0.03em;
-  transition: color 300ms var(--out), translate 700ms var(--out);
+  transition: color 300ms var(--out), translate 700ms var(--out), opacity 200ms var(--soft);
 }
 
-.v2-case-next-link:hover .v2-case-next-name,
+.v2-case-next-link:focus-visible {
+  outline: none;
+}
+
 .v2-case-next-link:focus-visible .v2-case-next-name {
   color: var(--gold);
   translate: 8px 0;
+  outline: 1px solid rgb(234 242 239 / 0.75);
+  outline-offset: 10px;
+  border-radius: 3px;
+}
+
+@media (hover: hover) {
+  .v2-case-next-link:hover .v2-case-next-name {
+    color: var(--gold);
+    translate: 8px 0;
+  }
+}
+
+.v2-case-next-link:active .v2-case-next-name {
+  opacity: 0.8;
+  transition-duration: 300ms, 700ms, 0ms;
 }
 
 /* Relative, not static: the privacy notes open upward from here. */
@@ -322,6 +363,16 @@ p.v2-case-body {
   padding-top: 0;
   opacity: 1;
   translate: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v2-case-next-name {
+    transition: color 300ms var(--out);
+  }
+
+  .v2-case-next-link:is(:hover, :focus-visible) .v2-case-next-name {
+    translate: none;
+  }
 }
 
 /* Each part rises as it comes into view (scroll-driven; no script). */
@@ -358,8 +409,21 @@ p.v2-case-body {
 }
 
 @media (max-width: 760px) {
+  /* Thumb-sized targets for the header (the words stay where they were). */
   .v2-case-head {
-    padding: 16px var(--m);
+    padding: 12px var(--m);
+  }
+
+  .v2-case-head .v2-link {
+    padding: 16px 0;
+  }
+
+  .v2-case-head .v2-link::after {
+    bottom: 15px;
+  }
+
+  .v2-case-head .v2-link:focus-visible::before {
+    inset: 11px -7px;
   }
 
   .v2-case-nav {

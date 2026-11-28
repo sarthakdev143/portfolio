@@ -4,6 +4,8 @@
 // and the two forms (a message, the visitor log) a click away in a panel from the right.
 // The two buttons fill with gold from the side the pointer comes in on, and empty toward
 // the side it leaves by (data-from, app/home.css); from the left for the keyboard.
+// The panel slides in with its contents a step behind, and slides back out before it goes
+// (data-closing): Escape, the veil and Close all leave the same way.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SITE_CONFIG } from "@/lib/config";
@@ -14,6 +16,8 @@ import { Arrow } from "./ui/Arrow";
 
 type Panel = "message" | "log" | null;
 
+const LEAVE = 400; // ms: the panel's exit (app/home.css), a little over
+
 /** Which half of the button the pointer is on as it comes in or goes out. */
 const side = (e: React.PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -22,6 +26,7 @@ const side = (e: React.PointerEvent<HTMLElement>) => {
 
 export default function Contact() {
     const [open, setOpen] = useState<Panel>(null);
+    const [closing, setClosing] = useState(false);
     const [copied, setCopied] = useState(false);
     const panelRef = useRef<HTMLDivElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
@@ -51,7 +56,7 @@ export default function Contact() {
         getLenis()?.stop();
         closeRef.current?.focus({ preventScroll: true });
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") return setOpen(null);
+            if (e.key === "Escape") return setClosing(true);
             if (e.key !== "Tab" || !panelRef.current) return;
             const f = [...panelRef.current.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex='-1'])")];
             if (!f.length) return;
@@ -74,13 +79,25 @@ export default function Contact() {
         };
     }, [open]);
 
+    // Closing: the panel plays its exit, then goes (a short fade under reduced motion).
+    useEffect(() => {
+        if (!closing) return;
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const id = window.setTimeout(() => {
+            setOpen(null);
+            setClosing(false);
+        }, reduce ? 180 : LEAVE);
+        return () => window.clearTimeout(id);
+    }, [closing]);
+    const close = () => setClosing(true);
+
     return (
         <div className="v2-contact">
             <p className="v2-mail">
                 <a href={`mailto:${SITE_CONFIG.email}`} onClick={() => track("email_click", { from: "v2" })}>
                     {SITE_CONFIG.email}
                 </a>
-                <button type="button" className="v2-mono v2-copy" onClick={copy} aria-live="polite">
+                <button type="button" className="v2-mono v2-link v2-copy" onClick={copy} aria-live="polite" data-done={copied || undefined}>
                     {copied ? "Copied" : "Copy"}
                 </button>
             </p>
@@ -106,12 +123,20 @@ export default function Contact() {
             {open &&
                 createPortal(
                     <>
-                        <div className="v2-veil" aria-hidden="true" onClick={() => setOpen(null)} />
-                        <div ref={panelRef} className="v2-sheet" role="dialog" aria-modal="true" aria-label={open === "message" ? "Write to me" : "Visitor log"} data-lenis-prevent>
+                        <div className="v2-veil" aria-hidden="true" onClick={close} data-closing={closing || undefined} />
+                        <div
+                            ref={panelRef}
+                            className="v2-sheet"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-label={open === "message" ? "Write to me" : "Visitor log"}
+                            data-lenis-prevent
+                            data-closing={closing || undefined}
+                        >
                             <div className="v2-sheet-head">
                                 <p className="v2-mono">{open === "message" ? "Write to me" : "Visitor log"}</p>
-                                <button ref={closeRef} type="button" className="v2-mono v2-link v2-close" onClick={() => setOpen(null)}>
-                                    Close ✕
+                                <button ref={closeRef} type="button" className="v2-mono v2-link v2-close" onClick={close}>
+                                    Close <span aria-hidden="true">✕</span>
                                 </button>
                             </div>
                             {open === "message" ? <Message onSent={() => track("message_sent", { from: "v2" })} /> : <VisitorLog onSigned={() => track("visitor_log_signed", { from: "v2" })} />}

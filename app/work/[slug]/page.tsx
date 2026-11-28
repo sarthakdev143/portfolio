@@ -2,9 +2,10 @@
 // The long version of each flagship, in the dive's own language: the same water, type and
 // chrome as the home page. The cover is the project's frame from the dive (where it has one)
 // with its statement rising in as on the dive; below it, the detail as a quiet document.
+// Links between pages are full loads, so the browser's view transition carries the frame
+// and the name across (components/v2/ui/crossing.ts).
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { IBM_Plex_Mono, Instrument_Sans } from "next/font/google";
 import { SITE_CONFIG } from "@/lib/config";
@@ -13,7 +14,13 @@ import { KIND_LABEL, describe, nodesOf } from "@/lib/schematic";
 import { caseStudyJsonLd, serializeJsonLd } from "@/lib/seo";
 import { Statement } from "@/components/v2/Statement";
 import { Label } from "@/components/v2/ui/Label";
+import { Arrow } from "@/components/v2/ui/Arrow";
 import CaseEnter from "@/components/v2/CaseEnter";
+import Passage from "@/components/v2/ui/Passage";
+import { PageLink } from "@/components/v2/ui/PageLink";
+import { Prefetch } from "@/components/v2/ui/Prefetch";
+import { COVERS, COVER_SIZES } from "@/components/v2/ui/covers";
+import { ARRIVE_BOOT } from "@/components/v2/ui/crossing";
 import SiteFooter from "@/components/SiteFooter";
 import TerminalHost from "@/components/terminal/TerminalHost";
 import "../../home.css";
@@ -23,12 +30,6 @@ const sans = Instrument_Sans({ subsets: ["latin"], axes: ["wdth"], variable: "--
 const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--v2-mono" });
 
 type Props = { params: Promise<{ slug: string }> };
-
-/** The project's frame from the dive, where it has a beat (the others open on open water). */
-const COVER: Partial<Record<string, string>> = {
-    "oss-scout": "/work/oss-scout-cover.webp",
-    doomscroller: "/work/doomscroller-cover.webp",
-};
 
 /** Real frames of the work, where there's a live thing to frame. */
 const MEDIA: Partial<Record<string, { src: string; alt: string; caption: string }>> = {
@@ -83,19 +84,22 @@ export default async function CaseStudyPage({ params }: Props) {
     const diagram = diagramFor(c.slug);
     // "Case study" is what the page is; the label keeps only what this one was.
     const kicker = c.kicker.replace(/^Case study · /, "");
-    const cover = COVER[c.slug];
+    // The project's frame from the dive, where it has a beat (the others open on open water).
+    const cover = COVERS[c.slug];
+    // Back to the dive lands on this project's beat, where it has one.
+    const back = cover ? `/#${c.slug}` : "/";
 
     return (
         <div className={`v2 v2-case ${sans.variable} ${mono.variable}`}>
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(caseStudyJsonLd(c)) }} />
             <header className="v2-case-head">
-                <Link className="v2-mono v2-link" href="/">
+                <PageLink className="v2-mono v2-link" href="/">
                     ← Sarthak Parulekar
-                </Link>
+                </PageLink>
                 <nav className="v2-case-nav" aria-label="Site">
-                    <Link className="v2-mono v2-link" href="/about">
+                    <PageLink className="v2-mono v2-link" href="/about">
                         About
-                    </Link>
+                    </PageLink>
                     {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full load: the dive starts from its own beat */}
                     <a className="v2-mono v2-link" href="/#contact">
                         Contact
@@ -107,8 +111,9 @@ export default async function CaseStudyPage({ params }: Props) {
             </header>
             <main>
                 <section className={`v2-case-cover${cover ? " has-art" : ""}`} aria-labelledby="case-title">
-                    {cover && <Image className="v2-case-art" src={cover} alt="" fill priority sizes="100vw" />}
-                    <div className="v2-layer v2-case-layer" data-state="out" data-dir="down" data-fresh="">
+                    {cover && <Image className="v2-case-art" src={cover} alt="" fill priority sizes={COVER_SIZES} />}
+                    {/* The arrival script below starts the entrance before hydration. */}
+                    <div className="v2-layer v2-case-layer" data-state="out" data-dir="down" data-fresh="" suppressHydrationWarning>
                         <Label n={no}>— {kicker}</Label>
                         <Statement id="case-title" as="h1" lead={`${c.name}.`} line={lineOf(c.headline, c.name)} />
                     </div>
@@ -116,6 +121,7 @@ export default async function CaseStudyPage({ params }: Props) {
                         <i /> Read
                     </p>
                 </section>
+                <script dangerouslySetInnerHTML={{ __html: ARRIVE_BOOT }} />
 
                 <article className="v2-case-sheet">
                     <div className="v2-case-grid">
@@ -180,13 +186,15 @@ export default async function CaseStudyPage({ params }: Props) {
                     </div>
 
                     <nav aria-label="More work" className="v2-case-next v2-case-reveal">
-                        <Link href={caseStudyPath(next.slug)} className="v2-case-next-link">
+                        <PageLink href={caseStudyPath(next.slug)} className="v2-case-next-link">
                             <span className="v2-mono">Next case study</span>
-                            <span className="v2-case-next-name">{next.name} →</span>
-                        </Link>
-                        <Link href="/" className="v2-mono v2-link">
-                            ← Back to the dive
-                        </Link>
+                            <span className="v2-case-next-name">
+                                {next.name} <span aria-hidden="true">→</span>
+                            </span>
+                        </PageLink>
+                        <PageLink href={back} className="v2-mono v2-link v2-go">
+                            <Arrow d="w" /> <span className="v2-u">Back to the dive</span>
+                        </PageLink>
                     </nav>
                     <div className="v2-foot v2-case-foot">
                         <SiteFooter />
@@ -195,6 +203,8 @@ export default async function CaseStudyPage({ params }: Props) {
             </main>
             <TerminalHost />
             <CaseEnter />
+            <Passage at="case" />
+            <Prefetch />
         </div>
     );
 }

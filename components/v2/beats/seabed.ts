@@ -6,9 +6,11 @@
 import * as THREE from "three";
 import { injectWaterFog, type WaterUniforms } from "@/components/stage/water";
 import type { BeatObject } from "./tablet";
+import { clamp01, clock, easeOut, STRIKE } from "./timing";
 
-/** progress at which the trident's points meet the sand. */
-export const STRIKE = 0.34;
+/** progress at which the trident meets the sand (shared: poses.ts drives it down to it). */
+export { STRIKE };
+const T_STRIKE = clock(STRIKE);
 
 
 export function createSeabed(water: WaterUniforms, envMap: THREE.Texture | null): BeatObject {
@@ -129,19 +131,21 @@ void main() {
         update(progress, time) {
             uniforms.uTime.value = time;
             colMat.uniforms.uTime.value = time;
-            const after = (progress - STRIKE) / (1 - STRIKE);
-            if (after <= 0) {
+            if (progress <= STRIKE) {
                 uniforms.uRing.value = -1;
                 colMat.uniforms.uStrength.value = 0;
                 column.visible = false;
                 return;
             }
-            // The ring races out and fades; the column rises and stays.
-            const a = Math.min(1, after);
-            uniforms.uRing.value = 0.3 + 3 * (1 - Math.pow(1 - Math.min(1, a * 1.8), 3));
-            uniforms.uRingFade.value = Math.pow(1 - Math.min(1, a * 2.6), 2);
-            colMat.uniforms.uRise.value = Math.min(1.1, 0.1 + a * 1.4);
-            colMat.uniforms.uStrength.value = Math.min(1, a * 5);
+            // Since the strike, on the beat's own clock (seconds are this times AUTO). The
+            // ring races out from the blow, slowing as it spreads, and fades; the column
+            // flares up at once (eased off the top, no kink), rises fast and slows as it
+            // climbs, and stays.
+            const since = clock(progress) - T_STRIKE;
+            uniforms.uRing.value = 0.3 + 3 * easeOut(0, 0.3, since);
+            uniforms.uRingFade.value = (1 - clamp01(since / 0.24)) ** 2;
+            colMat.uniforms.uRise.value = 0.1 + easeOut(0, 0.5, since);
+            colMat.uniforms.uStrength.value = 1 - (1 - clamp01(since / 0.08)) ** 2;
             column.visible = true;
         },
         focus(o) {

@@ -3,10 +3,11 @@
 // what he works with, the other things he's built, and the code merged upstream. Plain
 // HTML, set in the dive's type, for people who want the detail and for search engines.
 import type { Metadata } from "next";
-import Link from "next/link";
 import { IBM_Plex_Mono, Instrument_Sans } from "next/font/google";
 import { ABOUT, JOBS, MERGED, MORE_WORK, SKILLS } from "@/lib/dive";
 import { SITE_CONFIG } from "@/lib/config";
+import { PageLink } from "@/components/v2/ui/PageLink";
+import { Prefetch } from "@/components/v2/ui/Prefetch";
 import "../home.css";
 import "./about.css";
 
@@ -23,9 +24,9 @@ export default function About() {
     return (
         <div className={`v2 v2-about ${sans.variable} ${mono.variable}`}>
             <header className="v2-about-head">
-                <Link className="v2-mono v2-link" href="/">
+                <PageLink className="v2-mono v2-link" href="/">
                     ← Sarthak Parulekar
-                </Link>
+                </PageLink>
                 <a className="v2-mono v2-link" href={SITE_CONFIG.resumePath} target="_blank" rel="noopener noreferrer">
                     Résumé ↗
                 </a>
@@ -118,6 +119,7 @@ export default function About() {
                     <a href={`mailto:${SITE_CONFIG.email}`}>{SITE_CONFIG.email}</a>
                 </p>
             </main>
+            <Prefetch />
         </div>
     );
 }

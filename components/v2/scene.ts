@@ -8,7 +8,8 @@ import { PostPipeline } from "@/components/stage/post";
 import { MarineSnow } from "@/components/stage/snow";
 import { createUnderwaterEnvironment, loadTrident } from "@/components/stage/bronze";
 import { createSurface } from "./surface";
-import { AT, AUTO, BEAT_COUNT, BEATS, poseAt, type Pose } from "./poses";
+import { actAt, AT, AUTO, BEAT_COUNT, BEATS, newAct, plantY, poseAt, type Pose } from "./poses";
+import { clock, ease } from "./beats/timing";
 import { createTablet, type BeatObject } from "./beats/tablet";
 import { createSeabed, STRIKE } from "./beats/seabed";
 import { soundChime, soundDepth, soundStrike } from "./sound";
@@ -40,6 +41,8 @@ export type SceneApi = {
     flare(): void;
     /** The visitor's pointer is over the current beat's object (it brightens). */
     hover(on: boolean): void;
+    /** Show beat k's change as already played (coming back to it from its case study). */
+    finish(k: number): void;
     dispose(): void;
 };
 
@@ -208,6 +211,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     const arrived = new Array(BEAT_COUNT).fill(-1);
     const auto = new Array(BEAT_COUNT).fill(0);
     const shown = new Array(BEAT_COUNT).fill(0);
+    let finishK = -1;
     let hovering = 0;
     let hoverWant = 0;
     let struck = false;
@@ -250,6 +254,32 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     // Adaptive resolution: hold the frame rate on a weak GPU.
     let acc = 0;
     const win: number[] = [];
+    // The trident's act in each beat (poses.ts actAt), on the beat's own clock. Once the
+    // visitor moves on (either way), that beat's progress stops where it was and the act is
+    // let go over the start of the move (never played out at speed, or backwards); once let
+    // go, it counts as done.
+    const act = newAct();
+    const actShown = new Array(BEAT_COUNT).fill(0);
+    let actK = 0;
+    /** How long the act's spring takes to catch up (s): its mass. Short, as the act itself
+     *  is already slow; it keeps a jump (a beat left mid-act, a scroll back) from snapping. */
+    const ACT_LAG = 0.16;
+    /** On a tall screen the words sit just below the trident's foot: its dips go a third
+     *  as deep there. */
+    const PHONE_DIP = 0.35;
+    // The act through its spring: x, y, z, lean, nod, glow, lamp (value and velocity).
+    const actS = new Float64Array(7);
+    const actV = new Float64Array(7);
+    const spring = (i: number, target: number, dt: number) => {
+        // A critically damped spring, exact for any time step.
+        const w = 2 / ACT_LAG;
+        const x = w * dt;
+        const e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+        const change = actS[i] - target;
+        const step = (actV[i] + w * change) * dt;
+        actV[i] = (actV[i] - w * step) * e;
+        actS[i] = target + (change + step) * e;
+    };
 
     const api: SceneApi = {
         ready,
@@ -274,6 +304,11 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
                 canvas.dataset.scale = renderScale.toFixed(2);
                 acc = 0;
                 win.length = 0;
+            }
+            if (finishK >= 0) {
+                arrived[finishK] = time - 1000;
+                shown[finishK] = 1;
+                finishK = -1;
             }
             // Arrival: the first moment inside a beat's section starts its change playing.
             const kNow = Math.floor(u);
@@ -340,10 +375,44 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             }
 
             // The trident: on the path, rolling, with a slow bob and a turn on its shaft.
+            // In a beat with an object it acts: a slow gesture in time with the object's
+            // change (poses.ts actAt).
+            // The beat acting is the last one whose hold we were in; its act is whole through
+            // the hold and let go over the first stretch of a move away from it, either way.
+            const kU = Math.min(BEAT_COUNT - 1, Math.max(0, kNow));
+            if (pose.travel <= 0) actK = kU;
+            const away = u < actK ? actK - u : kU === actK ? pose.travel : 1;
+            const actW = 1 - ease(0, 0.3, away);
+            if (pose.travel <= 0) actShown[actK] = shown[actK];
+            else if (actW <= 0) actShown[actK] = 1;
+            actAt(actK, clock(actShown[actK]), act);
+            {
+                const still = opts.reduce ? 0 : actW;
+                const ay = camera.aspect < 0.8 && act.y < 0 ? act.y * PHONE_DIP : act.y;
+                // The lean is about a point on the shaft: move the middle so that point stays.
+                const h = act.hinge, r0 = pose.roll, r1 = pose.roll + act.lean;
+                const hx = h * (Math.sin(r1) - Math.sin(r0));
+                const hy = h * (Math.cos(r0) - Math.cos(r1) * Math.cos(act.nod));
+                const hz = -h * Math.cos(r1) * Math.sin(act.nod);
+                spring(0, (act.x + hx) * still, dt);
+                spring(1, (ay + hy) * still, dt);
+                spring(2, (act.z + hz) * still, dt);
+                spring(3, act.lean * still, dt);
+                spring(4, act.nod * still, dt);
+                spring(5, act.glow * actW, dt);
+                spring(6, act.lamp * actW, dt);
+            }
             pivot.position.copy(pose.pos).multiplyScalar(K);
-            pivot.position.y += (thrust - 1) * 0.95 + breathe * Math.sin(time * 1.85) * 0.02;
+            pivot.position.x += actS[0];
+            pivot.position.y += actS[1] + (thrust - 1) * 0.95 + breathe * Math.sin(time * 1.85) * 0.02;
+            pivot.position.z += actS[2];
+            // The seabed: the planting runs on the object's own progress (as the ring and the
+            // thump do), not the timeline's, so the blow lands with them.
+            // (Leaving either way it hands back to the path: going back up, the timeline's own
+            // progress there is 0, so the trident lifts out of the sand instead of popping.)
+            if (actK === BEAT_COUNT - 1) pivot.position.y += (plantY(actShown[actK]) - plantY(pose.prog[actK])) * K * actW;
             // It leans a little toward the pointer, as if it noticed you.
-            pivot.rotation.set(-par.y * 0.05 * breathe, 0, pose.roll - par.x * 0.04 * breathe);
+            pivot.rotation.set(actS[4] - par.y * 0.05 * breathe, 0, pose.roll + actS[3] - par.x * 0.04 * breathe);
             if (trident) {
                 trident.mesh.rotation.y = breathe * (0.14 * Math.sin(time * 0.35) + 0.3 * pose.fill * Math.sin(time * 0.22) + par.x * 0.18);
                 trident.mesh.updateMatrixWorld();
@@ -351,14 +420,14 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
                 trident.mesh.localToWorld(head);
                 const f = clamp01(1 - (time - flareAt) / 0.6);
                 trident.bronze.setFillProgress(pose.fill);
-                trident.bronze.glow = pose.glow + 2.2 * f + 1.6 * hovering;
+                trident.bronze.glow = pose.glow + Math.max(0, actS[5]) + 2.2 * f + 1.6 * hovering;
                 trident.bronze.uniforms.uBzRim.value = THREE.MathUtils.lerp(0.35, 0.8, clamp01(pose.key / 3));
                 // Caustics on the metal while it's near the surface.
                 trident.bronze.uniforms.uBzCaustic.value = 2.2 * clamp01((pose.key - 0.8) / 2.2) * lift;
                 trident.bronze.uniforms.uBzTime.value = time;
                 trident.bronze.material.envMapIntensity = THREE.MathUtils.lerp(0.2, 0.55, clamp01(pose.key / 3));
                 lamp.position.copy(head);
-                lamp.intensity = (pose.lamp + 60 * f) * (1 + 0.35 * hovering);
+                lamp.intensity = (pose.lamp + Math.max(0, actS[6]) + 60 * f) * (1 + 0.35 * hovering);
             }
 
             // The tablet only exists near its beat.
@@ -477,6 +546,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
         flare() {
             flareAt = performance.now() / 1000;
             if (trident) bubbles.burst(head, 40, 0.35);
+        },
+        finish(k) {
+            finishK = k;
         },
         hover(on) {
             hoverWant = on ? 1 : 0;
