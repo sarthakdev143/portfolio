@@ -108,18 +108,27 @@ export default function Intro() {
         // If the world is still preparing (a weak GPU) as the film nears its end, its last
         // push-in eases into slow motion until the world is ready (video plays off the main
         // thread, so it stays smooth), then runs on to the white at full speed.
+        // Speed changes go in two steps (one per time update), never a jump.
         let slowSince = 0;
+        const ease = (to: number) => {
+            const r = v.playbackRate;
+            v.playbackRate = r === to ? to : Math.abs(r - to) <= 0.45 ? to : 0.6;
+        };
         const onReady = () => {
-            if (!done.current) v.playbackRate = 1;
+            if (!done.current && v.playbackRate < 1) ease(1);
         };
         const onTime = () => {
             if (v.currentTime >= HANDOFF) return finish("played");
-            if (done.current || "v2Ready" in root.dataset) return;
+            if (done.current) return;
+            if ("v2Ready" in root.dataset) {
+                if (v.playbackRate < 1) ease(1);
+                return;
+            }
             if (v.currentTime >= SLOW_AT) {
                 const now = performance.now();
                 if (!slowSince) slowSince = now;
                 // At most SLOW_MAX ms of slow motion: then on, ready or not.
-                v.playbackRate = now - slowSince > SLOW_MAX ? 1 : v.playbackRate > 0.6 ? 0.6 : 0.3;
+                ease(now - slowSince > SLOW_MAX ? 1 : 0.3);
             }
         };
         window.addEventListener("v2:ready", onReady);
