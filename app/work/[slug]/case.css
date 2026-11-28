@@ -313,8 +313,11 @@ p.v2-case-body {
   translate: 8px 0;
 }
 
+/* Relative, not static: the privacy notes open upward from here. */
 .v2-case .v2-case-foot {
-  position: static;
+  position: relative;
+  top: auto;
+  left: auto;
   max-width: 1180px;
   padding-top: 0;
   opacity: 1;
