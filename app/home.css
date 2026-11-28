@@ -373,7 +373,7 @@ html[data-v2="live"] .v2-chrome {
   transform-origin: 0 60%;
   transform: translate3d(0, 118%, 0) rotate(2deg);
   opacity: 0;
-  transition: transform 440ms var(--leave), opacity 320ms var(--leave);
+  transition: transform 640ms var(--leave), opacity 480ms var(--leave);
   transition-delay: calc((1 - var(--l, 0)) * 50ms + var(--j, 0) * 12ms);
 }
 

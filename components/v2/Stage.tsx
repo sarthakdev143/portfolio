@@ -13,6 +13,11 @@ import type { SceneApi } from "./scene";
 import { HOLDS } from "./poses";
 
 const SETTLE_IDLE = 160; // ms without input before the scroll settles
+// One gesture moves one beat; the next can start only once the move has played and the
+// new beat's words have come in and can be read.
+const MOVE_DWELL = 1900; // ms after a move ends
+const MOVE_TIME = 2.7; // s for a move to the next beat
+const RISE_TIME = 4.2; // s for the rise from the last beat back to the surface
 
 type Beat = { el: HTMLElement; layer: HTMLElement | null; top: number; h: number; hold: number };
 
@@ -82,9 +87,108 @@ export default function Stage() {
             lastInput = performance.now();
             settling = false;
         };
-        window.addEventListener("wheel", onInput, { passive: true });
-        window.addEventListener("touchmove", onInput, { passive: true });
-        window.addEventListener("touchend", onInput, { passive: true });
+
+        // ── One gesture, one beat ──
+        // A wheel spin, a trackpad flick, a swipe or a key moves exactly one beat, and the
+        // page holds while the move plays and for a moment after arrival: a long flick or a
+        // fast wheel can no longer race past a beat before its words have been read.
+        let lockUntil = 0;
+        let tween = 0;
+        const locked = () => performance.now() < lockUntil;
+        // Review (?probe): every move and why, to check one gesture makes one move.
+        const moveLog: [number, string, number, number][] | null = /probe/.test(window.location.search) ? [] : null;
+        if (moveLog) (window as unknown as { __moves: typeof moveLog }).__moves = moveLog;
+        let why = "";
+        const moveTo = (target: number, dur: number) => {
+            moveLog?.push([Math.round(performance.now()), why || "?", Math.round(window.scrollY), Math.round(target)]);
+            why = "";
+            const lenis = getLenis() as unknown as { scrollTo: (t: number, o: object) => void } | null;
+            settling = true;
+            cancelAnimationFrame(tween);
+            // Lenis animates only while it's smoothing (wheel); on touch it ignores scrollTo,
+            // so there the move is a plain linear scroll (the camera path does the easing).
+            if (lenis && root.classList.contains("lenis-smooth")) lenis.scrollTo(target, { duration: dur, easing: (t: number) => t, force: true });
+            else {
+                const y0 = window.scrollY;
+                const t0 = performance.now();
+                const run = (now: number) => {
+                    const k = Math.min(1, (now - t0) / (dur * 1000));
+                    window.scrollTo(0, y0 + (target - y0) * k);
+                    if (k < 1) tween = requestAnimationFrame(run);
+                };
+                tween = requestAnimationFrame(run);
+            }
+            lockUntil = performance.now() + dur * 1000 + MOVE_DWELL;
+        };
+        const step = (d: 1 | -1) => {
+            const k = nearest(S);
+            if (d > 0 && k >= beats.length - 1) return moveTo(document.documentElement.scrollHeight - window.innerHeight, RISE_TIME);
+            if (d < 0 && k <= 0) return;
+            moveTo(holdMid(k + d), MOVE_TIME);
+        };
+        // Overlays that scroll themselves (the sheets, the terminal, the privacy notes).
+        const ownScroll = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('[aria-modal="true"], .term-paper, .foot-privacy-body');
+        const intercept = !reduce && !noSettle;
+        let lastWheel = 0;
+        let lastMag = 0;
+        let spent = false; // this gesture has already moved a beat (or arrived while locked)
+        let acc = 0;
+        const onWheel = (e: WheelEvent) => {
+            if (!intercept || ownScroll(e.target)) return;
+            if (document.querySelector('[aria-modal="true"]')) return;
+            e.preventDefault();
+            e.stopImmediatePropagation(); // the page itself never scrolls from the wheel: moves do
+            onInput();
+            const now = performance.now();
+            const mag = Math.abs(e.deltaY) * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1);
+            // A new gesture: after a pause, or a fresh push stronger than a fading tail.
+            if (now - lastWheel > 180 || mag > lastMag * 1.6 + 4) {
+                spent = false;
+                acc = 0;
+            }
+            lastWheel = now;
+            lastMag = mag;
+            if (!live || spent) return;
+            if (locked()) {
+                spent = true; // its inertia must not start a move once the hold ends
+                return;
+            }
+            acc += e.deltaY;
+            if (Math.abs(acc) < 12) return;
+            spent = true;
+            why = "wheel";
+            step(acc > 0 ? 1 : -1);
+        };
+        let touchY = 0;
+        let touchLast = 0;
+        let touching = false;
+        const onTouchStart = (e: TouchEvent) => {
+            if (!intercept || ownScroll(e.target)) return;
+            touchY = touchLast = e.touches[0]?.clientY ?? 0;
+            touching = true;
+        };
+        const onTouchMove = (e: TouchEvent) => {
+            if (!intercept || !touching) return;
+            touchLast = e.touches[0]?.clientY ?? touchLast;
+            if (e.cancelable) e.preventDefault();
+            onInput();
+        };
+        const onTouchEnd = () => {
+            if (!touching) return;
+            touching = false;
+            onInput();
+            const dy = touchY - touchLast; // the last move is where the finger left
+            if (!live || locked() || Math.abs(dy) < 36) return;
+            why = "touch";
+            step(dy > 0 ? 1 : -1);
+        };
+        // The browser must not start its own pan under a swipe (it would carry the page past
+        // a beat before a move could begin); the sheets and the terminal still scroll inside.
+        if (intercept) root.style.touchAction = "none";
+        window.addEventListener("wheel", onWheel, { passive: false, capture: true });
+        window.addEventListener("touchstart", onTouchStart, { passive: true, capture: true });
+        window.addEventListener("touchmove", onTouchMove, { passive: false, capture: true });
+        window.addEventListener("touchend", onTouchEnd, { passive: true, capture: true });
 
         // ── Intro: the world fades up from the dark, the trident breaks the surface,
         // then the words. (After the film, the same with white in place of the dark.)
@@ -144,22 +248,17 @@ export default function Stage() {
             if (dir === "down") target = pastPx >= 3 ? (last ? end : holdMid(k + 1)) : holdEnd(k);
             else target = leftPx >= 6 || last ? holdEnd(k) : holdMid(k + 1);
             const dist = Math.abs(target - S) / window.innerHeight;
-            const lenis = getLenis() as unknown as { scrollTo: (t: number, o: object) => void } | null;
-            settling = true;
             // The rise back to the surface is the longest move: give it room.
-            const dur = target === end ? 3.8 : Math.min(3.0, Math.max(2.4, 2.0 + 0.3 * dist));
-            if (lenis) lenis.scrollTo(target, { duration: dur, easing: (t: number) => t });
-            else window.scrollTo({ top: target, behavior: "smooth" });
+            const dur = target === end ? RISE_TIME : Math.min(MOVE_TIME, Math.max(1.2, 1.0 + 0.3 * dist));
+            why = "settle";
+            moveTo(target, dur);
         };
 
         // ── Keys: one beat at a time ──
         const go = (k: number) => {
             k = Math.max(0, Math.min(beats.length - 1, k));
-            const lenis = getLenis() as unknown as { scrollTo: (t: number, o: object) => void } | null;
             const steps = Math.abs(k - Math.round(uOf(S)));
-            settling = true;
-            if (lenis) lenis.scrollTo(holdMid(k), { duration: Math.min(3.8, 2.4 + 0.35 * Math.max(0, steps - 1)), easing: (t: number) => t });
-            else window.scrollTo({ top: holdMid(k), behavior: "smooth" });
+            moveTo(holdMid(k), Math.min(4.2, MOVE_TIME + 0.35 * Math.max(0, steps - 1)));
         };
         const onKey = (e: KeyboardEvent) => {
             if (reduce || !live) return;
@@ -175,9 +274,21 @@ export default function Stage() {
             if (to === null) return;
             e.preventDefault();
             onInput();
-            go(to);
+            if (locked()) return;
+            const k0 = nearest(S);
+            if (to === k0 + 1 || to === k0 - 1) step(to > k0 ? 1 : -1);
+            else go(to);
         };
         window.addEventListener("keydown", onKey);
+        // Chapter navigation (the dive line): { detail: { k } } moves to beat k, through the
+        // same hold as every other move.
+        const onGo = (e: Event) => {
+            const k = (e as CustomEvent<{ k: number }>).detail?.k;
+            if (!live || reduce || typeof k !== "number" || locked()) return;
+            if (k === nearest(S)) return;
+            go(k);
+        };
+        window.addEventListener("v2:go", onGo);
 
         // ── The trident is the way in: a button over it, one beat deeper ──
         const onHit = () => {
@@ -287,15 +398,16 @@ export default function Stage() {
             }
 
             // Settle once the visitor has let go inside a move between beats.
-            if (!reduce && !noSettle && live && !settling && now - lastInput > SETTLE_IDLE && Math.abs(step) < 0.0015 * window.innerHeight) settle();
+            if (!reduce && !noSettle && live && !settling && !locked() && now - lastInput > SETTLE_IDLE && Math.abs(step) < 0.0015 * window.innerHeight) settle();
             if (settling && Math.abs(S - Sm) < 1 && now - lastInput > SETTLE_IDLE + 1600) settling = false;
             const bottom = document.documentElement.scrollHeight - window.innerHeight;
             if (live && !reduce && bottom > 0 && Sm >= bottom - 2 && S >= bottom - 2) {
                 // The rise ends on beat 1's opening shot: land exactly there.
                 const top = beats[0].top + 1;
                 const lenis = getLenis() as unknown as { scrollTo: (t: number, o: object) => void } | null;
-                if (lenis) lenis.scrollTo(top, { immediate: true, force: true });
-                else window.scrollTo(0, top);
+                cancelAnimationFrame(tween);
+                lenis?.scrollTo(top, { immediate: true, force: true });
+                window.scrollTo(0, top); // (Lenis ignores scrollTo on touch)
                 S = Sm = lastY = top;
                 settling = false;
             }
@@ -342,10 +454,14 @@ export default function Stage() {
         return () => {
             disposed = true;
             cancelAnimationFrame(raf);
-            window.removeEventListener("wheel", onInput);
-            window.removeEventListener("touchmove", onInput);
-            window.removeEventListener("touchend", onInput);
+            cancelAnimationFrame(tween);
+            window.removeEventListener("wheel", onWheel, { capture: true });
+            root.style.touchAction = "";
+            window.removeEventListener("touchstart", onTouchStart, { capture: true });
+            window.removeEventListener("touchmove", onTouchMove, { capture: true });
+            window.removeEventListener("touchend", onTouchEnd, { capture: true });
             window.removeEventListener("keydown", onKey);
+            window.removeEventListener("v2:go", onGo);
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerdown", onMove);
             document.removeEventListener("pointerleave", onLeave);

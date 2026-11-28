@@ -43,7 +43,7 @@ export type Pose = {
 export const HOLDS: number[] = [0.3, 0.5, 0.55, 0.5, 0.5, 0.5, 0.5, 0.45];
 
 /** How long each beat's change plays by itself once you arrive (seconds). */
-export const AUTO = [0, 3.2, 3.6, 4.6, 4.2, 4.2, 4.6, 2.8];
+export const AUTO = [0, 4.3, 4.9, 6.4, 5.7, 5.7, 6.2, 3.8];
 
 type V3 = [number, number, number];
 type Shot = { cam: V3; look: V3; pos: V3; roll: number };
