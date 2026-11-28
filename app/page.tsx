@@ -1,190 +1,142 @@
-import Ocean from "@/components/ocean/Ocean";
-import Intro from "@/components/dive/Intro";
-import Header from "@/components/dive/Header";
-import HoldToDive from "@/components/dive/HoldToDive";
-import Carvings from "@/components/dive/Carvings";
-import Feature from "@/components/dive/Feature";
-import ContactPanel from "@/components/dive/ContactPanel";
-import { Bottles, JobList, MoreList } from "@/components/dive/Linked";
-import { FlyoverToy, ReelToy, ScoutToy, WardenToy } from "@/components/dive/Toys";
-import SiteFooter from "@/components/SiteFooter";
+// app/page.tsx
+// The home page: one dive. The opening film, then eight beats in one world: the canvas and
+// every line of text are fixed to the screen, and scrolling drives a timeline
+// (components/v2). The words are all here in the HTML, in reading order, for search
+// engines and screen readers; the detail lives on /about and /work/[slug].
+import Link from "next/link";
+import { SITE_CONFIG } from "@/lib/config";
+import { IBM_Plex_Mono, Instrument_Sans } from "next/font/google";
+import Stage from "@/components/v2/Stage";
+import { Statement } from "@/components/v2/Statement";
+import Contact from "@/components/v2/Contact";
+import Intro from "@/components/v2/Intro";
 import TerminalHost from "@/components/terminal/TerminalHost";
-import { DEPTHS } from "@/components/ocean/depth";
-import { ABOUT, CONTACT, EXPERIENCE_INTRO, FEATURED, HERO, JOBS, MERGED, MORE_WORK, PROJECTS_INTRO, PROOF_INTRO, SKILLS, type Featured } from "@/lib/dive";
 import { profilePageJsonLd, serializeJsonLd } from "@/lib/seo";
-import "./dive.css";
+import "./home.css";
 
-// One page, one dive. The ocean (components/ocean) is behind everything; each section
-// carries data-depth, the depth the camera holds while it's read. After the contact
-// section the camera rises back to the surface, where a copy of the opening waits, and
-// the page starts again from the top. Every word is in the HTML: crawlers, screen
-// readers and a visit without WebGL get the whole page.
-
-const TOYS: Record<Featured["id"], () => React.ReactNode> = {
-    "oss-scout": () => <ScoutToy />,
-    doomscroller: () => <ReelToy />,
-    unkneel: () => <FlyoverToy />,
-    toolwarden: () => <WardenToy />,
-};
-
-function HeroBody({ clone = false }: { clone?: boolean }) {
-    const Name = clone ? "p" : "h1";
-    return (
-        <div className="dv-hero-body">
-            <p className="dv-eyebrow">{HERO.role}</p>
-            <Name className="dv-name">{HERO.name}</Name>
-            <p className="dv-lede">{HERO.line}</p>
-            {!clone && (
-                <div className="dv-actions">
-                    <HoldToDive to="about" />
-                    <a href="#contact" className="dv-btn">
-                        Get in touch
-                    </a>
-                </div>
-            )}
-            {!clone && (
-                <p className="dv-hint dv-hero-hint" aria-hidden="true">
-                    Drag across the water
-                </p>
-            )}
-        </div>
-    );
-}
-
-/** The opening film (rendered by scripts/blender/intro.py on GitHub Actions; see .github/workflows). */
-const FILM = { webm: "/intro/intro.webm", mp4: "/intro/intro.mp4", poster: "/intro/intro-poster.jpg" };
+const sans = Instrument_Sans({ subsets: ["latin"], axes: ["wdth"], variable: "--v2-sans" });
+const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--v2-mono" });
 
 export default function Home() {
     return (
-        <>
-            <Intro film={FILM} />
+        <div className={`v2 ${sans.variable} ${mono.variable}`}>
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(profilePageJsonLd()) }} />
-            <Ocean />
-            <div className="dv-scrim" aria-hidden="true" />
-            <Header />
-            <main tabIndex={-1} className="dv">
-                <section id="top" className="dv-sec dv-hero" data-depth={DEPTHS.surface}>
-                    <HeroBody />
-                </section>
-
-                <section id="about" className="dv-sec dv-about" data-depth={DEPTHS.about} aria-labelledby="about-title">
-                    <div className="dv-col dv-shade dv-ruled">
-                        <h2 id="about-title" className="dv-title">
-                            {ABOUT.title}
-                        </h2>
-                        {ABOUT.lines.map((l, i) => (
-                            <p key={l} className={i === 0 ? "dv-about-lede" : "dv-body"}>
-                                {l}
-                            </p>
-                        ))}
-                    </div>
-                    <Carvings lines={ABOUT.inscriptions} />
-                </section>
-
-                <section id="projects" className="dv-sec dv-projects-intro" data-depth={DEPTHS.projects} aria-labelledby="projects-title">
-                    <div className="dv-opener">
-                        <p className="dv-ch-index">
-                            <span>Selected work</span>
-                            <i aria-hidden="true" />
-                            4 featured · 7 more
+            <Intro />
+            <Stage />
+            <header className="v2-chrome">
+                <a className="v2-mono v2-link" href="#top">
+                    Sarthak Parulekar
+                </a>
+                <nav className="v2-chrome-right" aria-label="Site">
+                    <Link className="v2-mono v2-link" href="/about">
+                        About
+                    </Link>
+                    <a className="v2-mono v2-link" href="#contact">
+                        Contact
+                    </a>
+                    <a className="v2-mono v2-link" href={SITE_CONFIG.resumePath} target="_blank" rel="noopener noreferrer">
+                        Résumé ↗
+                    </a>
+                </nav>
+            </header>
+            <main className="v2-track">
+                <section id="top" className="v2-beat" data-beat="0" data-hold="0.3" aria-labelledby="b1">
+                    <div className="v2-layer v2-layer-1" data-state="out" data-dir="down">
+                        <p className="v2-mono v2-label" data-decode>
+                            <b>01</b> — Full-stack &amp; AI engineer
                         </p>
-                        <h2 id="projects-title" className="dv-opener-title">
-                            <span>{PROJECTS_INTRO.title}</span>
-                        </h2>
-                        <div className="dv-opener-foot">
-                            <p className="dv-opener-line">{PROJECTS_INTRO.line}</p>
-                            <p className="dv-hint" aria-hidden="true">
-                                Move through the school of fish
-                            </p>
-                        </div>
+                        <Statement id="b1" as="h1" lead="Sarthak Parulekar." line="I build AI that works on its own." />
                     </div>
                 </section>
-
-                <section className="dv-sec dv-pair" data-depth={DEPTHS.pair1} aria-label="OSS-Scout and Doomscroller">
-                    <Feature p={FEATURED[0]} n={1} toy={TOYS[FEATURED[0].id]()} />
-                    <Feature p={FEATURED[1]} n={2} toy={TOYS[FEATURED[1].id]()} />
-                </section>
-
-                <section className="dv-sec dv-pair" data-depth={DEPTHS.pair2} aria-label="Unkneel and Toolwarden">
-                    <Feature p={FEATURED[2]} n={3} toy={TOYS[FEATURED[2].id]()} />
-                    <Feature p={FEATURED[3]} n={4} toy={TOYS[FEATURED[3].id]()} />
-                </section>
-
-                <section id="more" className="dv-sec dv-more-sec" data-depth={DEPTHS.more} aria-labelledby="more-title">
-                    <div className="dv-col dv-col-mid dv-shade">
-                        <div className="dv-head">
-                            <h2 id="more-title" className="dv-title">
-                                More work
-                            </h2>
-                            <span className="dv-count" aria-hidden="true">
-                                {String(MORE_WORK.length).padStart(2, "0")}
-                            </span>
-                        </div>
-                        <MoreList items={MORE_WORK} />
+                <section id="projects" className="v2-beat" data-beat="1" data-hold="0.5" aria-labelledby="b2">
+                    <div className="v2-layer v2-layer-2" data-state="out" data-dir="down">
+                        <p className="v2-mono v2-label" data-decode>
+                            <b>02</b> — Selected work
+                        </p>
+                        <Statement id="b2" as="h2" lead="Four things I built." line="Each does a job by itself." />
                     </div>
                 </section>
-
-                <section id="experience" className="dv-sec dv-exp" data-depth={DEPTHS.experience} aria-labelledby="exp-title">
-                    <div className="dv-col dv-col-mid dv-shade">
-                        <div className="dv-head">
-                            <h2 id="exp-title" className="dv-title">
-                                {EXPERIENCE_INTRO.title}
-                            </h2>
-                            <span className="dv-count" aria-hidden="true">
-                                {String(JOBS.length).padStart(2, "0")}
-                            </span>
-                        </div>
-                        <p className="dv-body">{EXPERIENCE_INTRO.line}</p>
-                        <JobList jobs={JOBS} />
-                        <h3 className="dv-subtitle">Skills</h3>
-                        <dl className="dv-skills">
-                            {SKILLS.map((s) => (
-                                <div key={s.group}>
-                                    <dt>{s.group}</dt>
-                                    <dd>{s.items.join(" · ")}</dd>
-                                </div>
-                            ))}
-                        </dl>
+                <section id="oss-scout" className="v2-beat" data-beat="2" data-hold="0.55" data-href="/work/oss-scout" data-hit="Open the OSS-Scout case study" aria-labelledby="b3">
+                    <div className="v2-layer v2-layer-3" data-state="out" data-dir="down">
+                        <p className="v2-mono v2-label" data-decode>
+                            <b>03</b> — AI agent · 6 PRs merged
+                        </p>
+                        <Statement id="b3" as="h2" lead="OSS-Scout." line="Finds a bug in open source, fixes it, sends the PR." />
+                        <p className="v2-links">
+                            <Link className="v2-mono v2-link" href="/work/oss-scout">
+                                Case study →
+                            </Link>
+                            <a className="v2-mono v2-link" href="https://github.com/sarthakdev143-lite/oss-scout" target="_blank" rel="noopener noreferrer">
+                                Source ↗
+                            </a>
+                        </p>
                     </div>
                 </section>
-
-                <section id="proof" className="dv-sec dv-proof-sec" data-depth={DEPTHS.proof} aria-labelledby="proof-title">
-                    <div className="dv-col dv-col-mid dv-shade">
-                        <h2 id="proof-title" className="dv-title">
-                            {PROOF_INTRO.title}
-                        </h2>
-                        <p className="dv-body">{PROOF_INTRO.line}</p>
-                        <ul className="dv-orgs" aria-label="Organisations">
-                            {[...new Map(MERGED.map((m) => [m.org, m])).values()].map((m) => (
-                                <li key={m.org}>
-                                    {/* eslint-disable-next-line @next/next/no-img-element -- a small org avatar */}
-                                    <img src={m.logo} alt="" width={56} height={56} loading="lazy" />
-                                    <span>{m.org}</span>
-                                </li>
-                            ))}
-                        </ul>
-                        <Bottles prs={MERGED} />
+                <section id="doomscroller" className="v2-beat" data-beat="3" data-hold="0.5" data-href="/work/doomscroller" data-hit="Open the Doomscroller case study" aria-labelledby="b4">
+                    <div className="v2-layer" data-state="out" data-dir="down">
+                        <p className="v2-mono v2-label" data-decode>
+                            <b>04</b> — Automation pipeline · 2 channels, 100k+ views
+                        </p>
+                        <Statement id="b4" as="h2" lead="Doomscroller." line="A Shorts channel that edits and posts itself." />
+                        <p className="v2-links">
+                            <Link className="v2-mono v2-link" href="/work/doomscroller">
+                                Case study →
+                            </Link>
+                            <a className="v2-mono v2-link" href="https://github.com/sarthakdev143-lite/doomscroller" target="_blank" rel="noopener noreferrer">
+                                Source ↗
+                            </a>
+                        </p>
                     </div>
                 </section>
-
-                <section id="contact" className="dv-sec dv-contact-sec" data-depth={DEPTHS.contact} aria-labelledby="contact-title">
-                    <div className="dv-col dv-col-contact dv-shade">
-                        <h2 id="contact-title" className="dv-title dv-title-xl">
-                            {CONTACT.title}
-                        </h2>
-                        <p className="dv-body">{CONTACT.line}</p>
-                        <ContactPanel />
+                <section id="unkneel" className="v2-beat" data-beat="4" data-hold="0.5" data-href="https://unkneel.pages.dev" data-hit="Play Unkneel (opens a new tab)" aria-labelledby="b5">
+                    <div className="v2-layer" data-state="out" data-dir="down">
+                        <p className="v2-mono v2-label" data-decode>
+                            <b>05</b> — Browser game · up to 12 players
+                        </p>
+                        <Statement id="b5" as="h2" lead="Unkneel." line="A 12-player shooter you join from a link." />
+                        <p className="v2-links">
+                            <a className="v2-mono v2-link" href="https://unkneel.pages.dev" target="_blank" rel="noopener noreferrer">
+                                Play it ↗
+                            </a>
+                        </p>
                     </div>
-                    <SiteFooter />
                 </section>
-
-                {/* The rise back up, and the surface again: the page loops to the top here. */}
-                <div id="ascent" className="dv-ascent" aria-hidden="true" />
-                <div className="dv-sec dv-hero dv-hero-clone" data-depth={DEPTHS.surface} aria-hidden="true" inert>
-                    <HeroBody clone />
-                </div>
+                <section id="toolwarden" className="v2-beat" data-beat="5" data-hold="0.5" data-href="https://github.com/sarthakdev143-lite/toolwarden" data-hit="Toolwarden on GitHub (opens a new tab)" aria-labelledby="b6">
+                    <div className="v2-layer" data-state="out" data-dir="down">
+                        <p className="v2-mono v2-label" data-decode>
+                            <b>06</b> — AI security · 617 tests
+                        </p>
+                        <Statement id="b6" as="h2" lead="Toolwarden." line="A firewall that stops AI tools turning on you." />
+                        <p className="v2-links">
+                            <a className="v2-mono v2-link" href="https://github.com/sarthakdev143-lite/toolwarden" target="_blank" rel="noopener noreferrer">
+                                Source ↗
+                            </a>
+                        </p>
+                    </div>
+                </section>
+                <section id="proof" className="v2-beat" data-beat="6" data-hold="0.5" aria-labelledby="b7">
+                    <div className="v2-layer" data-state="out" data-dir="down">
+                        <p className="v2-mono v2-label" data-decode>
+                            <b>07</b> — Open source
+                        </p>
+                        <Statement id="b7" as="h2" lead="Merged upstream." line="My code is in Apache, OWASP and Kornia." />
+                    </div>
+                </section>
+                <section id="contact" className="v2-beat" data-beat="7" data-hold="0.85" aria-labelledby="b8">
+                    <div className="v2-layer" data-state="out" data-dir="down">
+                        <p className="v2-mono v2-label" data-decode>
+                            <b>08</b> — Contact
+                        </p>
+                        <Statement id="b8" as="h2" lead="Let’s build something" line="that runs itself." />
+                        <Contact />
+                    </div>
+                </section>
             </main>
             <TerminalHost />
-        </>
+            <p className="v2-cue v2-mono" aria-hidden="true">
+                <span>Scroll</span>
+                <i />
+            </p>
+        </div>
     );
 }

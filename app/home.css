@@ -47,6 +47,17 @@ html:has(.v2) .grain {
   height: 240vh; /* 132vh hold (the crack seals) + 108vh travel */
 }
 
+.v2-beat[data-beat="3"],
+.v2-beat[data-beat="4"],
+.v2-beat[data-beat="5"],
+.v2-beat[data-beat="6"] {
+  height: 240vh; /* 120vh hold (its change) + 120vh travel */
+}
+
+.v2-beat[data-beat="7"] {
+  height: 170vh; /* the seabed: the strike, then the words to stay */
+}
+
 /* A beat's links: they arrive after the words. */
 .v2-links {
   display: flex;
@@ -290,6 +301,244 @@ html[data-v2-cue] .v2-cue {
   outline-offset: 4px;
 }
 
+/* ── Contact: the address, two ways to write, the links ── */
+
+.v2-contact {
+  margin-top: 26px;
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  transition: opacity 240ms var(--in), transform 240ms var(--in);
+}
+
+.v2-layer[data-state="in"] .v2-contact {
+  opacity: 1;
+  transform: none;
+  transition: opacity 600ms var(--out) 600ms, transform 800ms var(--out) 600ms;
+}
+
+.v2-mail {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0 0 22px;
+}
+
+.v2-mail a {
+  font-size: clamp(1.25rem, 0.9rem + 1.3vw, 2rem);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-decoration: none;
+  background: linear-gradient(var(--gold), var(--gold)) 0 100% / 0 1px no-repeat;
+  transition: background-size 600ms var(--out);
+}
+
+.v2-mail a:hover,
+.v2-mail a:focus-visible {
+  background-size: 100% 1px;
+}
+
+.v2-copy,
+.v2-close {
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.v2-copy {
+  color: var(--ink-dim);
+}
+
+.v2-copy:hover,
+.v2-copy:focus-visible {
+  color: var(--ink);
+}
+
+.v2-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+/* The two ways to write: quiet outlined pills that fill with gold. */
+.v2-act {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 15px 24px;
+  border: 1px solid rgb(255 196 118 / 0.6);
+  border-radius: 999px;
+  background: rgb(2 8 11 / 0.5);
+  color: var(--ink);
+  font-family: var(--v2-mono), ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 420ms var(--out), border-color 420ms var(--out);
+}
+
+.v2-act::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--gold);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 520ms var(--out);
+}
+
+.v2-act:hover,
+.v2-act:focus-visible {
+  color: #1b1204;
+  border-color: var(--gold);
+}
+
+.v2-act:hover::before,
+.v2-act:focus-visible::before {
+  transform: none;
+}
+
+.v2-act-quiet {
+  border-color: rgb(234 242 239 / 0.28);
+}
+
+.v2-links-contact {
+  margin-top: 22px;
+}
+
+/* ── The panel for the forms ── */
+
+.v2-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 58;
+  background: rgb(1 5 8 / 0.62);
+  animation: v2-fade 420ms var(--out) both;
+}
+
+.v2-sheet {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 59;
+  width: min(560px, 100vw);
+  padding: clamp(22px, 3vw, 44px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #03090c;
+  border-left: 1px solid rgb(234 242 239 / 0.1);
+  box-shadow: -40px 0 90px rgb(0 4 8 / 0.6);
+  color: var(--ink);
+  animation: v2-slide 640ms var(--out) both;
+}
+
+.v2-sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+}
+
+@keyframes v2-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes v2-slide {
+  from {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+html[data-sheet] {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+html[data-sheet] .v2-chrome {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── The opening film ── */
+
+.v2-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: #02080b;
+}
+
+.v2-intro-film {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 500ms var(--soft);
+}
+
+.v2-intro[data-phase="film"] .v2-intro-film {
+  opacity: 1;
+}
+
+/* The film ends in light; the white then lifts off the live world. */
+.v2-intro-white {
+  position: absolute;
+  inset: 0;
+  background: #eef8f6;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.v2-intro[data-phase="white"] {
+  background: transparent;
+}
+
+.v2-intro[data-phase="white"] .v2-intro-film {
+  display: none;
+}
+
+.v2-intro[data-phase="white"] .v2-intro-white {
+  animation: v2-white 1200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes v2-white {
+  0%,
+  10% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.v2-intro-skip {
+  position: absolute;
+  right: var(--m);
+  bottom: 28px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  opacity: 0;
+  animation: v2-fade-in 600ms var(--soft) 1000ms forwards;
+}
+
+@keyframes v2-fade-in {
+  to {
+    opacity: 1;
+  }
+}
+
 /* ── Phones ── */
 
 @media (max-width: 760px) {
@@ -318,8 +567,16 @@ html[data-v2-cue] .v2-cue {
     height: 220svh;
   }
 
-  .v2-beat[data-beat="2"] {
+  .v2-beat[data-beat="2"],
+  .v2-beat[data-beat="3"],
+  .v2-beat[data-beat="4"],
+  .v2-beat[data-beat="5"],
+  .v2-beat[data-beat="6"] {
     height: 220svh;
+  }
+
+  .v2-beat[data-beat="7"] {
+    height: 160svh;
   }
 }
 

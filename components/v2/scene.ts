@@ -8,8 +8,13 @@ import { PostPipeline } from "@/components/stage/post";
 import { MarineSnow } from "@/components/stage/snow";
 import { createUnderwaterEnvironment, loadTrident } from "@/components/stage/bronze";
 import { createSurface } from "./surface";
-import { poseAt, TABLET_AT, type Pose } from "./poses";
-import { createTablet } from "./beats/tablet";
+import { AT, poseAt, type Pose } from "./poses";
+import { createTablet, type BeatObject } from "./beats/tablet";
+import { createSeabed } from "./beats/seabed";
+import { createReel } from "./beats/reel";
+import { createArena } from "./beats/arena";
+import { createWarden } from "./beats/warden";
+import { createProof } from "./beats/proof";
 
 /** The timeline is authored at the trident's own size (19.55 tall); the stage modules are
  *  tuned for a 6-unit hero. One factor maps one onto the other. */
@@ -76,10 +81,20 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     let trident: Awaited<ReturnType<typeof loadTrident>> | null = null;
     const headLocal = new THREE.Vector3(); // the middle of the prongs, in the mesh's own space
     const env = createUnderwaterEnvironment(renderer);
-    // Beat 3's tablet.
-    const tablet = createTablet(water, env?.texture ?? null);
-    tablet.group.position.set(...TABLET_AT).multiplyScalar(K);
-    scene.add(tablet.group);
+    // Each beat's object, where it hangs, and how big its click target is.
+    const envTex = env?.texture ?? null;
+    const objects: { k: number; obj: BeatObject; size: number }[] = [];
+    const place = (k: number, obj: BeatObject, at: [number, number, number], size: number) => {
+        obj.group.position.set(...at).multiplyScalar(K);
+        scene.add(obj.group);
+        objects.push({ k, obj, size });
+    };
+    place(2, createTablet(water, envTex), AT.tablet, 2.2);
+    place(3, createReel(water, envTex), AT.reel, 2.0);
+    place(4, createArena(water, envTex), AT.arena, 2.3);
+    place(5, createWarden(water, envTex), AT.warden, 1.4);
+    place(6, createProof(water, envTex), AT.proof, 2.2);
+    place(7, createSeabed(water, envTex), AT.seabed, 1.5);
 
     let markReady: () => void = () => {};
     const ready = new Promise<void>((r) => (markReady = r));
@@ -88,12 +103,31 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
         pivot.add(t.mesh);
         const bb = t.mesh.geometry.boundingBox!;
         headLocal.set(0, bb.max.y - 2.6, 0);
-        // Compile everything before the first frame that shows it (no hitch mid-opening).
+        // Prepare every beat's object now, in the dark, so none of them hitches the dive when
+        // it first comes into view: draw one unexposed frame with all of them shown and
+        // nothing culled (programs compile, textures upload).
+        const culled: THREE.Object3D[] = [];
+        for (const { obj } of objects) {
+            obj.group.visible = true;
+            obj.update(0.5, 0);
+        }
+        scene.traverse((o) => {
+            if (o.frustumCulled) {
+                culled.push(o);
+                o.frustumCulled = false;
+            }
+        });
         renderer.compile(scene, camera);
+        post.set({ exposure: 0 });
+        post.render(scene, camera);
+        for (const o of culled) o.frustumCulled = true;
         window.setTimeout(() => markReady(), 700);
     }).catch(() => markReady());
 
     const pose: Pose = poseAt(0);
+    // Review mode (?still): the slowest update each beat's object has taken, for profiling.
+    const probe: number[] | null = typeof window !== "undefined" && window.location.search.includes("still") ? [] : null;
+    if (probe) (window as unknown as { __probe: number[] }).__probe = probe;
     const look = new THREE.Vector3();
     const par = new THREE.Vector2(); // pointer parallax, damped
     let flareAt = -10;
@@ -144,9 +178,20 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             if (camera.aspect < 0.8) {
                 const hfov = THREE.MathUtils.degToRad(pose.fov + 4);
                 fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hfov / 2) / camera.aspect));
-                // Aim at the head (in the deep the roll swings it off the shaft's line).
+                // A narrow screen can't hold the object and the trident apart: aim between
+                // them (or at the head where a beat has no object), blending beat to beat.
                 const hx = trident ? head.x : pose.pos.x * K;
-                look.x = THREE.MathUtils.lerp(look.x, hx - 0.3, 0.8);
+                let sum = 0, wsum = 0;
+                for (let k = 0; k < 8; k++) {
+                    const w = Math.exp(-Math.pow((u - (k + 0.15)) / 0.5, 2));
+                    if (w < 1e-3) continue;
+                    const o = objects.find((x) => x.k === k);
+                    const x = o ? o.obj.group.position.x * 0.62 + hx * 0.38 : hx;
+                    sum += x * w;
+                    wsum += w;
+                }
+                const aim = wsum > 0 ? sum / wsum : hx;
+                look.x = THREE.MathUtils.lerp(look.x, aim - 0.2, 0.85);
                 look.y -= 0.9;
             }
             look.x += par.x * 0.28;
@@ -176,8 +221,14 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             }
 
             // The tablet only exists near its beat.
-            tablet.group.visible = u > 1.4 && u < 3.6;
-            if (tablet.group.visible) tablet.update(pose.heal, time);
+            // Each beat's object only exists near its beat; its change follows the scroll.
+            for (const { k, obj } of objects) {
+                obj.group.visible = pose.near[k] > 0;
+                if (!obj.group.visible) continue;
+                const t0 = performance.now();
+                obj.update(pose.prog[k], time);
+                if (probe) probe[k] = Math.max(probe[k] ?? 0, performance.now() - t0);
+            }
 
             key.intensity = pose.key * 0.5 * lift;
             soft.intensity = pose.soft * 1.6 * lift;
@@ -204,11 +255,12 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             camera.updateProjectionMatrix();
         },
         focusRect(k) {
-            // Beats 1–2: the trident's head. Beat 3: the tablet.
+            // A beat's object if it has one, otherwise the trident's head.
             let size = 0.9;
-            if (k === 2) {
-                tablet.focus(tmp);
-                size = 2.2;
+            const o = objects.find((x) => x.k === k);
+            if (o) {
+                o.obj.focus(tmp);
+                size = o.size;
             } else if (trident) tmp.copy(head);
             else return null;
             const dist = camera.position.distanceTo(tmp);
@@ -224,7 +276,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
         },
         dispose() {
             trident?.dispose();
-            tablet.dispose();
+            for (const { obj } of objects) obj.dispose();
             env?.dispose();
             surface.dispose();
             snow.dispose();

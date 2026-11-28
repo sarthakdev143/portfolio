@@ -1,0 +1,131 @@
+/* The About page: the dive's type and palette, as a quiet document. */
+
+.v2-about {
+  min-height: 100vh;
+  padding: 0 var(--m) 18vh;
+}
+
+.v2-about-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 26px 0;
+}
+
+.v2-about-main {
+  display: grid;
+  gap: 12vh;
+  max-width: 760px;
+  margin-top: 10vh;
+}
+
+.v2-about-kicker {
+  margin: 0 0 22px;
+  font-size: 11px;
+  color: var(--gold);
+}
+
+.v2-about-title {
+  margin: 0 0 28px;
+  font-weight: 500;
+  font-size: clamp(2.4rem, 1.6rem + 3.4vw, 4.5rem);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+}
+
+.v2-about-lede {
+  margin: 0 0 18px;
+  max-width: 34em;
+  font-size: clamp(1.05rem, 0.95rem + 0.4vw, 1.3rem);
+  line-height: 1.6;
+  color: rgb(234 242 239 / 0.86);
+}
+
+.v2-about-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v2-about-list li {
+  padding: 22px 0;
+  border-top: 1px solid rgb(234 242 239 / 0.1);
+}
+
+.v2-about-list li:last-child {
+  border-bottom: 1px solid rgb(234 242 239 / 0.1);
+}
+
+.v2-about-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+}
+
+.v2-about-row b {
+  font-weight: 600;
+}
+
+.v2-about-row span {
+  color: var(--ink-dim);
+}
+
+.v2-about-row time,
+.v2-about-row .v2-mono {
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.v2-about-body {
+  margin: 0;
+  max-width: 40em;
+  line-height: 1.6;
+  color: rgb(234 242 239 / 0.78);
+}
+
+.v2-about a {
+  color: inherit;
+  text-decoration-color: rgb(255 196 118 / 0.5);
+  text-underline-offset: 3px;
+}
+
+.v2-about a:hover,
+.v2-about a:focus-visible {
+  text-decoration-color: var(--gold);
+}
+
+.v2-about-skills {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+}
+
+.v2-about-skills div {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 16px;
+}
+
+.v2-about-skills dt {
+  font-size: 11px;
+  padding-top: 4px;
+}
+
+.v2-about-skills dd {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.v2-about-end {
+  font-size: clamp(1.25rem, 0.9rem + 1.3vw, 2rem);
+}
+
+@media (max-width: 760px) {
+  .v2-about-skills div {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

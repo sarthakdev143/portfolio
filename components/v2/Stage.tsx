@@ -52,7 +52,9 @@ export default function Stage() {
             for (let k = beats.length - 1; k >= 0; k--) if (y >= beats[k].top) return k + Math.min(1.6, (y - beats[k].top) / beats[k].h);
             return 0;
         };
-        const holdMid = (k: number) => beats[k].top + beats[k].h * beats[k].hold * 0.5;
+        // Where the scroll settles on a beat: just inside its hold, so its change is still to
+        // come and the visitor scrolls it through.
+        const holdMid = (k: number) => beats[k].top + beats[k].h * beats[k].hold * (k === 0 ? 0.3 : 0.08);
         /** The beat whose hold is nearest a scroll position. */
         const nearest = (y: number) => {
             let best = 0;
@@ -170,7 +172,8 @@ export default function Stage() {
             const k = nearest(S);
             const href = beats[k]?.el.dataset.href;
             if (href) {
-                window.location.href = href;
+                if (href.startsWith("http")) window.open(href, "_blank", "noopener");
+                else window.location.href = href;
                 return;
             }
             scene?.flare();
@@ -269,7 +272,13 @@ export default function Stage() {
             scene = createScene(canvas, { reduce });
             scene.resize(window.innerWidth, window.innerHeight);
             raf = requestAnimationFrame(frame);
-            void scene.ready.then(() => {
+            // The world's opening starts when it's ready and (if the film is playing) once
+            // the film hands over.
+            const filmDone = new Promise<void>((res) => {
+                if (root.dataset.v2Film !== "playing") return res();
+                window.addEventListener("v2:handoff", () => res(), { once: true });
+            });
+            void Promise.all([scene.ready, filmDone]).then(() => {
                 if (!disposed) t0 = performance.now();
             });
         });
