@@ -17,6 +17,14 @@
 // The film's gold therefore ran nearer the ridges. `flutePhase` 0 reproduces the film;
 // TRIDENT_REFERENCE.valleyPhase (2.66) puts the gold in the modelled valleys. It is a
 // uniform, so either can be chosen live.
+//
+// Crafted detail. public/ocean/trident-detail.glb is the same mesh as trident.glb with a
+// proper UV unwrap, and two maps baked against it on GitHub Actions
+// (scripts/blender/trident_detail.py, with the relief itself in trident_art.py): a
+// tangent-space normal map carrying the engraving, chasing and hammer work, and a masks
+// texture (R occlusion, G engraved recesses, B worn edges). loadTrident() uses them when
+// they load and falls back to the plain trident when they don't; the masks darken and
+// roughen the cuts, draw the verdigris into them and polish the edges.
 import * as THREE from "three";
 import { createWaterUniforms, injectAt, injectWaterFog, withDefaults, type WaterColor, type WaterUniforms } from "./water";
 
@@ -61,6 +69,14 @@ export type BronzeOptions = {
     line: readonly [number, number];
     /** A soft gold glow along the silhouette once whole (the film's edge glow). */
     rim: number;
+    /** Strength of the detail normal map (1 as baked; 0 flattens the relief). */
+    normalScale: number;
+    /** How much the baked occlusion shades what the metal reflects (aoMapIntensity). */
+    occlusion: number;
+    /** How much the engraved recesses darken and roughen the metal and gather verdigris. */
+    recess: number;
+    /** How much the worn edges and crowns brighten and smooth. */
+    polish: number;
     envMap: THREE.Texture | null;
     envMapIntensity: number;
     side: THREE.Side;
@@ -83,9 +99,19 @@ export const BRONZE_DEFAULTS: Readonly<Omit<BronzeOptions, "water">> = {
     flutePhase: 0,
     line: [0.62, 0.96],
     rim: 0,
+    normalScale: 1,
+    occlusion: 1,
+    recess: 1,
+    polish: 1,
     envMap: null,
     envMapIntensity: 1,
     side: THREE.FrontSide,
+};
+
+/** The detail maps' textures (see Bronze.setDetail). */
+export type BronzeDetailMaps = {
+    normalMap: THREE.Texture | null;
+    masks: THREE.Texture | null;
 };
 
 export type BronzeUniforms = {
@@ -106,6 +132,8 @@ export type BronzeUniforms = {
     /** Caustics from the surface crawling over the metal (0 deep down). */
     uBzCaustic: { value: number };
     uBzTime: { value: number };
+    /** x: recess, y: polish (the masks' strengths). */
+    uBzDetail: { value: THREE.Vector2 };
 };
 
 const VERT_DECLS = /* glsl */ `
@@ -149,6 +177,7 @@ uniform float uBzFlutePhase;
 uniform vec2 uBzLine;
 uniform float uBzRim;
 uniform vec3 uBzShaft; // x: radius, y: lowest, z: highest (reference units)
+uniform vec2 uBzDetail; // x: recess, y: polish
 varying vec3 vBzRef;
 varying vec3 vBzObjN;
 varying float vBzCavity;
@@ -179,10 +208,22 @@ float bzAng = atan(-bzP.z, bzP.x);
 float bzOnShaft = (1.0 - smoothstep(uBzShaft.x - 0.03, uBzShaft.x, bzR))
                 * smoothstep(uBzShaft.y - 0.1, uBzShaft.y + 0.1, bzP.y)
                 * (1.0 - smoothstep(uBzShaft.z - 0.1, uBzShaft.z + 0.1, bzP.y));
-// Verdigris settles where water stands still: the mesh's creases (aCavity) and the
+// The baked masks (scripts/blender/trident_detail.py), read through three's own aoMap
+// slot: r occlusion (1 open), g engraved recesses, b worn edges and crowns.
+float bzCavity = vBzCavity;
+float bzRecess = 0.0;
+float bzEdge = 0.0;
+#if defined( BZ_DETAIL ) && defined( USE_AOMAP )
+vec3 bzMap = texture2D(aoMap, vAoMapUv).rgb;
+// Where one part crowds another the occlusion is deep: the same hollows aCavity finds.
+bzCavity = max(bzCavity, smoothstep(0.9, 0.4, bzMap.r));
+bzRecess = bzMap.g * uBzDetail.x;
+bzEdge = bzMap.b * uBzDetail.y;
+#endif
+// Verdigris settles where water stands still: the hollows, the engraved cuts and the
 // modelled flute valleys, then spreads in noisy patches as uBzPatina rises.
 float bzValley = smoothstep(0.2, 0.9, cos(8.0 * bzAng + 1.4 * bzP.y + ${TRIDENT_REFERENCE.valleyPhase.toFixed(4)})) * bzOnShaft;
-float bzHollow = clamp(vBzCavity + bzValley * 0.5, 0.0, 1.0);
+float bzHollow = clamp(bzCavity + bzValley * 0.5 + bzRecess * 0.8, 0.0, 1.0);
 float bzLo = mix(0.82, 0.38, uBzPatina);
 float bzPatina = smoothstep(bzLo, bzLo + 0.16, bzField + bzHollow * 0.4) * step(0.001, uBzPatina);
 // The gold: the film's lines, antialiased by the cosine's own screen derivative (the
@@ -197,14 +238,19 @@ float bzFilled = 1.0 - smoothstep(uFill - 0.15, uFill + 0.15, bzP.y);
 float bzFront = exp(-(uFill - bzP.y) * (uFill - bzP.y) * 6.0);
 // Healed metal: where the gold runs, the verdigris is gone.
 bzPatina *= 1.0 - bzLit * bzFilled * step(0.001, uGlow);
-diffuseColor.rgb = mix(diffuseColor.rgb * (0.88 + 0.24 * bzN3), uBzPatinaColor, bzPatina);`;
+diffuseColor.rgb = mix(diffuseColor.rgb * (0.88 + 0.24 * bzN3), uBzPatinaColor, bzPatina);
+// Grime darkens the cuts (the metal's reflectance, so they read in what it reflects);
+// handling brightens the exposed edges.
+diffuseColor.rgb *= (1.0 - 0.5 * bzRecess) * (1.0 + 0.25 * bzEdge * (1.0 - bzPatina));`;
 
-const FRAG_ROUGHNESS = "roughnessFactor = mix(roughnessFactor * (0.85 + 0.3 * bzN2), uBzPatinaRough, bzPatina);";
+const FRAG_ROUGHNESS = /* glsl */ `roughnessFactor = mix(roughnessFactor * (0.85 + 0.3 * bzN2), uBzPatinaRough, bzPatina);
+roughnessFactor = clamp(roughnessFactor + 0.22 * bzRecess - 0.1 * bzEdge, 0.05, 1.0);`;
 const FRAG_METALNESS = "metalnessFactor = mix(metalnessFactor, uBzPatinaMetal, bzPatina);";
 const FRAG_EMISSIVE = /* glsl */ `
 // A brighter band rides the front as the fill climbs.
 totalEmissiveRadiance += uBzGold * (uGlow * bzLit * (bzFilled + 1.5 * bzFront));
-totalEmissiveRadiance += uBzGold * (uBzRim * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0));
+// The rim follows the cast form, not the engraving, so the outline glow stays smooth.
+totalEmissiveRadiance += uBzGold * (uBzRim * pow(1.0 - abs(dot(nonPerturbedNormal, normalize(vViewPosition))), 3.0));
 // Near the surface, light through the waves crawls over the metal (strongest on what
 // faces up, still there on the sides).
 if (uBzCaustic > 0.001) {
@@ -221,6 +267,7 @@ function color(c: WaterColor | THREE.ColorRepresentation) {
 export class Bronze {
     readonly material: THREE.MeshStandardMaterial;
     readonly uniforms: BronzeUniforms;
+    private normalStrength = 1;
 
     constructor(options: Partial<BronzeOptions> = {}) {
         const o = withDefaults<BronzeOptions>(BRONZE_DEFAULTS, options);
@@ -242,6 +289,7 @@ export class Bronze {
             uBzRefInvUnit: { value: 1 },
             uBzCaustic: { value: 0 },
             uBzTime: { value: 0 },
+            uBzDetail: { value: new THREE.Vector2(o.recess, o.polish) },
         };
         this.material = new THREE.MeshStandardMaterial({
             color: o.color,
@@ -250,7 +298,9 @@ export class Bronze {
             envMap: o.envMap,
             envMapIntensity: o.envMapIntensity,
             side: o.side,
+            aoMapIntensity: o.occlusion,
         });
+        this.normalStrength = o.normalScale;
         this.material.name = "stage-bronze";
         const u = this.uniforms;
         this.material.onBeforeCompile = (shader) => {
@@ -279,7 +329,38 @@ vBzCavity = 0.0;
             f = injectAt(f, "#include <emissivemap_fragment>", FRAG_EMISSIVE);
             shader.fragmentShader = f;
         };
-        this.material.customProgramCacheKey = () => "stage-bronze-1";
+        this.material.customProgramCacheKey = () => "stage-bronze-2";
+    }
+
+    /**
+     * Puts the baked detail on: the normal map (tangent space, OpenGL convention) and the
+     * masks (R occlusion, G recesses, B edges, sampled in the aoMap slot). They need the
+     * UVs they were baked against (public/ocean/trident-detail.glb's), loaded with flipY
+     * false as glTF textures are. null takes either off. Recompiles the program once.
+     */
+    setDetail({ normalMap, masks }: BronzeDetailMaps): this {
+        const m = this.material;
+        m.normalMap = normalMap;
+        m.aoMap = masks;
+        this.normalScale = this.normalStrength;
+        const defines = (m.defines ??= {});
+        if (masks) defines.BZ_DETAIL = "";
+        else delete defines.BZ_DETAIL;
+        m.needsUpdate = true;
+        return this;
+    }
+
+    /**
+     * Strength of the detail normal map. Its y is stored negated: the GLB carries no
+     * tangents, so three builds the tangent frame from the glTF UVs, whose v runs opposite
+     * to Blender's, the way the map was baked (GLTFLoader flips it the same way).
+     */
+    get normalScale() {
+        return this.normalStrength;
+    }
+    set normalScale(s: number) {
+        this.normalStrength = s;
+        this.material.normalScale.set(s, -s);
     }
 
     /**
@@ -336,7 +417,7 @@ vBzCavity = 0.0;
         this.material.needsUpdate = true;
     }
 
-    /** Frees the material (not the env map: it is usually shared; dispose it yourself). */
+    /** Frees the material (not the env map, nor the detail maps: dispose those yourself). */
     dispose() {
         this.material.dispose();
     }
@@ -581,9 +662,45 @@ export function createUnderwaterEnvironment(renderer: THREE.WebGLRenderer, optio
 
 // ── The trident ──────────────────────────────────────────────────────────────────────
 
+/** A map's file, or several to try in order (the first that loads is used); null for none. */
+export type DetailMapSource = string | readonly string[] | null;
+
+/** The crafted trident: a GLB and the maps baked against its UVs. */
+export type TridentDetail = {
+    url: string;
+    /** Tangent-space normal map (OpenGL convention, +Y up). */
+    normalMap: DetailMapSource;
+    /** R occlusion, G engraved recesses, B worn edges. */
+    masks: DetailMapSource;
+};
+
+/**
+ * Baked by scripts/blender/trident_detail.py (1024 px maps). AVIF first: it keeps all
+ * three channels at full resolution (4:4:4), where WebP halves two of them, which costs a
+ * normal map about half its detail (a 5.7 deg median error against 1.4 deg, measured as
+ * three reads them). The WebP copies are for browsers without AVIF.
+ */
+export const TRIDENT_DETAIL: Readonly<TridentDetail> = {
+    url: "/ocean/trident-detail.glb",
+    normalMap: ["/ocean/trident-normal.avif", "/ocean/trident-normal.webp"],
+    masks: ["/ocean/trident-masks.avif", "/ocean/trident-masks.webp"],
+};
+
+/** The plain trident: the same mesh without usable UVs, shaded by the bronze alone. */
+export const TRIDENT_PLAIN_URL = "/ocean/trident.glb";
+
 export type TridentOptions = Partial<BronzeOptions> & {
+    /**
+     * A mesh to load as it is, without detail maps (unless `detail` is also given). Also
+     * the fallback when the detailed GLB fails to load. Default TRIDENT_PLAIN_URL.
+     */
     url?: string;
-    /** Bake aCavity for the hollows (default true; ~0.1-0.2 s of CPU, once at load). */
+    /** The crafted version to try first. Default TRIDENT_DETAIL, unless `url` is given; null for none. */
+    detail?: TridentDetail | null;
+    /**
+     * Bake aCavity for the hollows (~0.1-0.2 s of CPU, once at load). Default: only when
+     * there is no masks texture, whose occlusion already finds them.
+     */
     cavity?: boolean;
     /**
      * World height to scale the trident to. Default 6: the water, snow and shaft defaults
@@ -596,31 +713,109 @@ export type TridentOptions = Partial<BronzeOptions> & {
 };
 
 /**
+ * Whether image bitmaps can be trusted here: they decode off the main thread, so the
+ * upload is a copy rather than a decode in the middle of a frame. GLTFLoader's own test
+ * (older Safari and Firefox ignore the options that keep data images untouched).
+ */
+function bitmapsWork() {
+    if (typeof createImageBitmap === "undefined") return false;
+    if (typeof navigator === "undefined") return true;
+    const ua = navigator.userAgent;
+    const safari = /^((?!chrome|android).)*safari/i.test(ua) ? parseInt(ua.match(/Version\/(\d+)/)?.[1] ?? "-1", 10) : -1;
+    const firefox = ua.includes("Firefox") ? parseInt(ua.match(/Firefox\/(\d+)\./)?.[1] ?? "-1", 10) : -1;
+    return !(safari >= 0 && safari < 17) && !(firefox >= 0 && firefox < 98);
+}
+
+/**
+ * Loads a detail map as data, oriented as glTF textures are (flipY false, which is also
+ * how an image bitmap comes): the first of its files that loads and decodes, or null.
+ */
+async function loadDetailMap(source: DetailMapSource): Promise<THREE.Texture | null> {
+    const urls = source === null ? [] : typeof source === "string" ? [source] : source;
+    for (const url of urls) {
+        try {
+            const t = bitmapsWork() ? new THREE.Texture(await new THREE.ImageBitmapLoader().loadAsync(url)) : await new THREE.TextureLoader().loadAsync(url);
+            t.flipY = false;
+            t.colorSpace = THREE.NoColorSpace;
+            // Kept sharp on the shaft, which the camera often sees at a grazing angle.
+            t.anisotropy = 4;
+            t.needsUpdate = true;
+            return t;
+        } catch (err) {
+            console.warn(`[stage] trident detail map ${url} did not load`, err);
+        }
+    }
+    return null;
+}
+
+/** Frees a detail map, and its image bitmap (which the garbage collector does not). */
+function disposeDetailMap(t: THREE.Texture | null) {
+    if (!t) return;
+    t.dispose();
+    const image: unknown = t.image;
+    if (typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap) image.close();
+}
+
+/**
  * Loads the trident GLB (one mesh) and dresses it in bronze, fitted to its bounds,
- * standing upright and centred on the origin at `height` units tall. The loader is
- * imported on demand, so pulling in Bronze alone stays light.
+ * standing upright and centred on the origin at `height` units tall. By default the
+ * crafted version (TRIDENT_DETAIL): its GLB and maps load together and the promise
+ * resolves with everything in place, so nothing recompiles later; a map that fails is
+ * left off, and if the detailed GLB itself fails the plain one is used, without maps.
+ * The loader is imported on demand, so pulling in Bronze alone stays light.
  */
 export async function loadTrident(options: TridentOptions = {}): Promise<{ mesh: THREE.Mesh; bronze: Bronze; dispose(): void }> {
-    const { url = "/ocean/trident.glb", cavity = true, height = 6, ...bronzeOptions } = options;
+    const { url, detail: detailOption, cavity, height = 6, ...bronzeOptions } = options;
+    const detail = detailOption !== undefined ? detailOption : url ? null : TRIDENT_DETAIL;
+    const plainUrl = url ?? TRIDENT_PLAIN_URL;
     const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
-    const gltf = await new GLTFLoader().loadAsync(url);
+    const loader = new GLTFLoader();
+    const maps: Promise<[THREE.Texture | null, THREE.Texture | null]> = detail ? Promise.all([loadDetailMap(detail.normalMap), loadDetailMap(detail.masks)]) : Promise.resolve([null, null]);
+    let gltf: Awaited<ReturnType<typeof loader.loadAsync>> | null = null;
+    if (detail) {
+        try {
+            gltf = await loader.loadAsync(detail.url);
+        } catch (err) {
+            console.warn(`[stage] ${detail.url} failed to load; using ${plainUrl}`, err);
+        }
+    }
+    const detailed = gltf !== null;
+    // The maps only fit the UVs they were baked against: the detailed GLB's.
+    if (!detailed) {
+        void maps.then(([n, m]) => {
+            disposeDetailMap(n);
+            disposeDetailMap(m);
+        });
+    }
+    let [normalMap, masks]: [THREE.Texture | null, THREE.Texture | null] = detailed ? await maps : [null, null];
+    gltf ??= await loader.loadAsync(plainUrl);
     const meshes: THREE.Mesh[] = [];
     gltf.scene.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
     });
     const mesh = meshes[0];
-    if (!mesh) throw new Error(`[stage] no mesh in ${url}`);
+    if (!mesh) {
+        disposeDetailMap(normalMap);
+        disposeDetailMap(masks);
+        throw new Error(`[stage] no mesh in ${detailed && detail ? detail.url : plainUrl}`);
+    }
+    if (!mesh.geometry.hasAttribute("uv")) {
+        disposeDetailMap(normalMap);
+        disposeDetailMap(masks);
+        normalMap = masks = null;
+    }
     // Keep whatever transform the file gave the node, then stand the mesh on its own.
     gltf.scene.updateMatrixWorld(true);
     mesh.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale);
     mesh.removeFromParent();
     const old = mesh.material;
     for (const mat of Array.isArray(old) ? old : [old]) mat.dispose();
-    if (cavity) computeCavity(mesh.geometry);
+    if (cavity ?? !masks) computeCavity(mesh.geometry);
     // Centre the geometry itself (fitTo reads the bounds afterwards, so the patterns stay
     // put), leaving position free for placing the trident.
     if (height !== null) mesh.geometry.center();
     const bronze = new Bronze(bronzeOptions).fitTo(mesh.geometry);
+    if (normalMap || masks) bronze.setDetail({ normalMap, masks });
     mesh.material = bronze.material;
     mesh.name = "stage-trident";
     const bb = mesh.geometry.boundingBox; // computed by fitTo
@@ -635,6 +830,8 @@ export async function loadTrident(options: TridentOptions = {}): Promise<{ mesh:
         dispose: () => {
             mesh.geometry.dispose();
             bronze.dispose();
+            disposeDetailMap(normalMap);
+            disposeDetailMap(masks);
         },
     };
 }
