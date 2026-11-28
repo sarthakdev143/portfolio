@@ -113,11 +113,11 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     const env = createUnderwaterEnvironment(renderer);
     // Each beat's object, where it hangs, and how big its click target is.
     const envTex = env?.texture ?? null;
-    const objects: { k: number; obj: BeatObject; size: number }[] = [];
+    const objects: { k: number; obj: BeatObject; size: number; baseY: number }[] = [];
     const place = (k: number, obj: BeatObject, at: [number, number, number], size: number) => {
         obj.group.position.set(...at).multiplyScalar(K);
         scene.add(obj.group);
-        objects.push({ k, obj, size });
+        objects.push({ k, obj, size, baseY: obj.group.position.y });
     };
     place(2, createTablet(water, envTex), AT.tablet, 2.2);
     place(3, createReel(water, envTex), AT.reel, 2.0);
@@ -195,6 +195,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     let stir = 0;
     const head = new THREE.Vector3();
     const tmp = new THREE.Vector3();
+    // The pointer as a ray into the scene, handed to the beat's objects (they answer it).
+    const ptrRay = new THREE.Ray();
+    let ptrPower = 0;
     const size = new THREE.Vector2(1, 1);
     // Adaptive resolution: hold the frame rate on a weak GPU.
     let acc = 0, frames = 0;
@@ -308,10 +311,22 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
 
             // The tablet only exists near its beat.
             // Each beat's object only exists near its beat; its change follows the scroll.
-            for (const { k, obj } of objects) {
+            ptrPower = damp(ptrPower, pointer.active && !opts.reduce ? 1 : 0, 3, dt);
+            const ptrLive = ptrPower > 0.001;
+            if (ptrLive) {
+                camera.updateMatrixWorld();
+                ptrRay.origin.copy(camera.position);
+                ptrRay.direction.set(pointer.x, pointer.y, 0.5).unproject(camera).sub(camera.position).normalize();
+            }
+            for (const { k, obj, baseY } of objects) {
                 obj.group.visible = pose.near[k] > 0;
                 if (!obj.group.visible) continue;
+                // Once passed, it drifts up and out over the end of the travel, so that even a
+                // phone's tall frame no longer holds it when it is let go (no pop).
+                const away = clamp01((u - k - 0.6) / 0.4);
+                obj.group.position.y = baseY + away * away * (3 - 2 * away) * 20 * K;
                 const t0 = performance.now();
+                obj.pointer?.(ptrLive ? ptrRay : null, ptrPower * clamp01(pose.near[k]));
                 shown[k] = damp(shown[k], pose.prog[k], 3.2, dt);
                 obj.update(shown[k], time);
                 if (probe) probe[k] = Math.max(probe[k] ?? 0, performance.now() - t0);

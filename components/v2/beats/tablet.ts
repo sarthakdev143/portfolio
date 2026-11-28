@@ -15,6 +15,10 @@ export type BeatObject = {
     update(heal: number, time: number): void;
     /** A point on the object for the camera and the click target (world space). */
     focus(out: THREE.Vector3): THREE.Vector3;
+    /** The visitor's pointer, as a world-space ray from the camera (null: none), and how
+     *  much to answer it (0-1, eased; 0 under reduced motion). Called every frame before
+     *  update(); allocation-free. */
+    pointer?(ray: THREE.Ray | null, strength: number): void;
     dispose(): void;
 };
 
@@ -203,6 +207,8 @@ export function createTablet(water: WaterUniforms, envMap: THREE.Texture | null)
         uCrack: { value: face.crack },
         uHeal: { value: 0 },
         uTime: { value: 0 },
+        // The pointer on the face: uv, and how strongly it lights the stone there.
+        uPtr: { value: new THREE.Vector3(0.5, 0.5, 0) },
     };
     const front = new THREE.MeshStandardMaterial({ map: face.color, bumpMap: face.bump, bumpScale: 2.6, roughness: 0.86, metalness: 0, envMap, envMapIntensity: 0.55 });
     front.onBeforeCompile = (shader) => {
@@ -214,7 +220,8 @@ export function createTablet(water: WaterUniforms, envMap: THREE.Texture | null)
                 `#include <common>
 uniform sampler2D uCrack;
 uniform float uHeal;
-uniform float uTime;`,
+uniform float uTime;
+uniform vec3 uPtr;`,
             )
             .replace(
                 "#include <map_fragment>",
@@ -234,7 +241,11 @@ diffuseColor.rgb *= mix(1.0, 0.08, core * (1.0 - healed));`,
 float front = exp(-pow((cs - uHeal) / 0.022, 2.0)) * step(0.0005, uHeal) * (1.0 - step(0.999, uHeal));
 float halo = 1.0 - smoothstep(0.006, 0.03, cd);
 float flick = 0.85 + 0.15 * sin(uTime * 3.1 + cs * 40.0);
-totalEmissiveRadiance += vec3(1.0, 0.6, 0.22) * (core * healed * 2.6 * flick + halo * healed * 0.18 + (core * 9.0 + halo * 1.2) * front);`,
+totalEmissiveRadiance += vec3(1.0, 0.6, 0.22) * (core * healed * 2.6 * flick + halo * healed * 0.18 + (core * 9.0 + halo * 1.2) * front);
+// The visitor's light: a pool where the pointer is, raking the carving; the gold under it wakes.
+vec2 pd = (vMapUv - uPtr.xy) * vec2(3.0, 3.9);
+float pool = exp(-dot(pd, pd) / 0.36) * uPtr.z;
+totalEmissiveRadiance += (diffuseColor.rgb * 2.4 + vec3(0.02, 0.035, 0.04)) * vec3(0.75, 0.95, 1.0) * pool + vec3(1.0, 0.6, 0.22) * (core * healed * 4.0 + halo * healed * 0.8) * pool;`,
             );
     };
     // One compiled program per look (three caches by this key).
@@ -246,14 +257,46 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.22) * (core * healed * 2.6 * flick + h
     group.add(mesh);
 
     const center = new THREE.Vector3();
+    const inv = new THREE.Matrix4();
+    const local = new THREE.Ray();
+    const hit = new THREE.Vector3();
+    const facePlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -0.21);
+    const lean = new THREE.Vector2();
+    const leanWant = new THREE.Vector2();
+    let ptrWant = 0;
+    let last = -1;
     return {
         group,
+        pointer(ray, strength) {
+            ptrWant = 0;
+            leanWant.set(0, 0);
+            if (!ray || strength <= 0) return;
+            mesh.updateWorldMatrix(true, false);
+            local.copy(ray).applyMatrix4(inv.copy(mesh.matrixWorld).invert());
+            if (!local.intersectPlane(facePlane, hit)) return;
+            const u = hit.x / 3.0 + 0.5;
+            const v = hit.y / 3.9 + 0.5;
+            // Off the face it fades out over a little margin, rather than switching off.
+            const out = Math.max(0, Math.abs(u - 0.5) - 0.5, Math.abs(v - 0.5) - 0.5);
+            const on = Math.max(0, 1 - out / 0.12);
+            if (on <= 0) return;
+            uniforms.uPtr.value.x += (u - uniforms.uPtr.value.x) * (uniforms.uPtr.value.z < 0.02 ? 1 : 0.25);
+            uniforms.uPtr.value.y += (v - uniforms.uPtr.value.y) * (uniforms.uPtr.value.z < 0.02 ? 1 : 0.25);
+            ptrWant = on * strength;
+            // It turns a touch toward where you look at it.
+            leanWant.set(THREE.MathUtils.clamp(u - 0.5, -0.6, 0.6), THREE.MathUtils.clamp(v - 0.5, -0.6, 0.6)).multiplyScalar(on * strength);
+        },
         update(heal, time) {
+            const dt = last < 0 ? 0 : Math.min(0.1, Math.max(0, time - last));
+            last = time;
+            const k = 1 - Math.exp(-dt * 4);
+            uniforms.uPtr.value.z += (ptrWant - uniforms.uPtr.value.z) * k;
+            lean.lerp(leanWant, 1 - Math.exp(-dt * 2.2));
             uniforms.uHeal.value = heal;
             uniforms.uTime.value = time;
             // It hangs in the water, turning very slowly.
-            mesh.rotation.y = 0.18 + Math.sin(time * 0.21) * 0.05;
-            mesh.rotation.x = Math.sin(time * 0.17) * 0.02;
+            mesh.rotation.y = 0.18 + Math.sin(time * 0.21) * 0.05 + lean.x * 0.14;
+            mesh.rotation.x = Math.sin(time * 0.17) * 0.02 - lean.y * 0.1;
             mesh.position.y = Math.sin(time * 0.33) * 0.05;
         },
         focus(out) {

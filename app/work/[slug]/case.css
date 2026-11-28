@@ -1,0 +1,387 @@
+/* Case studies: the dive's water, type and chrome. The cover is the project's frame from
+   the dive with its statement rising in; below it, the detail as a quiet document. */
+
+.v2.v2-case {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  background: none;
+}
+
+/* The water: lit from above as on the dive, deepening as you read down. */
+.v2-case::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 70% at 72% -12%, rgb(78 150 158 / 0.38), transparent 62%),
+    linear-gradient(180deg, #123f49 0%, #0c2f37 46%, #06191e 100%);
+}
+
+.v2-case-head {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 26px var(--m);
+}
+
+.v2-case-nav {
+  display: flex;
+  gap: 28px;
+}
+
+/* ── The cover ── */
+
+.v2-case-cover {
+  position: relative;
+  height: 100vh;
+  height: 100svh;
+  min-height: 520px;
+  overflow: hidden;
+}
+
+/* The frame fades into the water below it, so the page reads as one sea. */
+.v2-case-art {
+  object-fit: cover;
+  object-position: 60% 50%;
+  -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 98%);
+  mask-image: linear-gradient(to bottom, #000 62%, transparent 98%);
+}
+
+.v2-case-cover.has-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgb(10 36 42 / 0.5) 0%, rgb(10 36 42 / 0.12) 42%, transparent 62%);
+}
+
+.v2-case .v2-case-layer {
+  position: absolute;
+  bottom: 14vh;
+  z-index: 2;
+}
+
+.v2-case-cue {
+  position: absolute;
+  right: var(--m);
+  bottom: 14vh;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+
+.v2-case-cue i {
+  display: block;
+  width: 1px;
+  height: 36px;
+  background: linear-gradient(var(--ink-dim), transparent);
+  transform-origin: top;
+  animation: v2-case-cue 2.6s var(--io) infinite;
+}
+
+@keyframes v2-case-cue {
+  0% {
+    transform: scaleY(0);
+    opacity: 1;
+  }
+  55% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 0;
+  }
+}
+
+/* ── The document ── */
+
+.v2-case-sheet {
+  position: relative;
+  padding: 12vh var(--m) 8vh;
+}
+
+.v2-case-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 8vw;
+  max-width: 1180px;
+}
+
+.v2-case-lede {
+  margin: 0 0 36px;
+  max-width: 28em;
+  font-weight: 500;
+  font-size: clamp(1.35rem, 1rem + 1.2vw, 2rem);
+  line-height: 1.32;
+  letter-spacing: -0.015em;
+}
+
+.v2-case-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 30px;
+  margin: 0 0 56px;
+}
+
+.v2-case-links .v2-link {
+  color: var(--gold);
+}
+
+.v2-case-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 26px 40px;
+  margin: 0 0 12vh;
+  padding: 28px 0;
+  border-top: 1px solid rgb(234 242 239 / 0.12);
+  border-bottom: 1px solid rgb(234 242 239 / 0.12);
+}
+
+.v2-case-facts dt {
+  margin-bottom: 8px;
+}
+
+.v2-case-facts dd {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.v2-case-shot {
+  margin: 0 0 12vh;
+}
+
+.v2-case-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+
+.v2-case-shot figcaption {
+  margin-top: 14px;
+}
+
+.v2-case-section {
+  max-width: 40em;
+  margin: 0 0 11vh;
+}
+
+.v2-case-section h2 {
+  margin: 12px 0 22px;
+  font-weight: 500;
+  font-size: clamp(1.6rem, 1.2rem + 1.4vw, 2.5rem);
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+}
+
+.v2 .v2-case-n {
+  color: var(--gold);
+}
+
+.v2-case-body {
+  font-size: 1.05rem;
+  line-height: 1.65;
+  color: rgb(234 242 239 / 0.86);
+}
+
+p.v2-case-body {
+  margin: 0 0 16px;
+}
+
+.v2-case-list {
+  display: grid;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v2-case-list li {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  padding: 16px 0;
+  border-top: 1px solid rgb(234 242 239 / 0.1);
+}
+
+.v2-case-list .v2-case-n {
+  padding-top: 6px;
+}
+
+/* The architecture and stack stay beside the reading. */
+.v2-case-side {
+  position: sticky;
+  top: 10vh;
+  align-self: start;
+}
+
+.v2-case-arch {
+  margin: 0;
+}
+
+.v2-case-arch ol {
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v2-case-arch li {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  column-gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid rgb(234 242 239 / 0.1);
+}
+
+.v2-case-arch li .v2-case-n {
+  padding-top: 4px;
+}
+
+.v2-case-arch li b {
+  font-weight: 600;
+}
+
+.v2-case-arch li > span:not(.v2-case-n) {
+  grid-column: 2;
+  font-size: 0.92rem;
+  color: var(--ink-dim);
+}
+
+.v2-case-caption {
+  margin: 18px 0 44px;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--ink-dim);
+}
+
+.v2-case-stack ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v2-case-stack li {
+  padding: 6px 11px;
+  border: 1px solid rgb(234 242 239 / 0.18);
+  border-radius: 999px;
+  font-family: var(--v2-mono), ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.v2-case-next {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+  max-width: 1180px;
+  padding: 8vh 0 7vh;
+  border-top: 1px solid rgb(234 242 239 / 0.12);
+}
+
+.v2-case-next-link {
+  display: grid;
+  gap: 14px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.v2-case-next-name {
+  font-weight: 500;
+  font-size: clamp(2.2rem, 1.2rem + 3.4vw, 4.5rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  transition: color 300ms var(--out), translate 700ms var(--out);
+}
+
+.v2-case-next-link:hover .v2-case-next-name,
+.v2-case-next-link:focus-visible .v2-case-next-name {
+  color: var(--gold);
+  translate: 8px 0;
+}
+
+.v2-case .v2-case-foot {
+  position: static;
+  max-width: 1180px;
+  padding-top: 0;
+  opacity: 1;
+  translate: none;
+}
+
+/* Each part rises as it comes into view (scroll-driven; no script). */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .v2-case-reveal {
+      animation: v2-case-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 40%;
+    }
+  }
+}
+
+@keyframes v2-case-rise {
+  from {
+    opacity: 0;
+    translate: 0 28px;
+  }
+  to {
+    opacity: 1;
+    translate: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .v2-case-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4vh;
+  }
+
+  .v2-case-side {
+    position: static;
+  }
+}
+
+@media (max-width: 760px) {
+  .v2-case-head {
+    padding: 16px var(--m);
+  }
+
+  .v2-case-nav {
+    gap: 16px;
+  }
+
+  .v2-case-art {
+    object-position: 74% 40%;
+  }
+
+  /* On a phone the frame fills the screen behind the title: shade the lower part. */
+  .v2-case-cover.has-art::after {
+    background: linear-gradient(0deg, rgb(8 30 36 / 0.92) 0%, rgb(8 30 36 / 0.6) 32%, rgb(8 30 36 / 0) 60%);
+  }
+
+  .v2-case .v2-case-layer {
+    bottom: calc(12svh + env(safe-area-inset-bottom));
+  }
+
+  .v2-case-cue {
+    display: none;
+  }
+
+  .v2-case-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+}

@@ -1,42 +1,42 @@
 // app/work/[slug]/page.tsx
-// A flagship's case study: the long version of its chapter, on a page of its own that
-// a search or a shared link can land on. The cover is the lake at that chapter's hour,
-// its architecture lit on the water; the article rises over it on a sheet of fog.
-// The copy is lib/caseStudies (verified facts only).
+// The long version of each flagship, in the dive's own language: the same water, type and
+// chrome as the home page. The cover is the project's frame from the dive (where it has one)
+// with its statement rising in as on the dive; below it, the detail as a quiet document.
 import type { Metadata } from "next";
 import Image from "next/image";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { IBM_Plex_Mono, Instrument_Sans } from "next/font/google";
 import { SITE_CONFIG } from "@/lib/config";
 import { CASE_STUDIES, caseStudyFor, caseStudyPath, diagramFor, nextCaseStudy, type CaseSection } from "@/lib/caseStudies";
 import { KIND_LABEL, describe, nodesOf } from "@/lib/schematic";
-import { splitAccent } from "@/lib/copy";
 import { caseStudyJsonLd, serializeJsonLd } from "@/lib/seo";
-import OceanStill from "@/components/ocean/OceanStill";
-import { DEPTHS } from "@/components/ocean/depth";
-import "./case-deep.css";
-import Cased from "@/components/home/Cased";
-import Words from "@/components/home/Words";
-import CaseMotion from "@/components/case/CaseMotion";
+import { Statement } from "@/components/v2/Statement";
+import { Label } from "@/components/v2/ui/Label";
+import CaseEnter from "@/components/v2/CaseEnter";
 import SiteFooter from "@/components/SiteFooter";
 import TerminalHost from "@/components/terminal/TerminalHost";
+import "../../home.css";
+import "./case.css";
+
+const sans = Instrument_Sans({ subsets: ["latin"], axes: ["wdth"], variable: "--v2-sans" });
+const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--v2-mono" });
 
 type Props = { params: Promise<{ slug: string }> };
+
+/** The project's frame from the dive, where it has a beat (the others open on open water). */
+const COVER: Partial<Record<string, string>> = {
+    "oss-scout": "/work/oss-scout-cover.webp",
+    doomscroller: "/work/doomscroller-cover.webp",
+};
 
 /** Real frames of the work, where there's a live thing to frame. */
 const MEDIA: Partial<Record<string, { src: string; alt: string; caption: string }>> = {
     downbeat: {
         src: "/work/downbeat-live.jpg",
-        alt: "Downbeat's landing page: the headline \u201cCut to the song.\u201d over a dark dotted field, with the song's sections laid out as a bar timeline along the bottom.",
+        alt: "Downbeat's landing page: the headline “Cut to the song.” over a dark dotted field, with the song's sections laid out as a bar timeline along the bottom.",
         caption: "The live app, as it opens: the song's structure is the interface.",
     },
-};
-
-/** Where on the dive each case study sits. */
-const CASE_DEPTH: Partial<Record<string, number>> = {
-    "oss-scout": DEPTHS.pair1,
-    doomscroller: DEPTHS.pair1,
-    downbeat: DEPTHS.more,
-    "8x": DEPTHS.experience,
 };
 
 // Only the four flagships have pages; anything else under /work is a 404.
@@ -68,91 +68,78 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     };
 }
 
+/** "OSS-Scout: an AI agent that *fixes open-source bugs.*" → "An AI agent that fixes open-source bugs." */
+function lineOf(headline: string, name: string): string {
+    const plain = headline.replace(/\*/g, "").trim();
+    const rest = plain.startsWith(name + ":") ? plain.slice(name.length + 1).trim() : plain;
+    return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
 export default async function CaseStudyPage({ params }: Props) {
     const c = caseStudyFor((await params).slug);
     if (!c) notFound();
     const no = String(CASE_STUDIES.indexOf(c) + 1).padStart(2, "0");
     const next = nextCaseStudy(c.slug);
     const diagram = diagramFor(c.slug);
-    const [lead, accent, tail] = splitAccent(c.headline);
-    const leadN = lead.trim().split(/\s+/).filter(Boolean).length;
-    const accentN = accent ? accent.trim().split(/\s+/).filter(Boolean).length : 0;
-    // "Case study" is what the page is; the kicker keeps only what this one was.
+    // "Case study" is what the page is; the label keeps only what this one was.
     const kicker = c.kicker.replace(/^Case study · /, "");
+    const cover = COVER[c.slug];
 
     return (
-        <>
+        <div className={`v2 v2-case ${sans.variable} ${mono.variable}`}>
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(caseStudyJsonLd(c)) }} />
-            <OceanStill depth={CASE_DEPTH[c.slug] ?? DEPTHS.pair1} />
-            <header className="hud case-hud">
-                {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full load into the home page's own lake */}
-                <a href="/" className="hud-mark">
-                    {SITE_CONFIG.name}
-                </a>
-                <span />
-                <nav className="hud-nav" aria-label="Site">
-                    {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full load into the home page's own lake */}
-                    <a href="/#index">Index</a>
-                    {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full load into the home page's own lake */}
-                    <a href="/#contact">Contact</a>
+            <header className="v2-case-head">
+                <Link className="v2-mono v2-link" href="/">
+                    ← Sarthak Parulekar
+                </Link>
+                <nav className="v2-case-nav" aria-label="Site">
+                    <Link className="v2-mono v2-link" href="/about">
+                        About
+                    </Link>
+                    {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full load: the dive starts from its own beat */}
+                    <a className="v2-mono v2-link" href="/#contact">
+                        Contact
+                    </a>
+                    <a className="v2-mono v2-link" href={SITE_CONFIG.resumePath} target="_blank" rel="noopener noreferrer">
+                        Résumé ↗
+                    </a>
                 </nav>
             </header>
-            <main className="case">
-                <section className="case-cover">
-                    <div className="case-cover-copy">
-                        <p className="kicker rise">
-                            {no}
-                            <span className="dim">
-                                {" / " + String(CASE_STUDIES.length).padStart(2, "0") + " · "}
-                                <Cased text={kicker} />
-                            </span>
-                        </p>
-                        <h1 className="title title-xl">
-                            <Words text={lead} />
-                            {accent && (
-                                <>
-                                    {/^\s/.test(accent) || /\s$/.test(lead) ? " " : ""}
-                                    <em>
-                                        <Words text={accent} from={leadN} />
-                                    </em>
-                                </>
-                            )}
-                            {tail.trim() && (
-                                <>
-                                    {/^\s/.test(tail) ? " " : ""}
-                                    <Words text={tail} from={leadN + accentN} />
-                                </>
-                            )}
-                        </h1>
+            <main>
+                <section className={`v2-case-cover${cover ? " has-art" : ""}`} aria-labelledby="case-title">
+                    {cover && <Image className="v2-case-art" src={cover} alt="" fill priority sizes="100vw" />}
+                    <div className="v2-layer v2-case-layer" data-state="out" data-dir="down" data-fresh="">
+                        <Label n={no}>— {kicker}</Label>
+                        <Statement id="case-title" as="h1" lead={`${c.name}.`} line={lineOf(c.headline, c.name)} />
                     </div>
-                    <p className="cue rise" aria-hidden="true">
-                        <span className="cue-line" /> Read
+                    <p className="v2-mono v2-case-cue" aria-hidden="true">
+                        <i /> Read
                     </p>
                 </section>
 
-                <article className="case-sheet">
-                    <div className="case-grid">
-                        <div className="case-main">
-                            <p className="case-lede case-reveal">{c.lede}</p>
+                <article className="v2-case-sheet">
+                    <div className="v2-case-grid">
+                        <div className="v2-case-main">
+                            <p className="v2-case-lede v2-case-reveal">{c.lede}</p>
                             {c.links.length > 0 && (
-                                <div className="links case-reveal">
+                                <p className="v2-case-links v2-case-reveal">
                                     {c.links.map((l) => (
-                                        <a key={l.href} className="cta" href={l.href} target="_blank" rel="noopener noreferrer" data-scramble-hover="">
-                                            {l.label} <span className="arr" aria-hidden="true">↗</span>
+                                        <a key={l.href} className="v2-mono v2-link" href={l.href} target="_blank" rel="noopener noreferrer">
+                                            {l.label} ↗
                                         </a>
                                     ))}
-                                </div>
+                                </p>
                             )}
-                            <dl className="case-facts case-reveal">
+                            <dl className="v2-case-facts v2-case-reveal">
                                 {c.facts.map((f) => (
                                     <div key={f.label}>
-                                        <dt className="kicker dim">{f.label}</dt>
-                                        <dd className="body small">{f.value}</dd>
+                                        <dt className="v2-mono">{f.label}</dt>
+                                        <dd>{f.value}</dd>
                                     </div>
                                 ))}
                             </dl>
                             {MEDIA[c.slug] && (
-                                <figure className="case-shot case-reveal">
+                                <figure className="v2-case-shot v2-case-reveal">
                                     <Image
                                         src={MEDIA[c.slug]!.src}
                                         alt={MEDIA[c.slug]!.alt}
@@ -160,80 +147,77 @@ export default async function CaseStudyPage({ params }: Props) {
                                         height={900}
                                         sizes="(max-width: 860px) 100vw, 60vw"
                                     />
-                                    <figcaption className="kicker dim">{MEDIA[c.slug]!.caption}</figcaption>
+                                    <figcaption className="v2-mono">{MEDIA[c.slug]!.caption}</figcaption>
                                 </figure>
                             )}
                             {c.sections.map((s, i) => (
                                 <Section key={s.heading} section={s} no={String(i + 1).padStart(2, "0")} />
                             ))}
                         </div>
-                        <aside className="case-side case-reveal">
-                            <figure className="case-arch">
-                                <figcaption className="kicker dim">Architecture · {KIND_LABEL[diagram.kind]}</figcaption>
-                                <ol className="case-nodes" aria-label={describe(diagram)}>
+                        <aside className="v2-case-side v2-case-reveal">
+                            <figure className="v2-case-arch">
+                                <figcaption className="v2-mono">Architecture · {KIND_LABEL[diagram.kind]}</figcaption>
+                                <ol aria-label={describe(diagram)}>
                                     {nodesOf(diagram).map((n, i) => (
                                         <li key={`${n.label}-${i}`}>
-                                            <span className="kicker dim">{String(i + 1).padStart(2, "0")}</span>
-                                            <span className="kicker">{n.label}</span>
-                                            {n.sub && <span className="body small dim">{n.sub}</span>}
+                                            <span className="v2-mono v2-case-n">{String(i + 1).padStart(2, "0")}</span>
+                                            <b>{n.label}</b>
+                                            {n.sub && <span>{n.sub}</span>}
                                         </li>
                                     ))}
                                 </ol>
-                                <p className="caption">{diagram.caption}</p>
+                                <p className="v2-case-caption">{diagram.caption}</p>
                             </figure>
-                            <div className="case-stack">
-                                <p className="kicker dim">Stack</p>
-                                <ul className="stack" aria-label="Stack">
+                            <div className="v2-case-stack">
+                                <p className="v2-mono">Stack</p>
+                                <ul aria-label="Stack">
                                     {c.stack.map((s) => (
-                                        <li key={s}>
-                                            <Cased text={s} />
-                                        </li>
+                                        <li key={s}>{s}</li>
                                     ))}
                                 </ul>
                             </div>
                         </aside>
                     </div>
 
-                    <nav aria-label="More work" className="case-next case-reveal">
-                        <a href={caseStudyPath(next.slug)} className="case-next-link">
-                            <span className="kicker dim">Next case study</span>
-                            <span className="title">
-                                <Cased text={next.name} /> <span className="arr" aria-hidden="true">→</span>
-                            </span>
-                        </a>
-                        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full load into the home page's own lake */}
-                        <a href="/" className="case-home cta" data-scramble-hover="">
-                            <span className="arr" aria-hidden="true">←</span> Back to the lake
-                        </a>
+                    <nav aria-label="More work" className="v2-case-next v2-case-reveal">
+                        <Link href={caseStudyPath(next.slug)} className="v2-case-next-link">
+                            <span className="v2-mono">Next case study</span>
+                            <span className="v2-case-next-name">{next.name} →</span>
+                        </Link>
+                        <Link href="/" className="v2-mono v2-link">
+                            ← Back to the dive
+                        </Link>
                     </nav>
-                    <SiteFooter />
+                    <div className="v2-foot v2-case-foot">
+                        <SiteFooter />
+                    </div>
                 </article>
             </main>
             <TerminalHost />
-            <CaseMotion />
-        </>
+            <CaseEnter />
+        </div>
     );
 }
 
 function Section({ section, no }: { section: CaseSection; no: string }) {
     const List = section.list?.ordered ? "ol" : "ul";
     return (
-        <section className="case-section case-reveal">
-            <p className="kicker dim">{no}</p>
-            <h2 className="case-h2">{section.heading}</h2>
+        <section className="v2-case-section v2-case-reveal">
+            <p className="v2-mono v2-case-n">{no}</p>
+            <h2>{section.heading}</h2>
             {section.paragraphs?.map((p) => (
-                <p key={p} className="body">
+                <p key={p} className="v2-case-body">
                     {p}
                 </p>
             ))}
             {section.list && (
-                <List className="case-list">
+                <List className="v2-case-list">
                     {section.list.items.map((item, i) => (
                         <li key={item}>
-                            <span className="kicker dim" aria-hidden="true">
+                            <span className="v2-mono v2-case-n" aria-hidden="true">
                                 {section.list?.ordered ? String(i + 1).padStart(2, "0") : "+"}
                             </span>
-                            <span className="body">{item}</span>
+                            <span className="v2-case-body">{item}</span>
                         </li>
                     ))}
                 </List>

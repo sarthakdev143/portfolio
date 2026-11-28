@@ -129,3 +129,21 @@
     gap: 4px;
   }
 }
+
+/* The dive's water behind the page, as on the case studies. */
+.v2.v2-about {
+  position: relative;
+  isolation: isolate;
+  background: none;
+}
+
+.v2-about::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 70% at 72% -12%, rgb(78 150 158 / 0.3), transparent 62%),
+    linear-gradient(180deg, #0f3640 0%, #0a2830 46%, #05161b 100%);
+}

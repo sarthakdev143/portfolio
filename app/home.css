@@ -43,6 +43,23 @@ html:has(.v2) .grain {
   z-index: 2;
 }
 
+/* A soft shade under the words' corner: the water stays lit around it, and the words
+   keep their contrast where the surface haze is bright (beat 1). */
+.v2-track::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(ellipse 58% 46% at 20% 74%, rgb(3 14 18 / 0.46) 0%, rgb(3 14 18 / 0.3) 42%, rgb(3 14 18 / 0) 100%);
+}
+
+@media (max-width: 760px) {
+  .v2-track::before {
+    background: linear-gradient(0deg, rgb(3 14 18 / 0.5) 0%, rgb(3 14 18 / 0.32) 34%, rgb(3 14 18 / 0) 62%);
+  }
+}
+
 /* Each beat: a hold (where its change plays out) and the travel to the next. */
 .v2-beat[data-beat="0"] {
   height: 170vh; /* 50vh hold + 120vh travel */

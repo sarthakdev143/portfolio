@@ -74,6 +74,25 @@ const LANE_EDGE = 0.03;
 const LINE_HW = 0.04;
 const BAR_LEN = FW - 2 * FR;
 
+// ── The visitor's cursor ─────────────────────────────────────────────────────────────
+// Fish part round the cursor's ray: each is pushed out along its offset from the ray by
+// CUR_PUSH * exp(-d²/CUR_R²) of that offset (most at d ≈ 0.35, ~0.1 at d = 0.8, nothing
+// on the ray). CUR_PUSH must stay under 2.24 or the field folds (fish would cross).
+const CUR_R = 0.5;
+const CUR_PUSH = 1.9;
+/** The wake: a twist about a ray that trails the cursor, up to WAKE_SWIRL radians at its
+ *  core, only while the cursor sweeps (a twist never folds, whatever its strength). */
+const WAKE_R = 0.6;
+const WAKE_SWIRL = 0.9;
+/** How much brighter the fish right by the cursor are. */
+const CUR_GLOW = 0.5;
+/** How fast the two rays follow the cursor (per second; 1/rate is the lag), how fast the
+ *  response eases in and out, and the sweep speed (radians a second) that stirs fully. */
+const CUR_FOLLOW = 9;
+const WAKE_FOLLOW = 2.2;
+const CUR_EASE = 5;
+const SWEEP_FULL = 0.25;
+
 // ── Timeline (progress 0-1) ──────────────────────────────────────────────────────────
 
 const BEND: readonly [number, number] = [0, 0.14]; // the stream swings round to the corner
@@ -229,7 +248,15 @@ uniform float uProgress;
 uniform float uDevelop;
 uniform float uEndDim;
 uniform vec3 uEntry;
-attribute vec4 aFishA;      // x: kind (0 river, 1 picture), y: seed, z: size, w: river phase / picture fish's home along the approach (0-1)
+// The visitor's cursor, as rays in this group's space: one following it closely (the fish
+// part round it) and one trailing it (its wake, where they swirl). x: strength, y: how
+// fast the cursor is sweeping (the swirl only stirs when it moves).
+uniform vec3 uCurO;
+uniform vec3 uCurD;
+uniform vec3 uWakeO;
+uniform vec3 uWakeD;
+uniform vec2 uCur;
+attribute vec4 aFishA;     // x: kind (0 river, 1 picture), y: seed, z: size, w: river phase / picture fish's home along the approach (0-1)
 attribute vec4 aFishB;      // xy: lane across the stream (about -1..1), zw: picture slot
 attribute vec2 aFishC;      // picture fish: the progress it leaves the stream at, and settles at
 varying vec2 vUv;
@@ -243,6 +270,11 @@ const float FISH_HW = ${f(FISH_HW)};
 const vec3 GOLD = ${GOLD};
 const vec3 PALE = ${PALE};
 const vec3 STREAM = ${STREAM};
+const float CUR_R = ${f(CUR_R)};
+const float CUR_PUSH = ${f(CUR_PUSH)};
+const float WAKE_R = ${f(WAKE_R)};
+const float WAKE_SWIRL = ${f(WAKE_SWIRL)};
+const float CUR_GLOW = ${f(CUR_GLOW)};
 
 ${PICTURE_GLSL}
 
@@ -351,6 +383,22 @@ void main() {
   vec2 off = aFishB.xy + 0.18 * vec2(sin(uTime * 0.37 + seed * 21.0 + arcHead * 0.6), cos(uTime * 0.29 + seed * 13.0));
   P += (N * off.x + B * (off.y * 0.6)) * (width * lane);
 
+  // The visitor: fish near the cursor's ray dart aside, and swirl in its wake as it moves
+  // on. Both are displacement fields that vanish on the ray itself and never fold (a fish
+  // nearer the ray always stays nearer), so nothing pops and the picture re-forms exactly
+  // once the cursor has gone: positions are recomputed every frame, nothing accumulates.
+  float curNear = 0.0;
+  if (uCur.x > 0.001) {
+    vec3 rel = P - uCurO;
+    vec3 off3 = rel - uCurD * max(dot(rel, uCurD), 0.0);
+    float gCur = exp(-dot(off3, off3) / (CUR_R * CUR_R));
+    vec3 relW = P - uWakeO;
+    vec3 offW = relW - uWakeD * max(dot(relW, uWakeD), 0.0);
+    float gWake = exp(-dot(offW, offW) / (WAKE_R * WAKE_R));
+    P += (off3 * (CUR_PUSH * gCur) + cross(uWakeD, offW) * (WAKE_SWIRL * gWake * uCur.y)) * uCur.x;
+    curNear = gCur * uCur.x;
+  }
+
   // The ribbon turns about the body's line to face the eye.
   vec3 wp = (modelMatrix * vec4(P, 1.0)).xyz;
   vec3 wt = normalize(mat3(modelMatrix) * T);
@@ -372,6 +420,8 @@ void main() {
   float k = alpha * smoothstep(0.1, 0.35, edgeOn); // nose-on, a ribbon has no width: fade
   vec3 col = mix(STREAM, mix(PALE * 0.3, picture(aFishB.zw, seed), uDevelop), settle);
   col += GOLD * (flare * 2.2);
+  // A faint brightening round the cursor, as if they caught its light.
+  col *= 1.0 + CUR_GLOW * curNear;
   vCol = col * fog * k;
   // Glints: waves of gold running down the stream, a school turning and catching the
   // light together. Only some fish carry them; none once settled (the picture has its own).
@@ -523,7 +573,10 @@ function lineGeometry(): THREE.BufferGeometry {
 
 // ── The beat object ──────────────────────────────────────────────────────────────────
 
-export function createReel(water: WaterUniforms, envMap: THREE.Texture | null): BeatObject {
+export function createReel(
+    water: WaterUniforms,
+    envMap: THREE.Texture | null,
+): BeatObject & { pointer(ray: THREE.Ray | null, strength: number): void } {
     // Nothing here is a lit surface: the reel is made only of light.
     void envMap;
     const group = new THREE.Group();
@@ -571,6 +624,11 @@ export function createReel(water: WaterUniforms, envMap: THREE.Texture | null): 
         uDevelop: { value: 0 },
         uEndDim: { value: 0 },
         uEntry: { value: new THREE.Vector3(...ENTRY) },
+        uCurO: { value: new THREE.Vector3() },
+        uCurD: { value: new THREE.Vector3(0, 0, -1) },
+        uWakeO: { value: new THREE.Vector3() },
+        uWakeD: { value: new THREE.Vector3(0, 0, -1) },
+        uCur: { value: new THREE.Vector2() },
     };
 
     /** The stream's width along the approach: a loose school, swelling and narrowing. */
@@ -765,8 +823,59 @@ export function createReel(water: WaterUniforms, envMap: THREE.Texture | null): 
     build(0);
     builtAt = 0;
 
+    // ── The visitor's cursor: the latest ray, and two damped copies in this group's space ──
+    const rayWorld = new THREE.Ray();
+    const rayLocal = new THREE.Ray();
+    const toLocal = new THREE.Matrix4();
+    const lastDir = new THREE.Vector3();
+    let hasRay = false;
+    let wanted = 0; // the strength asked for
+    let strength = 0; // eased
+    let stir = 0; // eased sweep speed, 0-1
+    let primed = false; // the followers have been put on the cursor once
+    let lastTime = -1;
+    const cur = fishU.uCur.value;
+    const curO = fishU.uCurO.value, curD = fishU.uCurD.value;
+    const wakeO = fishU.uWakeO.value, wakeD = fishU.uWakeD.value;
+
+    /** Eases the cursor's response and moves the two followers (in update, after the sway,
+     *  so the ray is taken into the group as it is drawn this frame). */
+    function followCursor(time: number) {
+        const dt = lastTime < 0 ? 0 : Math.min(0.1, Math.max(0, time - lastTime));
+        lastTime = time;
+        strength += ((hasRay ? wanted : 0) - strength) * (1 - Math.exp(-dt * CUR_EASE));
+        if (hasRay) {
+            inner.updateWorldMatrix(true, false);
+            toLocal.copy(inner.matrixWorld).invert();
+            rayLocal.copy(rayWorld).applyMatrix4(toLocal);
+            if (!primed) {
+                curO.copy(rayLocal.origin);
+                curD.copy(rayLocal.direction);
+                wakeO.copy(rayLocal.origin);
+                wakeD.copy(rayLocal.direction);
+                primed = true;
+            }
+            lastDir.copy(curD);
+            const kc = 1 - Math.exp(-dt * CUR_FOLLOW), kw = 1 - Math.exp(-dt * WAKE_FOLLOW);
+            curO.lerp(rayLocal.origin, kc);
+            curD.lerp(rayLocal.direction, kc).normalize();
+            wakeO.lerp(rayLocal.origin, kw);
+            wakeD.lerp(rayLocal.direction, kw).normalize();
+            const sweep = dt > 0 ? curD.angleTo(lastDir) / dt : 0;
+            stir += (clamp01(sweep / SWEEP_FULL) - stir) * (1 - Math.exp(-dt * 4));
+        } else stir += (0 - stir) * (1 - Math.exp(-dt * 4));
+        // Once it has faded out, let go: the next pointer starts from where it is.
+        if (!hasRay && strength < 1e-3) primed = false;
+        cur.set(primed ? strength : 0, stir);
+    }
+
     return {
         group,
+        pointer(ray, s) {
+            hasRay = ray !== null;
+            if (ray) rayWorld.copy(ray);
+            wanted = clamp01(s);
+        },
         update(progress, time) {
             const p = clamp01(progress);
             // The route only changes with the progress: rebuild it then, never otherwise.
@@ -787,6 +896,7 @@ export function createReel(water: WaterUniforms, envMap: THREE.Texture | null): 
             inner.rotation.y = Math.sin(time * 0.19) * 0.05;
             inner.rotation.x = Math.sin(time * 0.15) * 0.015;
             inner.position.y = Math.sin(time * 0.31) * 0.04;
+            followCursor(time);
         },
         focus(out) {
             // The middle of the frame.

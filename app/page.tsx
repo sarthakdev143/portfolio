@@ -113,7 +113,7 @@ export default function Home() {
                         <Statement id="b7" as="h2" lead="Merged upstream." line="My code is in Apache, OWASP and Kornia." />
                     </div>
                 </section>
-                <section id="contact" className="v2-beat" data-beat="7" data-hold="0.2" aria-labelledby="b8">
+                <section id="contact" className="v2-beat" data-beat="7" data-hold="0.04" aria-labelledby="b8">
                     <div className="v2-layer" data-state="out" data-dir="down">
                         <Label n="08">— Contact</Label>
                         <Statement id="b8" as="h2" lead="Let’s build something" line="that runs itself." />

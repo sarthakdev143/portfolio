@@ -60,6 +60,17 @@ const HEAD_START = APPROACH - 3.0; // the snout at x ≈ 4.2: just inside the ri
 const HESITATE = 0.15; // it stops this short of the turn while the ward closes
 const FLEE = 6.6;
 
+/** The visitor (pointer()). While the ward is still forming the eel is curious: its snout
+ *  swings up to LOOK_MAX toward the cursor (all of that once the cursor is ~LOOK_REACH
+ *  away from it), turning lazily (LOOK_RATE per second); the body stays on its route.
+ *  Over the ward, rings of light run out across the lattice from the cursor; the touch
+ *  eases in and out at HOVER_RATE per second and its centre follows at FOLLOW_RATE. */
+const LOOK_MAX = 0.16;
+const LOOK_REACH = 1.0;
+const LOOK_RATE = 2.5;
+const HOVER_RATE = 4;
+const FOLLOW_RATE = 10;
+
 // ── Helpers ──────────────────────────────────────────────────────────────────────────
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -203,6 +214,24 @@ function bakeSkin(): THREE.DataTexture {
     return t;
 }
 
+/** The CPU's copy of the shader's eelPath() (less the small S in height): where the snout
+ *  is and which way the route runs there, so the head can be turned toward the visitor. */
+function routeAt(sg: number, pos: THREE.Vector3, tng: THREE.Vector3) {
+    const a = sg - APPROACH;
+    const arc = Math.PI * TURN_R;
+    if (a < 0) {
+        tng.copy(DIR_IN);
+        return pos.copy(TURN_AT).addScaledVector(DIR_IN, a);
+    }
+    if (a < arc) {
+        const t = a / TURN_R;
+        tng.copy(TURN_W).multiplyScalar(Math.sin(t)).addScaledVector(DIR_IN, Math.cos(t));
+        return pos.copy(TURN_AT).addScaledVector(TURN_W, TURN_R * (1 - Math.cos(t))).addScaledVector(DIR_IN, TURN_R * Math.sin(t));
+    }
+    tng.copy(DIR_IN).negate();
+    return pos.copy(TURN_AT).addScaledVector(TURN_W, 2 * TURN_R).addScaledVector(DIR_IN, -(a - arc));
+}
+
 // The swimming spine, in the vertex shader. eelPath() is the route by arc length (a line,
 // a half circle, a line), with its tangent; eelSpine() is the body's centre at distance s
 // behind the snout: on the route, plus the travelling wave across it.
@@ -211,7 +240,8 @@ uniform float uEelHead;     // arc length along the route where the snout is
 uniform float uEelFlinch;   // 0-1: the startle (a harder, faster-looking thrash)
 uniform float uEelTime;
 uniform float uEelPresence; // 0-1: how much of the eel is out of the dark overall
-varying vec3 vEel;          // x: distance from the snout, y: around the body (0-1), z: presence
+uniform vec3 uEelLook;      // where the snout leans (toward the visitor), group space, eased on the CPU
+varying vec3 vEel;        // x: distance from the snout, y: around the body (0-1), z: presence
 varying vec3 vEelToWard;    // view space: from the skin to the ward's centre
 
 const vec3 EEL_TURN_AT = ${glslVec3(TURN_AT)};
@@ -258,6 +288,9 @@ vec3 eelSpine(float s) {
   float ph = 2.73 * s - uEelTime * 2.1;
   c += side * (amp * sin(ph));
   c.y += 0.45 * amp * sin(ph - 1.2);
+  // Curiosity: the head leans toward the visitor, the neck bending to it and the body
+  // behind staying on the route. The frame is taken from this spine, so the head turns.
+  c += uEelLook * (1.0 - smoothstep(0.0, 1.0, s));
   return c;
 }`;
 
@@ -375,6 +408,7 @@ uniform float uPulseR; // radius of the ripple when the ward fires
 uniform float uPulseA; // its strength
 uniform float uGlow;
 uniform float uTime;
+uniform vec3 uHover;   // xy: where the visitor's ray meets the ward (disc space), z: how much
 varying vec2 vDisc;
 varying vec3 vAtten;
 
@@ -446,15 +480,24 @@ void main() {
   float pulse = uPulseA * exp(-pq * pq);
   float hum = 0.84 + 0.16 * sin(r * 8.0 - uTime * 1.7);
 
+  // The visitor's touch: soft rings of light run out across what has formed from where
+  // the pointer meets it, for as long as it stays: a steady travelling wave (~0.25 units a
+  // second, ~0.5 apart), never a flash. It only brightens lines already drawn.
+  float hd = length(p - uHover.xy);
+  float hRing = 0.5 + 0.5 * sin(hd * 13.0 - uTime * 3.2);
+  float touch = uHover.z * exp(-hd * 2.4) * (0.35 + 1.4 * hRing * hRing * hRing);
+
   vec3 hot = vec3(1.0, 0.86, 0.64);
-  vec3 col = uGold * (lat * drawn * hum * (2.2 + 5.0 * pulse) + rim * ringDrawn * (3.0 + 4.0 * pulse) + film * (1.0 + 10.0 * pulse))
+  vec3 col = uGold * (lat * drawn * hum * (2.2 + 5.0 * pulse) * (1.0 + 1.6 * touch)
+                      + rim * ringDrawn * (3.0 + 4.0 * pulse) * (1.0 + 0.8 * touch)
+                      + film * (1.0 + 10.0 * pulse + 6.0 * touch))
            + hot * (lat * fresh * 3.5 + rim * ringFresh * 4.0);
   gl_FragColor = vec4(col * (uGlow * vAtten), 1.0);
 }`;
 
 // ── The beat object ──────────────────────────────────────────────────────────────────
 
-export function createWarden(water: WaterUniforms, envMap: THREE.Texture | null): BeatObject {
+export function createWarden(water: WaterUniforms, envMap: THREE.Texture | null): BeatObject & { pointer(ray: THREE.Ray | null, strength: number): void } {
     const group = new THREE.Group();
     const gold = new THREE.Color("#ffc476");
 
@@ -466,6 +509,7 @@ export function createWarden(water: WaterUniforms, envMap: THREE.Texture | null)
         uEelFlinch: { value: 0 },
         uEelTime: { value: 0 },
         uEelPresence: { value: 1 },
+        uEelLook: { value: new THREE.Vector3() },
         uEelWard: { value: 0 },
         uEelGold: { value: gold },
         // Pale teal, scene-linear, ~0.4: a thin line on the back that stays under the bloom.
@@ -505,6 +549,7 @@ export function createWarden(water: WaterUniforms, envMap: THREE.Texture | null)
         uPulseA: { value: 0 },
         uGlow: { value: 1 },
         uTime: { value: 0 },
+        uHover: { value: new THREE.Vector3() },
     };
     const wardMat = new THREE.ShaderMaterial({
         uniforms: { ...water, ...wardU },
@@ -524,10 +569,30 @@ export function createWarden(water: WaterUniforms, envMap: THREE.Texture | null)
 
     const turnLen = HESITATE + Math.PI * TURN_R + 0.6; // past the turn, a little way out
 
+    // The visitor: pointer() only records the ray; update() eases toward it (it knows the
+    // time step and where the eel is). All scratch objects are made once, here.
+    const rayW = new THREE.Ray();
+    const rayL = new THREE.Ray();
+    const inv = new THREE.Matrix4();
+    const head = new THREE.Vector3(), route = new THREE.Vector3(), aim = new THREE.Vector3();
+    const look = eelU.uEelLook.value;
+    const hover = wardU.uHover.value;
+    let hasRay = false;
+    let strength = 0;
+    let last = -1;
+
     return {
         group,
+        pointer(ray, s) {
+            hasRay = ray !== null && s > 0;
+            strength = clamp01(s);
+            if (ray) rayW.copy(ray);
+        },
         update(progress, time) {
             const p = clamp01(progress);
+            // A time step for the easing (clamped: the beat may have been off screen).
+            const dt = last < 0 ? 0 : Math.min(0.1, Math.max(0, time - last));
+            last = time;
 
             // The ward: the lattice draws out to the rim (0.04-0.72), the rim sweeps round
             // and closes (0.58-0.8), then it fires: a ripple runs out and it brightens.
@@ -552,6 +617,43 @@ export function createWarden(water: WaterUniforms, envMap: THREE.Texture | null)
             eelU.uEelPresence.value = 1 - 0.6 * flee;
             eelU.uEelWard.value = 0.9 * grow * glow * (1 + 1.5 * pulse);
             eelU.uEelTime.value = time;
+
+            // Curiosity, until the ward is nearly closed: the snout leans toward the nearest
+            // point of the visitor's ray, across the route only (it turns, it doesn't lunge).
+            // Group space: the eel mesh sits at the group's origin, unrotated.
+            const curious = hasRay ? strength * (1 - smooth(0.66, 0.78, p)) : 0;
+            aim.set(0, 0, 0);
+            if (curious > 0) {
+                routeAt(eelU.uEelHead.value, head, route);
+                rayL.copy(rayW).applyMatrix4(inv.copy(group.matrixWorld).invert());
+                rayL.closestPointToPoint(head, aim).sub(head);
+                aim.addScaledVector(route, -aim.dot(route));
+                const d = aim.length();
+                if (d > 1e-4) aim.multiplyScalar((LOOK_MAX * (1 - Math.exp(-d / LOOK_REACH)) * curious) / d);
+                else aim.set(0, 0, 0);
+            }
+            look.lerp(aim, 1 - Math.exp(-dt * LOOK_RATE));
+
+            // The touch on the ward: where the ray crosses the dome's middle depth, in the
+            // ward's own (disc) space. Off the ward, or with no pointer, it eases away.
+            let target = 0, hx = hover.x, hy = hover.y;
+            if (hasRay) {
+                rayL.copy(rayW).applyMatrix4(inv.copy(ward.matrixWorld).invert());
+                const dz = rayL.direction.z;
+                const t = Math.abs(dz) > 1e-4 ? (WARD_SAG * 0.5 - rayL.origin.z) / dz : -1;
+                if (t > 0) {
+                    hx = rayL.origin.x + rayL.direction.x * t;
+                    hy = rayL.origin.y + rayL.direction.y * t;
+                    target = strength * (1 - smooth(WARD_R, WARD_R + 0.35, Math.hypot(hx, hy)));
+                }
+            }
+            // Fresh touches start where they land; a held one follows the cursor closely.
+            const follow = hover.z < 0.02 ? 1 : 1 - Math.exp(-dt * FOLLOW_RATE);
+            if (target > 0) {
+                hover.x += (hx - hover.x) * follow;
+                hover.y += (hy - hover.y) * follow;
+            }
+            hover.z += (target - hover.z) * (1 - Math.exp(-dt * HOVER_RATE));
         },
         focus(out) {
             return group.getWorldPosition(out);

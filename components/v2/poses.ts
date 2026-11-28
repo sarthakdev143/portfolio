@@ -100,8 +100,8 @@ export const BEATS: { a: Shot; b: Shot; light: Light }[] = [
     },
     // 7 · Proof: the names in the rock light up; the trident to the right.
     {
-        a: { cam: [-6, -207.5, 38], look: [1, -207, -4], pos: [19, -209, -4], roll: 0.03 },
-        b: { cam: [-5.2, -207.3, 34.5], look: [1.3, -207, -4], pos: [19, -209.3, -4], roll: 0.03 },
+        a: { cam: [-6, -207.5, 38], look: [1, -207, -4], pos: [16.6, -209, -4], roll: 0.03 },
+        b: { cam: [-5.2, -207.3, 34.5], look: [1.3, -207, -4], pos: [15.8, -209.3, -4], roll: 0.03 },
         light: { key: 1.2, soft: 1, exposure: 1.05, lamp: 32 },
     },
     // 8 · The seabed: the trident is planted in the sand; light rises from it.
@@ -116,6 +116,9 @@ export const BEATS: { a: Shot; b: Shot; light: Light }[] = [
  *  it (so it grows where it is, and the words stay clear), like the film's push-in. */
 const SUBJECT: (V3 | null)[] = [null, null, AT.tablet, AT.reel, AT.arena, AT.warden, AT.proof, null];
 const PUSH = 0.13;
+/** How far the aim drifts left as it closes (the subject moves away from the words), per
+ *  beat: none where the trident already sits at the right edge (beats 4 and 7). */
+const DRIFT = [0, 0, -1.2, 0, -1.2, -1.2, 0, 0];
 for (let k = 0; k < BEATS.length; k++) {
     const at = SUBJECT[k];
     if (!at) continue;
@@ -124,7 +127,7 @@ for (let k = 0; k < BEATS.length; k++) {
     BEATS[k].b = {
         cam: [a.cam[0] + d[0], a.cam[1] + d[1], a.cam[2] + d[2]],
         // (the aim drifts a little left as it closes, so the subject moves away from the words)
-        look: [a.look[0] + d[0] - 1.2, a.look[1] + d[1], a.look[2] + d[2]],
+        look: [a.look[0] + d[0] + DRIFT[k], a.look[1] + d[1], a.look[2] + d[2]],
         pos: BEATS[k].b.pos,
         roll: BEATS[k].b.roll,
     };

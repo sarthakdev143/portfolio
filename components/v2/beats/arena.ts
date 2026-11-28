@@ -49,6 +49,33 @@ const RING_Y = 0.006;
 const HEAD_R = 0.13;
 const FLASHES = 4;
 
+// ── The visitor's cursor ─────────────────────────────────────────────────────────────
+// Where the cursor's ray meets the plane the players run on, players veer round it: each
+// point of a trail is pushed out from the (damped) hit point by VEER_PUSH * exp(-d²/VEER_R²)
+// of its offset (most at d ≈ 0.4, nothing at the point itself), fading with height above
+// the floor (VEER_H² is the variance), so the ones still flying in overhead are left alone.
+// VEER_PUSH must stay under 2.24 or the field folds (trails would cross themselves).
+const VEER_R = 0.55;
+const VEER_PUSH = 1.5;
+const VEER_H2 = 0.35;
+/** Pushed players are held on the stone: inside the ring while they play, on the disc
+ *  while they orbit; the hold is soft (it eases in over KEEP_SOFT before the limit). */
+const KEEP_RING = 1.72;
+const KEEP_DISC = 2.05;
+const KEEP_SOFT = 0.18;
+/** How fast the hit point follows the cursor (per second; 1/rate is the lag), and how
+ *  fast the response eases in and out. */
+const HIT_FOLLOW = 8;
+const CUR_EASE = 5;
+/** The ring's answer: waves per radian, their speed (radians of phase a second), how fast
+ *  they fade with distance round the ring, how much brighter a crest is, and how far the
+ *  line wavers (world units). */
+const RIPPLE_K = 7;
+const RIPPLE_SPEED = 4.5;
+const RIPPLE_DECAY = 0.8;
+const RIPPLE_GAIN = 1.3;
+const RIPPLE_WOBBLE = 0.014;
+
 /** Where each player starts (group space; the disc's centre is the origin). Solved from
  *  where they should sit in the picture at the start, seen from the recommended camera:
  *  at (-2.2, 6.1, 10.6) looking at (-2.2, -0.55, 0), 30 degree fov, 16:9, which puts the
@@ -265,6 +292,13 @@ function formationAt(pl: Player, pp: number, time: number, out: Float64Array) {
     return out;
 }
 
+/** A radius that runs on unchanged, then bends smoothly (no kink) toward `lim` over the
+ *  last KEEP_SOFT before it and never passes it. */
+function softLimit(r: number, lim: number) {
+    const knee = lim - KEEP_SOFT;
+    return r < knee ? r : lim - KEEP_SOFT * Math.exp(-(r - knee) / KEEP_SOFT);
+}
+
 /** Where player `pl` is at time `tt` in the game. */
 function playAt(pl: Player, tt: number, out: Float64Array) {
     const a = pl.w * tt + pl.pw;
@@ -339,19 +373,24 @@ void main() {
 const RING_VERT = /* glsl */ `
 ${WATER_GLSL}
 uniform float uProgress;
+uniform float uTime;
 uniform vec4 uJoin[${N}];       // x: the player's slot angle, y: the progress it joins at
 uniform vec4 uFlash[${FLASHES}]; // xyz: where (group space), w: strength
+uniform vec2 uRipple;           // the visitor's cursor: x the ring's angle nearest it, y how strongly the ring answers
 attribute vec4 aRing;           // x: angle / along / corner x, y: side / corner y, z: kind (0 ring, 1 tick, 2 flash), w: tick or flash index
 varying vec4 vRing;             // x: across (-1..1), y: along / corner, z: kind, w: angle (ring)
 varying float vLit;
 varying float vFlare;
+varying float vRipple;
 varying vec3 vFog;
 const float OMEGA = ${f(OMEGA)};
 const float TAU = 6.2831853;
+const float PI = 3.14159265;
 void main() {
   float kind = aRing.z;
   vLit = 0.0;
   vFlare = 0.0;
+  vRipple = 0.0;
   vRing = vec4(aRing.y, aRing.x, kind, aRing.x);
   vec4 mv;
   if (kind < 0.5) {
@@ -362,7 +401,17 @@ void main() {
       float behind = mod(uJoin[k].x + OMEGA * uProgress - th, TAU);
       vLit = max(vLit, (1.0 - smoothstep(swept - 0.06, swept + 0.001, behind)) * step(1e-4, swept));
     }
-    mv = viewMatrix * modelMatrix * vec4(position, 1.0);
+    // The ring answers the cursor: a swell at the point nearest it, and ripples running
+    // away round the ring both ways, fading as they go; the line itself wavers a little.
+    vec3 lp = position;
+    if (uRipple.y > 0.001) {
+      float dth = abs(mod(th - uRipple.x + PI, TAU) - PI);
+      float phase = dth * ${f(RIPPLE_K)} - uTime * ${f(RIPPLE_SPEED)};
+      float fade = exp(-dth * ${f(RIPPLE_DECAY)});
+      vRipple = uRipple.y * (fade * (0.5 + 0.5 * cos(phase)) + 0.7 * exp(-dth * dth / 0.06));
+      lp.xz += normalize(lp.xz) * (${f(RIPPLE_WOBBLE)} * uRipple.y * fade * sin(phase));
+    }
+    mv = viewMatrix * modelMatrix * vec4(lp, 1.0);
   } else if (kind < 1.5) {
     // A tick on the dial: the k-th lights as the k-th player joins, with a brief flare.
     float pj = ${f(JOIN0)} + aRing.w * ${f(JOIN_STEP)};
@@ -391,6 +440,7 @@ uniform float uTime;
 varying vec4 vRing;
 varying float vLit;
 varying float vFlare;
+varying float vRipple;
 varying vec3 vFog;
 const vec3 GOLD = ${GOLD};
 const vec3 PALE = ${PALE};
@@ -406,7 +456,7 @@ void main() {
     float halo = exp(-d * d / (0.1 * 0.1)) * (1.0 - x * x);
     float shimmer = 1.0 + 0.12 * uGold * sin(vRing.w * 5.0 - uTime * 0.8);
     vec3 col = mix(PALE * 0.9, GOLD * 2.4, uGold);
-    c = col * (core + mid * 0.18 + halo * 0.05) * (vLit * shimmer + uGlimmer);
+    c = col * (core + mid * 0.18 + halo * 0.05) * (vLit * (shimmer + ${f(RIPPLE_GAIN)} * vRipple) + uGlimmer * (1.0 + vRipple));
   } else if (vRing.z < 1.5) {
     // A fine radial mark, tapered at both ends.
     float x = vRing.x;
@@ -594,7 +644,10 @@ function stoneTextures() {
 
 // ── The beat object ──────────────────────────────────────────────────────────────────
 
-export function createArena(water: WaterUniforms, envMap: THREE.Texture | null): BeatObject {
+export function createArena(
+    water: WaterUniforms,
+    envMap: THREE.Texture | null,
+): BeatObject & { pointer(ray: THREE.Ray | null, strength: number): void } {
     const group = new THREE.Group();
     const inner = new THREE.Group();
     group.add(inner);
@@ -639,6 +692,7 @@ export function createArena(water: WaterUniforms, envMap: THREE.Texture | null):
         uGold: { value: 0 },
         uGlimmer: { value: 0 },
         uTime: { value: 0 },
+        uRipple: { value: new THREE.Vector2() },
     };
     const ringGeo = ringGeometry();
     const ringMat = new THREE.ShaderMaterial({
@@ -741,24 +795,112 @@ uniform float uRingGold;`,
     }
     const best = new Float64Array(FLASHES * 4); // xyz, strength, kept strongest-first
 
+    // ── The visitor's cursor: the latest ray, and where it meets the players' plane ──
+    const rayWorld = new THREE.Ray();
+    const rayLocal = new THREE.Ray();
+    const toLocal = new THREE.Matrix4();
+    const V = new Float64Array(3);
+    let hasRay = false;
+    let wanted = 0; // the strength asked for
+    let strength = 0; // eased
+    let primed = false; // the hit point has been put on the cursor once
+    let hitX = 0, hitZ = 0; // damped
+    let lastTime = -1;
+
+    /** Eases the response and moves the damped hit point (in update, after the sway, so
+     *  the ray is taken into the group as it is drawn this frame). Only a hit over the
+     *  arena or just round it counts; anywhere else the response fades out. */
+    function followCursor(time: number) {
+        const dt = lastTime < 0 ? 0 : Math.min(0.1, Math.max(0, time - lastTime));
+        lastTime = time;
+        let target = 0;
+        if (hasRay) {
+            inner.updateWorldMatrix(true, false);
+            toLocal.copy(inner.matrixWorld).invert();
+            rayLocal.copy(rayWorld).applyMatrix4(toLocal);
+            const o = rayLocal.origin, d = rayLocal.direction;
+            if (d.y < -1e-3) {
+                const t = (Y_RUN - o.y) / d.y;
+                if (t > 0) {
+                    const x = o.x + d.x * t, z = o.z + d.z * t;
+                    target = wanted * (1 - smooth(R + 0.6, R + 2.0, Math.hypot(x, z)));
+                    if (!primed) {
+                        hitX = x;
+                        hitZ = z;
+                        primed = true;
+                    }
+                    const k = 1 - Math.exp(-dt * HIT_FOLLOW);
+                    hitX += (x - hitX) * k;
+                    hitZ += (z - hitZ) * k;
+                }
+            }
+        }
+        strength += (target - strength) * (1 - Math.exp(-dt * CUR_EASE));
+        // Once it has faded out, let go: the next cursor starts from where it is.
+        if (target === 0 && strength < 1e-3) {
+            strength = 0;
+            primed = false;
+        }
+    }
+
+    /** A point of a trail, veered round the cursor's hit point and held on the stone.
+     *  `w` is how far the game has taken over (inside the ring while playing, on the disc
+     *  while orbiting). Continuous everywhere: at no push it returns the point exactly. */
+    function veer(x: number, y: number, z: number, w: number, out: Float64Array) {
+        out[0] = x;
+        out[1] = y;
+        out[2] = z;
+        if (strength <= 0) return out;
+        const dx = x - hitX, dz = z - hitZ, dy = y - Y_RUN;
+        const k = VEER_PUSH * strength * Math.exp(-(dx * dx + dz * dz) / (VEER_R * VEER_R) - (dy * dy) / VEER_H2);
+        if (k < 1e-6) return out;
+        let nx = x + dx * k, nz = z + dz * k;
+        // The hold: only the outward part of the push is limited, as the difference of a
+        // soft clamp before and after it, so a point that isn't pushed never moves.
+        const lim = KEEP_RING + (KEEP_DISC - KEEP_RING) * (1 - w);
+        const r0 = Math.hypot(x, z), r1 = Math.hypot(nx, nz);
+        if (r1 > 1e-6) {
+            const rf = Math.max(0, r0 + softLimit(r1, lim) - softLimit(r0, lim));
+            nx *= rf / r1;
+            nz *= rf / r1;
+        }
+        out[0] = nx;
+        out[2] = nz;
+        return out;
+    }
+
     return {
         group,
+        pointer(ray, s) {
+            hasRay = ray !== null;
+            if (ray) rayWorld.copy(ray);
+            wanted = clamp01(s);
+        },
         update(progress, time) {
             const p = clamp01(progress);
             const w = smoother(PLAY[0], PLAY[1], p);
 
+            // The disc hangs level in the water, breathing a little (first, so the
+            // cursor's ray is taken into the group as it is drawn this frame).
+            inner.position.y = Math.sin(time * 0.29) * 0.03;
+            inner.rotation.x = Math.sin(time * 0.17) * 0.008;
+            inner.rotation.z = Math.sin(time * 0.13) * 0.008;
+            followCursor(time);
+
             // The trails: each point is the formation a little earlier in the progress,
-            // blended toward the game a little earlier in time.
+            // blended toward the game a little earlier in time, then veered round the
+            // cursor (the whole trail bends round it as it passes).
             for (let i = 0; i < N; i++) {
                 const pl = players[i];
                 for (let j = 0; j < S; j++) {
                     const lam = j / (S - 1);
                     formationAt(pl, p - lam * DP, time, F);
                     playAt(pl, time - lam * DT, G);
+                    veer(F[0] + (G[0] - F[0]) * w, F[1] + (G[1] - F[1]) * w, F[2] + (G[2] - F[2]) * w, w, V);
                     const o = (i * S + j) * 4;
-                    trail[o] = F[0] + (G[0] - F[0]) * w;
-                    trail[o + 1] = F[1] + (G[1] - F[1]) * w;
-                    trail[o + 2] = F[2] + (G[2] - F[2]) * w;
+                    trail[o] = V[0];
+                    trail[o + 1] = V[1];
+                    trail[o + 2] = V[2];
                     trail[o + 3] = 1;
                 }
                 // The head flares as it joins the ring.
@@ -805,11 +947,13 @@ uniform float uRingGold;`,
                         k--;
                     }
                     const ia = (a * LAGS + at) * 3, ib = (b * LAGS + at) * 3;
-                    best[k * 4] = (past[ia] + past[ib]) * 0.5;
+                    // Where they met, veered like the players themselves.
+                    veer((past[ia] + past[ib]) * 0.5, (past[ia + 1] + past[ib + 1]) * 0.5, (past[ia + 2] + past[ib + 2]) * 0.5, w, V);
+                    best[k * 4] = V[0];
                     // A little above the pair, so the billboard's glow never dips into the
                     // stone (no soft-particle depth fade here: it would show a hard cut).
-                    best[k * 4 + 1] = (past[ia + 1] + past[ib + 1]) * 0.5 + 0.08;
-                    best[k * 4 + 2] = (past[ia + 2] + past[ib + 2]) * 0.5;
+                    best[k * 4 + 1] = V[1] + 0.08;
+                    best[k * 4 + 2] = V[2];
                     best[k * 4 + 3] = s;
                 }
             }
@@ -826,11 +970,10 @@ uniform float uRingGold;`,
             ringU.uTime.value = time;
             discU.uRingLit.value = (lit / N) * (1 + 1.4 * gold);
             discU.uRingGold.value = gold;
-
-            // The disc hangs level in the water, breathing a little.
-            inner.position.y = Math.sin(time * 0.29) * 0.03;
-            inner.rotation.x = Math.sin(time * 0.17) * 0.008;
-            inner.rotation.z = Math.sin(time * 0.13) * 0.008;
+            // The ring answers the cursor from its nearest point, strongest when the
+            // cursor is near the ring itself (at the very middle no point is nearest).
+            const hr = Math.hypot(hitX, hitZ);
+            ringU.uRipple.value.set(Math.atan2(hitZ, hitX), strength * (1 - smooth(0.25, 2.2, Math.abs(hr - R))));
         },
         focus(out) {
             return disc.getWorldPosition(out);
