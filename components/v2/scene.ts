@@ -5,11 +5,11 @@
 import * as THREE from "three";
 import { createWaterUniforms, setWater, WaterBackdrop } from "@/components/stage/water";
 import { PostPipeline } from "@/components/stage/post";
-import { LightShafts } from "@/components/stage/shafts";
 import { MarineSnow } from "@/components/stage/snow";
 import { createUnderwaterEnvironment, loadTrident } from "@/components/stage/bronze";
 import { createSurface } from "./surface";
-import { poseAt, type Pose } from "./poses";
+import { poseAt, TABLET_AT, type Pose } from "./poses";
+import { createTablet } from "./beats/tablet";
 
 /** The timeline is authored at the trident's own size (19.55 tall); the stage modules are
  *  tuned for a 6-unit hero. One factor maps one onto the other. */
@@ -18,10 +18,12 @@ const K = 6 / 19.55;
 export type Pointer = { x: number; y: number; active: boolean };
 
 export type SceneApi = {
+    /** Resolves once the trident is loaded and the world is drawn: the opening starts then. */
+    ready: Promise<void>;
     update(u: number, time: number, dt: number, pointer: Pointer, intro: number): void;
     resize(w: number, h: number): void;
-    /** Where the trident's head is on screen (CSS pixels), for the button over it. */
-    tridentRect(): { x: number; y: number; w: number; h: number } | null;
+    /** Where beat k's object is on screen (CSS pixels), for the button over it. */
+    focusRect(k: number): { x: number; y: number; w: number; h: number } | null;
     /** The trident answers a click: its gold flares. */
     flare(): void;
     dispose(): void;
@@ -43,7 +45,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 80);
 
     // The water: darker the deeper the eye goes; the surface at y = 0.
-    const water = createWaterUniforms({ surfaceY: 0, depthDim: 0.07 });
+    // (Gentle: how dark each beat is comes from its exposure, not from the depth alone.)
+    const water = createWaterUniforms({ surfaceY: 0, depthDim: 0.025 });
     const backdrop = new WaterBackdrop(water);
     scene.add(backdrop.mesh);
 
@@ -54,18 +57,14 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     const key = new THREE.DirectionalLight("#d2f4ef", 3);
     key.position.set(-0.3, 1, 0.2);
     scene.add(key, key.target);
-    const lamp = new THREE.PointLight("#ffc476", 0, 10, 2);
+    const lamp = new THREE.PointLight("#ffc476", 0, 22, 2);
     scene.add(lamp);
+    // A soft cool light from the camera's side, above and to the left: it shows a beat's
+    // object (the tablet's carving) without flattening it.
+    const soft = new THREE.DirectionalLight("#a9d2d8", 0);
+    soft.position.set(-0.55, 0.65, 1);
+    scene.add(soft, soft.target);
 
-    const shafts = new LightShafts({
-        water,
-        origin: { x: 0.8, y: -0.2, z: -7 },
-        length: [5, 8.5],
-        topSpread: 6,
-        bottomSpread: 9,
-        count: 7,
-    });
-    scene.add(shafts.mesh);
     const snow = new MarineSnow({ water });
     scene.add(snow.points);
 
@@ -77,12 +76,22 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     let trident: Awaited<ReturnType<typeof loadTrident>> | null = null;
     const headLocal = new THREE.Vector3(); // the middle of the prongs, in the mesh's own space
     const env = createUnderwaterEnvironment(renderer);
+    // Beat 3's tablet.
+    const tablet = createTablet(water, env?.texture ?? null);
+    tablet.group.position.set(...TABLET_AT).multiplyScalar(K);
+    scene.add(tablet.group);
+
+    let markReady: () => void = () => {};
+    const ready = new Promise<void>((r) => (markReady = r));
     void loadTrident({ water, envMap: env?.texture ?? null, rim: 0.5, color: "#a8743f", patina: 0.18, patinaColor: "#24493f", roughness: 0.26 }).then((t) => {
         trident = t;
         pivot.add(t.mesh);
         const bb = t.mesh.geometry.boundingBox!;
         headLocal.set(0, bb.max.y - 2.6, 0);
-    });
+        // Compile everything before the first frame that shows it (no hitch mid-opening).
+        renderer.compile(scene, camera);
+        window.setTimeout(() => markReady(), 700);
+    }).catch(() => markReady());
 
     const pose: Pose = poseAt(0);
     const look = new THREE.Vector3();
@@ -96,6 +105,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     let acc = 0, frames = 0;
 
     const api: SceneApi = {
+        ready,
         update(u, time, dt, pointer, intro) {
             // Adaptive render scale: drop on a weak GPU, recover on a strong one (before
             // this frame is drawn, so a change never shows a blank frame).
@@ -103,12 +113,15 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             frames++;
             if (acc > 2) {
                 const ms = (acc / frames) * 1000;
-                const next = ms > 24 ? Math.max(0.55, renderScale - 0.1) : ms < 15 ? Math.min(1, renderScale + 0.1) : renderScale;
+                // Browsers here cap near 40 fps (25 ms), which is fine: only drop when frames
+                // are really slow.
+                const next = ms > 31 ? Math.max(0.55, renderScale - 0.1) : ms < 19 ? Math.min(1, renderScale + 0.1) : renderScale;
                 if (next !== renderScale) {
                     renderScale = next;
                     renderer.setPixelRatio(dpr());
                     api.resize(window.innerWidth, window.innerHeight);
                 }
+                canvas.dataset.scale = renderScale.toFixed(2);
                 acc = 0;
                 frames = 0;
             }
@@ -149,7 +162,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             pivot.position.y += (thrust - 1) * 0.95 + breathe * Math.sin(time * 1.85) * 0.02;
             pivot.rotation.set(0, 0, pose.roll);
             if (trident) {
-                trident.mesh.rotation.y = breathe * (0.14 * Math.sin(time * 0.35) + (u > 1 ? 0.45 * Math.sin(time * 0.22) : 0));
+                trident.mesh.rotation.y = breathe * (0.14 * Math.sin(time * 0.35) + 0.3 * pose.fill * Math.sin(time * 0.22));
                 trident.mesh.updateMatrixWorld();
                 head.copy(headLocal);
                 trident.mesh.localToWorld(head);
@@ -162,10 +175,13 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
                 lamp.intensity = pose.lamp + 60 * f;
             }
 
+            // The tablet only exists near its beat.
+            tablet.group.visible = u > 1.4 && u < 3.6;
+            if (tablet.group.visible) tablet.update(pose.heal, time);
+
             key.intensity = pose.key * 0.5 * lift;
-            surface.update(time, lift, par.x);
-            shafts.intensity = 0.85 * pose.shafts * lift;
-            shafts.update(time);
+            soft.intensity = pose.soft * 1.6 * lift;
+            surface.update(time, lift, par.x, camera.position.y);
 
             // The pointer stirs the snow where it points, at the trident's distance.
             stir = damp(stir, pointer.active ? 1 : 0, 3, dt);
@@ -187,13 +203,20 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             camera.aspect = w / h;
             camera.updateProjectionMatrix();
         },
-        tridentRect() {
-            if (!trident) return null;
-            tmp.copy(head).project(camera);
+        focusRect(k) {
+            // Beats 1–2: the trident's head. Beat 3: the tablet.
+            let size = 0.9;
+            if (k === 2) {
+                tablet.focus(tmp);
+                size = 2.2;
+            } else if (trident) tmp.copy(head);
+            else return null;
+            const dist = camera.position.distanceTo(tmp);
+            tmp.project(camera);
             if (tmp.z > 1) return null;
             const x = (tmp.x * 0.5 + 0.5) * window.innerWidth;
             const y = (-tmp.y * 0.5 + 0.5) * window.innerHeight;
-            const r = Math.max(48, (0.9 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / camera.position.distanceTo(head)) * window.innerHeight * 0.5);
+            const r = Math.max(48, (size / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / dist) * window.innerHeight * 0.5);
             return { x: x - r, y: y - r, w: r * 2, h: r * 2 };
         },
         flare() {
@@ -201,9 +224,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
         },
         dispose() {
             trident?.dispose();
+            tablet.dispose();
             env?.dispose();
             surface.dispose();
-            shafts.dispose();
             snow.dispose();
             backdrop.dispose();
             post.dispose();

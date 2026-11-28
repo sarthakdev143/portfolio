@@ -64,7 +64,10 @@ void main() {
   // Toward the horizon it melts into the water itself, so its far edge never shows.
   vec3 mirror = mix(uBody, uDeep * (0.8 + 0.2 * r), smoothstep(0.0, 0.3, d.y));
   c += mirror * (1.0 - win);
-  gl_FragColor = vec4(c, 1.0);
+  // Outside the window it fades into the water with distance, so its far edge never
+  // draws a line across a deep shot.
+  float far = exp(-length(vWorld - cameraPosition) * 0.06);
+  gl_FragColor = vec4(c, max(win, far));
 }`;
 
 export function createSurface() {
@@ -73,6 +76,7 @@ export function createSurface() {
         fragmentShader: FRAG,
         side: THREE.DoubleSide,
         fog: false,
+        transparent: true,
         uniforms: {
             uTime: { value: 0 },
             uStrength: { value: 1 },
@@ -87,7 +91,9 @@ export function createSurface() {
     mesh.renderOrder = -1;
     return {
         mesh,
-        update(time: number, strength: number, pointerX: number) {
+        update(time: number, strength: number, pointerX: number, cameraY: number) {
+            // Deep down the surface is far out of sight: don't draw it at all.
+            mesh.visible = cameraY > -12;
             mat.uniforms.uTime.value = time;
             mat.uniforms.uStrength.value = strength;
             // The sun's glint shifts a little with the pointer.

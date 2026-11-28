@@ -34,8 +34,33 @@ html:has(.v2) .grain {
   z-index: 2;
 }
 
-.v2-beat {
-  height: 160vh; /* a 40vh hold, then a 120vh move to the next beat */
+/* Each beat: a hold (where its change plays out) and the travel to the next. */
+.v2-beat[data-beat="0"] {
+  height: 170vh; /* 50vh hold + 120vh travel */
+}
+
+.v2-beat[data-beat="1"] {
+  height: 240vh; /* 120vh hold (the gold climbs) + 120vh travel */
+}
+
+.v2-beat[data-beat="2"] {
+  height: 240vh; /* 132vh hold (the crack seals) + 108vh travel */
+}
+
+/* A beat's links: they arrive after the words. */
+.v2-links {
+  display: flex;
+  gap: 28px;
+  margin: 26px 0 0;
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  transition: opacity 240ms var(--in), transform 240ms var(--in);
+}
+
+.v2-layer[data-state="in"] .v2-links {
+  opacity: 1;
+  transform: none;
+  transition: opacity 600ms var(--out) 700ms, transform 800ms var(--out) 700ms;
 }
 
 .v2-tail {
@@ -114,7 +139,7 @@ html[data-v2="live"] .v2-chrome {
   right: var(--m);
   bottom: 11vh;
   z-index: 3;
-  max-width: 820px;
+  max-width: min(820px, 54vw);
   pointer-events: none;
 }
 
@@ -282,10 +307,19 @@ html[data-v2-cue] .v2-cue {
 
   .v2-layer {
     bottom: calc(9svh + env(safe-area-inset-bottom));
+    max-width: none;
   }
 
-  .v2-beat {
-    height: 150svh;
+  .v2-beat[data-beat="0"] {
+    height: 160svh;
+  }
+
+  .v2-beat[data-beat="1"] {
+    height: 220svh;
+  }
+
+  .v2-beat[data-beat="2"] {
+    height: 220svh;
   }
 }
 

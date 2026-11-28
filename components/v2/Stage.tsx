@@ -10,12 +10,12 @@
 import { useEffect, useRef } from "react";
 import { getLenis } from "@/lib/lenis";
 import type { SceneApi } from "./scene";
+import { HOLDS } from "./poses";
 
-const HOLD = 0.25; // of each beat's height: the still part (40vh of 160vh)
 const SETTLE_IDLE = 160; // ms without input before the scroll settles
 const IO = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-type Beat = { el: HTMLElement; layer: HTMLElement | null; top: number; h: number };
+type Beat = { el: HTMLElement; layer: HTMLElement | null; top: number; h: number; hold: number };
 
 export default function Stage() {
     const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -39,7 +39,10 @@ export default function Stage() {
                 layer: el.querySelector<HTMLElement>(".v2-layer"),
                 top: el.offsetTop,
                 h: el.offsetHeight,
+                // The still part of the beat, where its change plays out (data-hold).
+                hold: Number(el.dataset.hold) || 0.35,
             }));
+            beats.forEach((b, k) => (HOLDS[k] = b.hold));
         };
         measure();
         for (const b of beats) b.layer?.setAttribute("data-fresh", "");
@@ -49,7 +52,15 @@ export default function Stage() {
             for (let k = beats.length - 1; k >= 0; k--) if (y >= beats[k].top) return k + Math.min(1.6, (y - beats[k].top) / beats[k].h);
             return 0;
         };
-        const holdMid = (k: number) => beats[k].top + beats[k].h * HOLD * 0.5;
+        const holdMid = (k: number) => beats[k].top + beats[k].h * beats[k].hold * 0.5;
+        /** The beat whose hold is nearest a scroll position. */
+        const nearest = (y: number) => {
+            let best = 0;
+            beats.forEach((_, k) => {
+                if (Math.abs(holdMid(k) - y) < Math.abs(holdMid(best) - y)) best = k;
+            });
+            return best;
+        };
 
         // ── Scroll state ──
         let S = window.scrollY;
@@ -69,7 +80,7 @@ export default function Stage() {
 
         // ── Intro: the world fades up from the dark, the trident breaks the surface,
         // then the words. (After the film, the same with white in place of the dark.)
-        const t0 = performance.now();
+        let t0 = Infinity;
         let live = false;
         let cueShown = false;
 
@@ -79,10 +90,14 @@ export default function Stage() {
             const label = layer.querySelector<HTMLElement>("[data-decode]");
             if (!label || reduce) return;
             const html = label.dataset.html ?? (label.dataset.html = label.innerHTML);
+            label.innerHTML = html;
             const text = label.textContent ?? "";
+            const run = (Number(label.dataset.run) || 0) + 1;
+            label.dataset.run = String(run);
             const glyphs = "/\\_-+<>0123456789";
             const start = performance.now();
             const tick = () => {
+                if (label.dataset.run !== String(run)) return;
                 const done = Math.floor((performance.now() - start) / 22);
                 if (done >= text.length) {
                     label.innerHTML = html;
@@ -110,8 +125,8 @@ export default function Stage() {
             const u = uOf(S);
             const k = Math.floor(u);
             const f = u - k;
-            if (f <= HOLD || k >= beats.length) return;
-            const into = (f - HOLD) / (1 - HOLD);
+            if (k >= beats.length || f <= beats[k].hold) return;
+            const into = (f - beats[k].hold) / (1 - beats[k].hold);
             let target: number;
             if (dir === "down") target = into >= 0.12 && k + 1 < beats.length ? holdMid(k + 1) : holdMid(k);
             else target = into <= 0.88 ? holdMid(k) : k + 1 < beats.length ? holdMid(k + 1) : holdMid(k);
@@ -137,7 +152,7 @@ export default function Stage() {
             const t = e.target as HTMLElement | null;
             if (t?.closest("input, textarea, select, [contenteditable]")) return;
             if ((e.key === " " || e.key === "Spacebar") && t?.closest("a, button, summary, [role=button]")) return;
-            const k = Math.round(uOf(S) - HOLD * 0.5);
+            const k = nearest(S);
             let to: number | null = null;
             if (e.key === "ArrowDown" || e.key === "PageDown" || (e.key === " " && !e.shiftKey)) to = k + 1;
             else if (e.key === "ArrowUp" || e.key === "PageUp" || (e.key === " " && e.shiftKey)) to = k - 1;
@@ -152,8 +167,14 @@ export default function Stage() {
 
         // ── The trident is the way in: a button over it, one beat deeper ──
         const onHit = () => {
+            const k = nearest(S);
+            const href = beats[k]?.el.dataset.href;
+            if (href) {
+                window.location.href = href;
+                return;
+            }
             scene?.flare();
-            window.setTimeout(() => go(Math.round(uOf(S) - HOLD * 0.5) + 1), 420);
+            window.setTimeout(() => go(k + 1), 420);
         };
         hit.addEventListener("click", onHit);
 
@@ -188,24 +209,28 @@ export default function Stage() {
             const dt = Math.min(0.1, (now - last) / 1000);
             last = now;
             S = window.scrollY;
-            if (Math.abs(S - lastY) > 0.005 * window.innerHeight) {
-                dir = S > lastY ? "down" : "up";
-                lastY = S;
-            }
             // Visuals follow a smoothed scroll, capped so a flick never whips the camera.
             const beatPx = (beats[0]?.h ?? window.innerHeight * 1.6) || 1;
             const want = S - Sm;
             const maxStep = 1.6 * beatPx * dt;
             const step = Math.max(-maxStep, Math.min(maxStep, want * (1 - Math.exp(-dt * 9))));
             Sm += step;
+            if (noSettle) Sm = S; // review mode: the frame shows exactly where the scroll is
+            if (Math.abs(Sm - lastY) > 0.005 * window.innerHeight) {
+                dir = Sm > lastY ? "down" : "up";
+                lastY = Sm;
+            }
             speed += (Math.abs(step) / beatPx / Math.max(dt, 1e-3) - speed) * (1 - Math.exp(-dt * 8));
 
             const u = uOf(Sm);
-            const intro = Math.min(1, (now - t0) / 2600);
+            const intro = Math.max(0, Math.min(1, (now - t0) / 2600));
             if (scene) {
                 scene.update(u, now / 1000, dt, pointer, intro);
-                const r = scene.tridentRect();
-                if (r && live) {
+                const kNow = nearest(Sm);
+                const r = scene.focusRect(kNow);
+                const label = beats[kNow]?.el.dataset.hit ?? "Dive deeper";
+                if (hit.getAttribute("aria-label") !== label) hit.setAttribute("aria-label", label);
+                if (r && live && state[kNow] === "in") {
                     hit.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`;
                     hit.hidden = false;
                 } else hit.hidden = true;
@@ -215,11 +240,11 @@ export default function Stage() {
             if (live) {
                 const H = window.innerHeight;
                 beats.forEach((b, k) => {
-                    const h0 = b.top, h1 = b.top + b.h * HOLD, T = b.h * (1 - HOLD);
-                    const a = dir === "down" ? 0.15 * T : 0.06 * T;
-                    const bb = dir === "up" ? 0.15 * T : 0.06 * T;
-                    const near = S >= h0 - (k === 0 ? H : a) && S <= h1 + bb;
-                    const inHold = S >= h0 && S <= h1;
+                    const h0 = b.top, h1 = b.top + b.h * b.hold, T = b.h * (1 - b.hold);
+                    const a = dir === "down" ? 0.12 * T : 0.05 * T;
+                    const bb = dir === "up" ? 0.12 * T : 0.05 * T;
+                    const near = Sm >= h0 - (k === 0 ? H : a) && Sm <= h1 + bb;
+                    const inHold = Sm >= h0 && Sm <= h1;
                     const racing = speed >= 1.2 && !inHold;
                     setState(k, near && !racing ? "in" : "out");
                 });
@@ -229,7 +254,7 @@ export default function Stage() {
                     if (cue) root.dataset.v2Cue = "";
                     else delete root.dataset.v2Cue;
                 }
-            } else if (now - t0 > 2000) {
+            } else if (now - t0 > 1900) {
                 live = true;
                 root.dataset.v2 = "live";
             }
@@ -244,6 +269,9 @@ export default function Stage() {
             scene = createScene(canvas, { reduce });
             scene.resize(window.innerWidth, window.innerHeight);
             raf = requestAnimationFrame(frame);
+            void scene.ready.then(() => {
+                if (!disposed) t0 = performance.now();
+            });
         });
 
         return () => {
