@@ -18,6 +18,8 @@ const HANDOFF = 6.6; // s: the film is white by now
 const HOLD = 220; // ms the counter rests on 100 before it leaves
 const LEAVE = 640; // ms of the loader's exit before the film fades in
 const DROP = 1150; // ms of the loader's exit straight into the world
+const SLOW_AT = 4.4; // s: where the film slows if the world isn't ready yet (early: busy pages report late)
+const SLOW_MAX = 4500; // ms of slow motion at most
 
 export const FILM = { webm: "/intro/intro.webm", mp4: "/intro/intro.mp4", poster: "/intro/intro-poster.jpg" };
 
@@ -83,6 +85,7 @@ export default function Intro() {
             if (done.current) return;
             if (ph.current !== "film") return drop(how);
             done.current = true;
+            v.playbackRate = 1;
             handoff();
             track("intro_film_end", { how });
             go("white");
@@ -102,7 +105,24 @@ export default function Intro() {
             if (S.state === "done") window.setTimeout(leave, HOLD);
             else if (S.state === "fail") drop("unavailable");
         };
-        const onTime = () => v.currentTime >= HANDOFF && finish("played");
+        // If the world is still preparing (a weak GPU) as the film nears its end, its last
+        // push-in eases into slow motion until the world is ready (video plays off the main
+        // thread, so it stays smooth), then runs on to the white at full speed.
+        let slowSince = 0;
+        const onReady = () => {
+            if (!done.current) v.playbackRate = 1;
+        };
+        const onTime = () => {
+            if (v.currentTime >= HANDOFF) return finish("played");
+            if (done.current || "v2Ready" in root.dataset) return;
+            if (v.currentTime >= SLOW_AT) {
+                const now = performance.now();
+                if (!slowSince) slowSince = now;
+                // At most SLOW_MAX ms of slow motion: then on, ready or not.
+                v.playbackRate = now - slowSince > SLOW_MAX ? 1 : v.playbackRate > 0.6 ? 0.6 : 0.3;
+            }
+        };
+        window.addEventListener("v2:ready", onReady);
         const onEnded = () => finish("played");
         const onError = () => ph.current === "film" && finish("error");
         const onKey = (e: KeyboardEvent) => {
@@ -122,6 +142,7 @@ export default function Intro() {
             v.removeEventListener("ended", onEnded);
             v.removeEventListener("error", onError);
             window.removeEventListener("keydown", onKey);
+            window.removeEventListener("v2:ready", onReady);
         };
     }, []);
 

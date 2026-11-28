@@ -16,6 +16,7 @@ import { createBubbles } from "./fx/bubbles";
 import { createTrail } from "./fx/trail";
 import { createRays } from "./fx/rays";
 import { createSchool } from "./fx/school";
+import { createMotes } from "./fx/motes";
 import { VelocityTracker } from "./fx/common";
 import { createReel } from "./beats/reel";
 import { createArena } from "./beats/arena";
@@ -47,6 +48,11 @@ const expoOut = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
 const damp = (a: number, b: number, rate: number, dt: number) => a + (b - a) * (1 - Math.exp(-rate * dt));
 
 export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }): SceneApi {
+    // Review: how long each step of the boot takes (?probe), to keep the main thread free.
+    const bootLog: [string, number][] | null = typeof window !== "undefined" && window.location.search.includes("probe") ? [] : null;
+    if (bootLog) (window as unknown as { __boot: typeof bootLog }).__boot = bootLog;
+    const mark = (label: string) => bootLog?.push([label, Math.round(performance.now())]);
+    mark("start");
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance", stencil: false });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NoToneMapping;
@@ -96,21 +102,27 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     const school = createSchool(water, { distance: [15, 21], nearFade: [12.5, 14.5], crossChance: 0.85, crossGap: 16, color: [0.014, 0.034, 0.04] });
     const bubbles = createBubbles(water);
     const trail = createTrail(water, { width: 0.24, intensity: 2.6, speedFull: 6 });
-    const fx = [rays.object, school.object, bubbles.object, trail.object];
+    // Out-of-focus debris just in front of the lens: depth, and speed when the camera moves.
+    const motes = createMotes({ intensity: 0.1, count: 12 });
+    // The god rays' brightness at full strength (the post pass draws them; tunable in review).
+    const shaftTune = { base: 0.1 };
+    const fx = [rays.object, school.object, bubbles.object, trail.object, motes.object];
     scene.add(...fx);
     const camTrack = new VelocityTracker();
     const headTrack = new VelocityTracker();
     const ZERO = new THREE.Vector3();
     let burstDone = false;
 
-    const post = new PostPipeline(renderer, { samples: 4, exposure: 0, bloomStrength: 0.55, vignette: 0.42, grain: 0.022, aberration: 0, toneMapping: "aces" });
+    const post = new PostPipeline(renderer, { samples: 4, exposure: 0, bloomStrength: 0.55, vignette: 0.5, topLight: 0.85, grain: 0.022, aberration: 0, toneMapping: "aces" });
 
     // The trident: placed on a pivot so the timeline can roll it in the picture plane.
     const pivot = new THREE.Group();
     scene.add(pivot);
     let trident: Awaited<ReturnType<typeof loadTrident>> | null = null;
     const headLocal = new THREE.Vector3(); // the middle of the prongs, in the mesh's own space
+    mark("before-env");
     const env = createUnderwaterEnvironment(renderer);
+    mark("env");
     // Each beat's object, where it hangs, and how big its click target is.
     const envTex = env?.texture ?? null;
     const objects: { k: number; obj: BeatObject; size: number; baseY: number }[] = [];
@@ -126,6 +138,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     place(6, createProof(water, envTex), AT.proof, 2.2);
     place(7, createSeabed(water, envTex), AT.seabed, 1.5);
 
+    mark("objects");
     let markReady: () => void = () => {};
     const ready = new Promise<void>((r) => (markReady = r));
     void loadTrident({ water, envMap: env?.texture ?? null, rim: 0.5, color: "#a8743f", patina: 0.07, patinaColor: "#1c3a33", roughness: 0.26 }).then((t) => {
@@ -133,9 +146,12 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
         pivot.add(t.mesh);
         const bb = t.mesh.geometry.boundingBox!;
         headLocal.set(0, bb.max.y - 2.6, 0);
-        // Prepare every beat's object now, in the dark, so none of them hitches the dive when
-        // it first comes into view: draw one unexposed frame with all of them shown and
-        // nothing culled (programs compile, textures upload).
+        // Prepare every beat's object now, so none of them hitches the dive when it first
+        // comes into view. Programs compile in parallel where the GPU allows
+        // (KHR_parallel_shader_compile); then each object's first draw (where the driver
+        // finishes its shaders and textures upload, 0.3-0.8 s each on a weak GPU) happens
+        // one object per frame, off screen, so the page never freezes for long and the
+        // opening keeps drawing in between.
         const culled: THREE.Object3D[] = [];
         for (const { obj } of objects) {
             obj.group.visible = true;
@@ -148,11 +164,42 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
                 o.frustumCulled = false;
             }
         });
-        renderer.compile(scene, camera);
-        post.set({ exposure: 0 });
-        post.render(scene, camera);
-        for (const o of culled) o.frustumCulled = true;
-        window.setTimeout(() => markReady(), 700);
+        const parts: THREE.Object3D[] = [...objects.map((o) => o.obj.group), ...fx];
+        const kids = scene.children.filter((c) => !(c as THREE.Light).isLight);
+        const shown = new Map<THREE.Object3D, boolean>();
+        const drawAlone = (part: THREE.Object3D) => {
+            for (const x of kids) shown.set(x, x.visible);
+            for (const x of kids) x.visible = x === part || x === part.parent;
+            part.visible = true;
+            renderer.setRenderTarget(post.target);
+            renderer.render(scene, camera);
+            renderer.setRenderTarget(null);
+            for (const x of kids) x.visible = shown.get(x) ?? x.visible;
+        };
+        let next = 0;
+        const step = () => {
+            if (next < parts.length) {
+                const part = parts[next++];
+                drawAlone(part);
+                mark("warm:" + (part.name || part.type));
+                window.setTimeout(step, 0);
+                return;
+            }
+            for (const o of culled) o.frustumCulled = true;
+            mark("warm-done");
+            window.setTimeout(() => markReady(), 250);
+        };
+        const begin = () => {
+            mark("compiled");
+            step();
+        };
+        const compiling = renderer.compileAsync?.(scene, camera);
+        mark("compile-called");
+        if (compiling) compiling.then(begin, begin);
+        else {
+            renderer.compile(scene, camera);
+            begin();
+        }
     }).catch(() => markReady());
 
     const pose: Pose = poseAt(0);
@@ -184,6 +231,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
         w.__shots = BEATS;
         w.__water = water;
         w.__post = post;
+        w.__fx = { rays, motes, snow, school, shafts: shaftTune };
         w.__render = { setScale: (s: number) => { renderScale = s; renderer.setPixelRatio(dpr()); api.resize(window.innerWidth, window.innerHeight); } };
     }
     // ?probe: log the camera each frame (time, position, timeline) to read the motion's curve.
@@ -200,7 +248,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     let ptrPower = 0;
     const size = new THREE.Vector2(1, 1);
     // Adaptive resolution: hold the frame rate on a weak GPU.
-    let acc = 0, frames = 0;
+    let acc = 0;
+    const win: number[] = [];
 
     const api: SceneApi = {
         ready,
@@ -208,9 +257,12 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             // Adaptive render scale: drop on a weak GPU, recover on a strong one (before
             // this frame is drawn, so a change never shows a blank frame).
             acc += dt;
-            frames++;
+            if (win.length < 240) win.push(dt);
             if (acc > 2) {
-                const ms = (acc / frames) * 1000;
+                // The window's median frame: one hitch (a first draw, a collection) must not
+                // cost resolution for the rest of the visit.
+                win.sort((a, b) => a - b);
+                const ms = win[win.length >> 1] * 1000;
                 // Browsers here cap near 40 fps (25 ms), which is fine: only drop when frames
                 // are really slow.
                 const next = ms > 31 ? Math.max(0.55, renderScale - 0.1) : ms < 19 ? Math.min(1, renderScale + 0.1) : renderScale;
@@ -221,7 +273,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
                 }
                 canvas.dataset.scale = renderScale.toFixed(2);
                 acc = 0;
-                frames = 0;
+                win.length = 0;
             }
             // Arrival: the first moment inside a beat's section starts its change playing.
             const kNow = Math.floor(u);
@@ -388,9 +440,11 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
                 }
             }
             bubbles.update(dt, time, camera);
+            motes.strength = opts.reduce ? 0 : lift;
+            motes.update(time, camera);
 
             if (camLog && camLog.length < 20000) camLog.push([time, camera.position.x, camera.position.y, camera.position.z, u]);
-            post.set({ exposure: pose.exposure * lift });
+            post.set({ exposure: pose.exposure * lift, shafts: shaftTune.base * Math.max(pose.rays, 0.8) });
             post.render(scene, camera);
         },
         resize(w, h) {
@@ -399,6 +453,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             post.setSize(size.x, size.y);
             snow.setSize(size.y);
             bubbles.setSize(size.y);
+            motes.setSize(size.y);
             camera.aspect = w / h;
             camera.updateProjectionMatrix();
         },
@@ -436,6 +491,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             school.dispose();
             bubbles.dispose();
             trail.dispose();
+            motes.dispose();
             backdrop.dispose();
             post.dispose();
             renderer.dispose();

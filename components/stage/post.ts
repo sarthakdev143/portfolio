@@ -34,6 +34,12 @@ export type PostSettings = {
     bloomRadius: number;
     /** Vignette depth at the corners, 0-1. */
     vignette: number;
+    /** 0-1: light falling from above (top middle brighter, the lower frame quieter). */
+    topLight: number;
+    /** Scene-linear brightness of the god rays fanning down from above the frame (0: off). */
+    shafts: number;
+    /** Where above the frame the rays come from, across the frame (0 left, 1 right). */
+    shaftX: number;
     /** Grain amplitude in display units (0.03-0.05 reads as fine film grain). */
     grain: number;
     /** Lateral chromatic aberration: red/blue split at the corners, in UV units. */
@@ -59,6 +65,9 @@ const DEFAULTS: Omit<PostSettings, "bloomThreshold"> = {
     bloomKnee: 0.6,
     bloomRadius: 0.75,
     vignette: 0.42,
+    topLight: 0,
+    shafts: 0,
+    shaftX: 0.62,
     grain: 0.035,
     aberration: 0.0035,
 };
@@ -173,12 +182,26 @@ uniform vec2 uBloomTexel;
 uniform float uBloomStrength;
 uniform float uExposure;
 uniform float uVignette;
+uniform float uTopLight;
+uniform float uShafts;
+uniform float uShaftX;
+uniform float uShaftTime;
+uniform float uAspect;
 uniform float uGrain;
 uniform float uAberration;
 uniform float uSeed;
 varying vec2 vUv;
 ${TONEMAP_GLSL}
 ${GRADE_GLSL}
+float shaftHash(float n) {
+  return fract(sin(n * 127.1) * 43758.5453);
+}
+float shaftNoise(float x) {
+  float i = floor(x);
+  float f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(shaftHash(i), shaftHash(i + 1.0), f);
+}
 float stageHash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
   q += dot(q, q.yzx + 33.33);
@@ -195,6 +218,22 @@ void main() {
   vec3 bloom = texture2D(uBloom, vUv + vec2(-bt.x, -bt.y)).rgb + texture2D(uBloom, vUv + vec2(bt.x, -bt.y)).rgb
              + texture2D(uBloom, vUv + vec2(-bt.x, bt.y)).rgb + texture2D(uBloom, vUv + vec2(bt.x, bt.y)).rgb;
   c += bloom * (0.25 * uBloomStrength);
+  // God rays: shafts fanning down from a point above the frame (the sun through the
+  // surface), drifting slowly as the surface moves; strongest high up, gone low down.
+  if (uShafts > 0.0) {
+    vec2 rv = vec2((vUv.x - uShaftX) * uAspect, vUv.y - 1.9);
+    float ang = atan(rv.x, -rv.y);
+    float st = uShaftTime;
+    float s1 = shaftNoise(ang * 26.0 + st * 0.07);
+    float s2 = shaftNoise(ang * 61.0 - st * 0.11 + 7.3);
+    float s3 = shaftNoise(ang * 9.0 + st * 0.03 + 2.1);
+    float shafts = (smoothstep(0.5, 0.95, s1) * 0.65 + smoothstep(0.6, 0.97, s2) * 0.45) * (0.55 + 0.45 * s3);
+    float fall = smoothstep(0.05, 0.95, vUv.y);
+    c += vec3(0.62, 0.86, 0.88) * shafts * fall * fall * uShafts;
+  }
+  // Light from above: brighter toward the top middle, quieter low and toward the sides.
+  float tl = smoothstep(-0.15, 1.05, vUv.y) * (1.0 - 0.55 * pow(abs(d.x) * 2.0, 1.5));
+  c *= mix(1.0, 0.68 + 0.62 * tl, uTopLight);
   c *= uExposure;
   #ifdef STAGE_LDR_SOURCE
   // The source already clipped at 1: rescale the curve so white stays white.
@@ -274,6 +313,11 @@ export class PostPipeline {
             uBloomStrength: { value: 1 },
             uExposure: { value: 1 },
             uVignette: { value: 0 },
+            uTopLight: { value: 0 },
+            uShafts: { value: 0 },
+            uShaftX: { value: 0.62 },
+            uShaftTime: { value: 0 },
+            uAspect: { value: 1 },
             uGrain: { value: 0 },
             uAberration: { value: 0 },
             uSeed: { value: 0 },
@@ -282,6 +326,11 @@ export class PostPipeline {
         this.quad = new THREE.Mesh(this.tri, this.composite);
         this.quad.frustumCulled = false;
         this.set(this.settings);
+    }
+
+    /** The scene's render target (for warming programs against the real target). */
+    get target(): THREE.WebGLRenderTarget {
+        return this.sceneRT;
     }
 
     /** Changes any setting at runtime (only `toneMapping` costs a recompile). */
@@ -299,6 +348,9 @@ export class PostPipeline {
         u.uBloomStrength.value = s.bloomStrength / norm;
         u.uExposure.value = s.exposure;
         u.uVignette.value = s.vignette;
+        u.uTopLight.value = s.topLight;
+        u.uShafts.value = s.shafts;
+        u.uShaftX.value = s.shaftX;
         u.uGrain.value = s.grain;
         u.uAberration.value = s.aberration;
         const defines: Record<string, string> = {};
@@ -353,6 +405,8 @@ export class PostPipeline {
         // A new grain pattern each frame; wrapped so the hash input stays small.
         this.seed = (this.seed + 61.7) % 4096;
         this.composite.uniforms.uSeed.value = this.seed;
+        this.composite.uniforms.uShaftTime.value = (performance.now() / 1000) % 1000;
+        this.composite.uniforms.uAspect.value = src.width / Math.max(1, src.height);
         this.quad.material = this.composite;
         r.setRenderTarget(output);
         r.render(this.quad, this.cam);
@@ -378,7 +432,7 @@ export class PostPipeline {
     }
 }
 
-const SETTING_KEYS = ["exposure", "toneMapping", "bloomStrength", "bloomThreshold", "bloomKnee", "bloomRadius", "vignette", "grain", "aberration"] as const;
+const SETTING_KEYS = ["exposure", "toneMapping", "bloomStrength", "bloomThreshold", "bloomKnee", "bloomRadius", "vignette", "topLight", "shafts", "shaftX", "grain", "aberration"] as const;
 
 /** Only the PostSettings keys that were actually given (options also carries
  *  construction-only fields, and an explicit undefined must not erase a default). */

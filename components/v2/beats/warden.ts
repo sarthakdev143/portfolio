@@ -485,12 +485,12 @@ void main() {
   // second, ~0.5 apart), never a flash. It only brightens lines already drawn.
   float hd = length(p - uHover.xy);
   float hRing = 0.5 + 0.5 * sin(hd * 13.0 - uTime * 3.2);
-  float touch = uHover.z * exp(-hd * 2.4) * (0.35 + 1.4 * hRing * hRing * hRing);
+  float touch = uHover.z * exp(-hd * 1.8) * (0.45 + 1.8 * hRing * hRing * hRing);
 
   vec3 hot = vec3(1.0, 0.86, 0.64);
-  vec3 col = uGold * (lat * drawn * hum * (2.2 + 5.0 * pulse) * (1.0 + 1.6 * touch)
-                      + rim * ringDrawn * (3.0 + 4.0 * pulse) * (1.0 + 0.8 * touch)
-                      + film * (1.0 + 10.0 * pulse + 6.0 * touch))
+  vec3 col = uGold * (lat * drawn * hum * (2.2 + 5.0 * pulse) * (1.0 + 3.2 * touch)
+                      + rim * ringDrawn * (3.0 + 4.0 * pulse) * (1.0 + 1.8 * touch)
+                      + film * (1.0 + 10.0 * pulse + 14.0 * touch))
            + hot * (lat * fresh * 3.5 + rim * ringFresh * 4.0);
   gl_FragColor = vec4(col * (uGlow * vAtten), 1.0);
 }`;

@@ -60,6 +60,11 @@ export type RayOptions = {
     /** Depth-test against solids. Off by default (see the file comment). */
     depthTest: boolean;
     seed: number;
+    /** Deep down, the rays start this far above the camera instead of at the surface, so
+     *  they reach every depth (0: always from the surface). */
+    follow: number;
+    /** The least light a ray keeps however deep (0-1 of its strength at the surface). */
+    floor: number;
 };
 
 export const RAY_DEFAULTS: Readonly<Omit<RayOptions, "direction">> = {
@@ -79,10 +84,14 @@ export const RAY_DEFAULTS: Readonly<Omit<RayOptions, "direction">> = {
     sway: 0.6,
     depthTest: false,
     seed: 23,
+    follow: 0,
+    floor: 0,
 };
 
 export type Rays = {
     readonly object: THREE.Mesh;
+    /** Live, mutable (review tuning). */
+    readonly options: RayOptions;
     /** 0-1: the whole effect's brightness. 0 in the deep (the mesh is hidden). */
     strength: number;
     /** Once per frame: seconds (any monotonic clock) and the camera. */
@@ -153,6 +162,8 @@ const FRAG = /* glsl */ `
 ${WATER_GLSL}
 ${FX_NOISE_GLSL}
 uniform vec3 uColor;   // colour x intensity x strength
+uniform float uTop;
+uniform float uFloor;
 uniform float uFalloff;
 uniform float uTopFade;
 uniform float uTime;
@@ -168,11 +179,11 @@ void main() {
   float across = 1.0 - x * x;
   across *= across;
   float below = max(uStageSurfaceY - vWorld.y, 0.0);
-  float ends = smoothstep(0.1, 0.1 + uTopFade, below) * (1.0 - smoothstep(0.35, 1.0, v));
+  float ends = smoothstep(0.1, 0.1 + uTopFade, max(uTop - vWorld.y, 0.0)) * (1.0 - smoothstep(0.35, 1.0, v));
   // Light is used up on the way down; what reaches the eye crosses the water too.
   vec3 d = vWorld - cameraPosition;
   float dist = length(d);
-  float lightF = exp(-below * uFalloff);
+  float lightF = max(exp(-below * uFalloff), uFloor);
   vec3 fog = exp(-dist * uStageDensity * uStageAbsorb) * stageTransmittance(dist);
   float nearF = smoothstep(0.5, 2.5, dist);
   // Slow streaks inside the beam, drifting down (light through moving water). The noise
@@ -220,6 +231,7 @@ export function createRays(water: WaterUniforms, options: Partial<RayOptions> = 
         uColor: { value: new THREE.Color() },
         uFalloff: { value: Math.max(0, o.falloff) },
         uTopFade: { value: Math.max(0.05, o.topFade) },
+        uFloor: { value: 0 },
     };
     const material = new THREE.ShaderMaterial({
         uniforms: { ...water, ...uniforms },
@@ -244,6 +256,7 @@ export function createRays(water: WaterUniforms, options: Partial<RayOptions> = 
 
     const api: Rays = {
         object: mesh,
+        options: o,
         get strength() {
             return strength;
         },
@@ -267,7 +280,9 @@ export function createRays(water: WaterUniforms, options: Partial<RayOptions> = 
             fwd.y = 0;
             const fl = fwd.length();
             if (fl > 1e-3) u.uCenter.value.addScaledVector(fwd, (box * o.ahead) / fl);
-            u.uTop.value = water.uStageSurfaceY.value - 0.1;
+            const surf = water.uStageSurfaceY.value - 0.1;
+            u.uTop.value = o.follow > 0 ? Math.min(surf, u.uCenter.value.y + o.follow) : surf;
+            u.uFloor.value = clamp01(o.floor);
             u.uDir.value.copy(fixedDir ?? water.uStageLightDir.value);
             applyColor();
         },

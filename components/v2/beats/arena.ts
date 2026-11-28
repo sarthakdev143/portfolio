@@ -73,7 +73,7 @@ const CUR_EASE = 5;
 const RIPPLE_K = 7;
 const RIPPLE_SPEED = 4.5;
 const RIPPLE_DECAY = 0.8;
-const RIPPLE_GAIN = 1.3;
+const RIPPLE_GAIN = 2.6;
 const RIPPLE_WOBBLE = 0.014;
 
 /** Where each player starts (group space; the disc's centre is the origin). Solved from

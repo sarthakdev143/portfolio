@@ -114,6 +114,7 @@ export function setWater(u: WaterUniforms, s: Partial<WaterSettings>) {
  * Works in vertex and fragment shaders (needs three's built-in `cameraPosition`).
  */
 export const WATER_GLSL = /* glsl */ `
+// stage water (r3)
 uniform vec3 uStageDeep;
 uniform vec3 uStageBody;
 uniform vec3 uStageUp;

@@ -260,7 +260,7 @@ export function poseAt(u: number, out: Pose = newPose(), auto?: readonly number[
     // Light from the surface dies away as we go down (and returns on the way back up).
     if (k === 0) p.key = lerp(3, 0.5, smooth(0.1, 0.8, t));
     if (k === 0 && !inHold) p.exposure = lerp(1, 0.95, smooth(0.2, 0.95, t));
-    p.rays = k === 0 ? (inHold ? 1 : 1 - smooth(0.2, 0.7, t)) : last && !inHold ? smooth(0.6, 1, t) : 0;
+p.rays = k === 0 ? (inHold ? 1 : 1 - smooth(0.2, 0.7, t)) : last && !inHold ? smooth(0.6, 1, t) : 0;
     p.fov = (k === 0 ? lerp(32, 30, t) : last && !inHold ? lerp(30, 32, t) : 30) + p.fovPush;
     return p;
 }

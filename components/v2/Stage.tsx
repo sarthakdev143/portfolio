@@ -329,6 +329,11 @@ export default function Stage() {
                 if (root.dataset.v2Film !== "playing") return res();
                 window.addEventListener("v2:handoff", () => res(), { once: true });
             });
+            // The film holds its last frame until the world is ready (Intro listens).
+            void scene.ready.then(() => {
+                root.dataset.v2Ready = "";
+                window.dispatchEvent(new Event("v2:ready"));
+            });
             void Promise.all([scene.ready, filmDone]).then(() => {
                 if (!disposed) t0 = performance.now();
             });
