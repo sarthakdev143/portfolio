@@ -527,6 +527,76 @@ def blade(P, part):
 KINDS = {"shaft": shaft, "rope": rope, "pommel": pommel, "spike": spike, "socket": socket, "crossbar": crossbar, "knob": knob, "prong": prong, "blade": blade}
 
 
+# ── Unwrapping ───────────────────────────────────────────────────────────────────────
+# Each piece is unwrapped along its own form, the way a modeller lays out a turned or
+# cast part: one rectangle (or an exactly unrolled cone) per piece, in model units so
+# every piece gets the same texel density. chart() returns the piece's periodic angles
+# (the bake keeps each face on one side of their seam) and a function that turns the
+# fixed angles and the points into UVs. The seams fall where they are least seen: inside
+# a gold channel on the shaft, on the hidden inner side of the rings, under the bar.
+
+
+def _cone(apex_z, sin_half):
+    def fn(A, P):
+        s = np.sqrt((P[:, 2] - apex_z) ** 2 + P[:, 0] ** 2 + P[:, 1] ** 2)
+        phi = A[:, 0] * sin_half
+        return np.stack([s * np.cos(phi), s * np.sin(phi)], axis=1)
+
+    return fn
+
+
+def chart(part, P):
+    k = part["kind"]
+    x, y, z = P[:, 0], P[:, 1], P[:, 2]
+    if k == "shaft":
+        al = np.arctan2(y, x) + 1.4 * z / 8.0  # along the twist; +-pi is a channel's line
+        return al[:, None], lambda A, P: np.stack([A[:, 0] * 0.29, P[:, 2]], axis=1)
+    if k == "rope":
+        c = np.asarray(part["c"])
+        q = rot_y(P - c, -part["tilt"])
+        R, r = part["R"], part["r"]
+        th = np.arctan2(q[:, 1], q[:, 0])
+        psi = np.arctan2(q[:, 2], np.hypot(q[:, 0], q[:, 1]) - R)
+        return np.stack([th, psi], axis=1), lambda A, P: np.stack([A[:, 0] * (R + 0.7 * r), A[:, 1] * r], axis=1)
+    if k in ("pommel", "knob"):
+        c = np.asarray(part["c"])
+        r = part["r"]
+
+        def fn(A, P):
+            q = P - c
+            lat = np.arcsin(np.clip(q[:, 2] / np.linalg.norm(q, axis=1), -1.0, 1.0))
+            return np.stack([A[:, 0] * r, lat * r], axis=1)
+
+        # The seam faces the crossbar on both knobs (where the bar swallows it).
+        return np.arctan2(y - c[1], (x - c[0]) * (part.get("side", 1) or 1))[:, None], fn
+    if k == "prong":
+        side = part["side"]
+        xc = np.zeros_like(z) if side == 0 else side * np.interp(z, [p[1] for p in SIDE_PRONG], [p[0] for p in SIDE_PRONG])
+        a = np.arctan2(y, (x - xc) * (side if side else 1.0))
+        r = part["r"]
+        return a[:, None], lambda A, P: np.stack([A[:, 0] * r, P[:, 2]], axis=1)
+    if k == "crossbar":
+        kk = 2.0 * 0.46 / 1.7 ** 2
+        x0 = x.copy()
+        for _ in range(3):
+            zc = 5.2 + 0.5 * kk * x0 * x0
+            sl = kk * x0
+            x0 = x0 - ((x - x0) + (z - zc) * sl) / (-1.0 - sl * sl + (z - zc) * kk)
+        zc = 5.2 + 0.5 * kk * x0 * x0
+        sl = kk * x0
+        up = (-(x - x0) * sl + (z - zc)) / np.sqrt(1.0 + sl * sl)
+        psi = np.arctan2(y, up)  # 0 on top, +-pi (the seam) underneath
+        s = (x0 * np.sqrt(1.0 + (kk * x0) ** 2) + np.arcsinh(kk * x0) / kk) / 2.0
+        return psi[:, None], lambda A, P: np.stack([s, A[:, 0] * 0.21], axis=1)
+    if k == "socket":
+        # r 0.3 at z 4.325 to 0.5 at 5.175: apex at z 3.05, half-angle sin 0.2 / 0.8732.
+        return np.arctan2(y, x)[:, None], _cone(4.325 - 0.3 * 0.85 / 0.2, 0.2 / np.hypot(0.85, 0.2))
+    if k == "spike":
+        # r 0.34 at z -8.75 to a point at -9.55.
+        return np.arctan2(y, x)[:, None], _cone(-9.55, 0.34 / np.hypot(0.8, 0.34))
+    return None, None
+
+
 def surface(part, P):
     return KINDS[part["kind"]](P, part)
 

@@ -137,7 +137,8 @@ def dilate(img, filled, iters):
 
 
 def blur_masked(img, filled, passes=2):
-    """A small blur that only mixes texels of the surface (smooths the occlusion's noise)."""
+    """A small blur of a 2D map that only mixes texels of the surface (smooths the
+    occlusion's sampling noise)."""
     w = filled.astype(np.float64)
     a = img * w
     for _ in range(passes):
@@ -222,28 +223,50 @@ bpy.context.view_layer.objects.active = ob
 ob.select_set(True)
 sc.tool_settings.use_uv_select_sync = True
 bpy.ops.object.mode_set(mode="EDIT")
-# The shaft is 12.6 long and 0.6 across: unwrapped whole, its strips would set the
-# packing's scale. Cut it where collars hide the seams, and unwrap each length alone.
+# Every piece but the blades is unwrapped along its own form (trident_art.chart): the
+# shaft cut into lengths where its collars hide the seams (unwrapped whole, its 12.6
+# units would set the packing's scale), the rings, tubes and spheres as rectangles, the
+# cones unrolled exactly. The blades and barbs, leaf-shaped, get Blender's smart project.
 CUTS = (-6.6, -2.0, 2.6, 4.25)
-shaft_id = next(k for k, p in enumerate(PARTS) if p["kind"] == "shaft")
-groups = [np.nonzero(face_part != shaft_id)[0]]
-edges_z = (-np.inf,) + CUTS + (np.inf,)
-for z0, z1 in zip(edges_z[:-1], edges_z[1:]):
-    groups.append(np.nonzero((face_part == shaft_id) & (face_z >= z0) & (face_z < z1))[0])
 bm = bmesh.from_edit_mesh(me)
 bm.faces.ensure_lookup_table()
-for g in groups:
-    if len(g) == 0:
+bm.faces.index_update()
+uvl = bm.loops.layers.uv.active
+smart = []
+for f in bm.faces:
+    part = PARTS[face_part[f.index]]
+    pts = np.array([l.vert.co[:] for l in f.loops])
+    A, fn = art.chart(part, pts)
+    if A is None:
+        smart.append(f.index)
         continue
-    for f in bm.faces:
-        f.select_set(False)
-    for i in g:
-        bm.faces[i].select_set(True)
-    bm.select_flush_mode()
-    bmesh.update_edit_mesh(me)
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
-    bm = bmesh.from_edit_mesh(me)
-    bm.faces.ensure_lookup_table()
+    if part["kind"] in ("socket", "spike") and abs(f.normal.z) > 0.95:
+        uv = pts[:, :2] + 40.0  # a cone's flat cap: its own island, seen from above
+    else:
+        for j in range(A.shape[1]):  # keep the face on one side of each seam
+            col = A[:, j]
+            if col.max() - col.min() > np.pi:
+                col[col < 0] += 2.0 * np.pi
+        if part["kind"] in ("pommel", "knob"):  # a pole has no longitude: take its face's
+            q = pts - np.asarray(part["c"])
+            pole = np.hypot(q[:, 0], q[:, 1]) < 1e-4 * part["r"]
+            if pole.any() and (~pole).any():
+                A[pole, 0] = A[~pole, 0].mean()
+        uv = fn(A, pts)
+        if part["kind"] == "shaft":  # each length its own island
+            uv[:, 1] += 100.0 * np.searchsorted(CUTS, f.calc_center_median().z)
+    for l, (u, v) in zip(f.loops, uv):
+        l[uvl].uv = (u, v)
+bmesh.update_edit_mesh(me)
+bm = bmesh.from_edit_mesh(me)
+bm.faces.ensure_lookup_table()
+for f in bm.faces:
+    f.select_set(False)
+for i in smart:
+    bm.faces[i].select_set(True)
+bm.select_flush_mode()
+bmesh.update_edit_mesh(me)
+bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.0, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
 bpy.ops.mesh.select_all(action="SELECT")
 bpy.ops.uv.average_islands_scale()
 # The head is what the camera comes close to: more texels there.
@@ -256,7 +279,7 @@ for f in bm.faces:
         for l in f.loops:
             l[uvl].uv *= args.head_scale
 bmesh.update_edit_mesh(me)
-bpy.ops.uv.pack_islands(rotate=True, rotate_method="AXIS_ALIGNED", scale=True, margin_method="FRACTION", margin=0.008, shape_method="CONCAVE")
+bpy.ops.uv.pack_islands(rotate=True, rotate_method="CARDINAL", scale=True, margin_method="FRACTION", margin=0.007, shape_method="CONCAVE")
 bpy.ops.object.mode_set(mode="OBJECT")
 
 uvs = np.empty(len(me.loops) * 2, np.float64)
@@ -396,7 +419,7 @@ ao = np.empty(S * S * 4, np.float32)
 aoimg.pixels.foreach_get(ao)
 ao = ao.reshape(S, S, 4)[:, :, 0].astype(np.float64)
 log(f"baked occlusion x{args.ao_samples} in {time.time() - t:.1f}s")
-ao = blur_masked(ao[..., None], fill1, passes=2)[..., 0]
+ao = blur_masked(ao, fill1, passes=2)
 # Darkened a little more in the cuts, so the engraving also reads in what it reflects.
 occ = np.clip(ao, 0.0, 1.0) * (1.0 - 0.3 * rec1)
 masks = np.stack([occ, rec1, edge1], axis=2)
