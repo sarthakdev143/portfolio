@@ -255,7 +255,7 @@ def shaft(P, part):
     if sel.any():
         cw = TAU * r0[sel] / 8.0
         R = cw / 2.0
-        lines = seigaiha(alpha[sel] / TAU * 8.0 + 0.5, z[sel] / (R / 2.0), cw, R / 2.0, R, 3, 0.011)
+        lines = seigaiha(alpha[sel] / TAU * 8.0 + 0.5, z[sel] / (R / 2.0), cw, R / 2.0, R, 2, 0.012)
         zh[sel] -= 0.005 * lines * wm[sel]
         rec[sel] += lines * wm[sel]
     fm = fillets(*MID) * band(*MID)
@@ -270,7 +270,7 @@ def shaft(P, part):
         R = 0.6 * cw
         relief, outline, rim = scales(alpha[sel] / TAU * 16.0, z[sel] / (0.5 * cw), cw, 0.5 * cw, R, 0.009)
         zh[sel] += wu[sel] * (0.006 * (relief - 1.0) - 0.003 * outline)
-        rec[sel] += wu[sel] * (outline + 0.4 * (1.0 - relief))
+        rec[sel] += wu[sel] * (outline + 0.15 * (1.0 - relief))
         edge[sel] += wu[sel] * 0.7 * rim
     fu = fillets(*UP) * band(*UP)
     zh -= 0.004 * fu
@@ -475,7 +475,7 @@ def prong(P, part):
     R = 0.6 * cw
     relief, outline, rim = scales(a / TAU * ncol, z / (0.5 * cw), cw, 0.5 * cw, R, 0.0085)
     h = 0.0055 * (relief - 1.0) - 0.003 * outline
-    return h, outline + 0.4 * (1.0 - relief), 0.7 * rim
+    return h, outline + 0.15 * (1.0 - relief), 0.7 * rim
 
 
 def blade(P, part):
@@ -504,7 +504,7 @@ def blade(P, part):
     h -= 0.3 * np.minimum(ax, mr) * opened
     # A line inlaid along each edge, converging to the point.
     inset = 0.036 if barb else 0.072
-    lw = 0.008 if barb else 0.0105
+    lw = 0.01 if barb else 0.0135
     reach = sst(0.28, 0.38, t) * sst(0.9, 0.8, t) * (de < 0.5 * w)
     ln = cut(np.abs(de - inset), lw) * reach
     h -= 0.0045 * ln

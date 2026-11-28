@@ -1,15 +1,18 @@
 # scripts/blender/trident_preview.py
 # Looks at what scripts/blender/trident_detail.py baked, the way it will ship (the GLB
 # and the WebP maps decoded back to PNG), on GitHub Actions:
-#   check.txt         the normal map read the way three.js r187 reads it (no tangents,
-#                     derivative tangent frame, flipY false, glTF UVs) against the normals
-#                     the bake meant, for normalScale.y = -1 and +1;
+#   check.txt         the shipped normal map read from the GLB the way three.js r187 reads
+#                     it (no tangents, derivative tangent frame, flipY false, glTF UVs)
+#                     against the normals the bake meant, for normalScale.y = -1 and +1;
 #   silhouette-*.png  the game mesh over the film's full-resolution model (red: only the
 #                     model, cyan: only the game mesh), with the mismatch in pixels;
 #   *.png             the trident in bronze under a top light: detailed, the old plain
 #                     trident.glb for comparison, and in grey clay to read the relief.
+#                     The detail is drawn from preview-nobj.png, the shipped (decoded) map
+#                     already turned back into normals exactly as three does, so these show
+#                     what the browser will, compression included.
 #
-#   blender -b --python-exit-code 1 -P scripts/blender/trident_preview.py -- --dir out --maps out/dec --out previews
+#   blender -b --python-exit-code 1 -P scripts/blender/trident_preview.py -- --dir out --out previews
 import argparse
 import json
 import math
@@ -29,7 +32,6 @@ from trident_model import build_trident  # noqa: E402
 argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 ap = argparse.ArgumentParser()
 ap.add_argument("--dir", default="out")
-ap.add_argument("--maps", default="out/dec")
 ap.add_argument("--out", default="previews")
 ap.add_argument("--samples", type=int, default=64)
 ap.add_argument("--shots", default="")
@@ -39,9 +41,11 @@ OUT = os.path.abspath(args.out)
 os.makedirs(OUT, exist_ok=True)
 GLB = os.path.join(os.path.abspath(args.dir), "trident-detail.glb")
 OLD = os.path.join(ROOT, "public", "ocean", "trident.glb")
-NORMAL = os.path.join(os.path.abspath(args.maps), "trident-normal.png")
-MASKS = os.path.join(os.path.abspath(args.maps), "trident-masks.png")
-LOOK = {"sun": 3.5, "exposure": 0.0, "window": 5.0, "rim": 600.0, "normal": 1.0}
+DIR = os.path.abspath(args.dir)
+NORMAL = os.path.join(DIR, "dec", "normal-shipped.png")  # the shipped tangent map, decoded
+NOBJ = os.path.join(DIR, "preview-nobj.png")
+MASKS = os.path.join(DIR, "dec", "masks.png")
+LOOK = {"sun": 5.0, "exposure": 0.8, "window": 7.0, "rim": 900.0}
 LOOK.update(json.loads(args.look or "{}"))
 
 
@@ -120,12 +124,13 @@ def check_three():
 
     base = ang(n, ref)
     sel = ok & (base > 4.0)
-    lines.append(f"triangles where the detail tips the normal over 4 deg: {sel.sum()} of {len(tri)}")
+    calm = ok & (base < 1.0)
+    lines.append(f"triangle centres where the detail tips the normal over 4 deg: {sel.sum()} of {len(tri)}; under 1 deg: {calm.sum()}")
     for sy in (-1.0, 1.0):
         n3 = T * m[:, :1] + B * (sy * m[:, 1:2]) + n * m[:, 2:3]
         err = ang(n3, ref)
-        lines.append(f"normalScale (1, {sy:+.0f}): error median {np.median(err[sel]):.2f} deg, mean {err[sel].mean():.2f}, p90 {np.percentile(err[sel], 90):.2f}")
-    lines.append(f"no normal map at all:    error median {np.median(base[sel]):.2f} deg, mean {base[sel].mean():.2f}")
+        lines.append(f"normalScale (1, {sy:+.0f}): detail error median {np.median(err[sel]):.2f} deg, p90 {np.percentile(err[sel], 90):.2f}; plain error median {np.median(err[calm]):.2f}, p99 {np.percentile(err[calm], 99):.2f}")
+    lines.append(f"no normal map at all:    detail error median {np.median(base[sel]):.2f} deg")
     txt = "\n".join(lines)
     print(txt, flush=True)
     open(os.path.join(OUT, "check.txt"), "w").write(txt + "\n")
@@ -285,7 +290,7 @@ def bronze(ob, detail, clay=False):
     k = None
     rough = None
     if detail:
-        nimg = bpy.data.images.load(NORMAL)
+        nimg = bpy.data.images.load(NOBJ)
         nimg.colorspace_settings.name = "Non-Color"
         mimg = bpy.data.images.load(MASKS)
         mimg.colorspace_settings.name = "Non-Color"
@@ -295,8 +300,7 @@ def bronze(ob, detail, clay=False):
         nt_.image = nimg
         nt.links.new(uv.outputs[0], nt_.inputs[0])
         nm = nt.nodes.new("ShaderNodeNormalMap")
-        nm.uv_map = uv.uv_map
-        nm.inputs["Strength"].default_value = LOOK["normal"]
+        nm.space = "OBJECT"
         nt.links.new(nt_.outputs["Color"], nm.inputs["Color"])
         nt.links.new(nm.outputs[0], pb.inputs["Normal"])
         mt = nt.nodes.new("ShaderNodeTexImage")

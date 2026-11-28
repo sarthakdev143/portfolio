@@ -5,23 +5,31 @@
 #
 # The game mesh is exactly the old public/ocean/trident.glb's: scripts/trident_model.py's
 # trident, decimated to 0.3 as scripts/web-trident.py does, so its silhouette and bounds
-# are the opening film's. It gets a fresh UV unwrap (the head given a larger share), then
-#   1. Cycles bakes where every texel sits on it (position, normal, which piece);
+# are the opening film's. It gets a fresh UV unwrap (the shaft cut under its collars, the
+# head given a larger share of the texture), then:
+#   1. every texel is located on the mesh's own triangles (the ones the GLB exports);
 #   2. numpy evaluates the engraving, chasing and hammer work there and tips each
 #      texel's normal by the slope of that relief (2x supersampled);
-#   3. Cycles turns those normals into a tangent-space normal map against the mesh's
-#      own tangents, and bakes its ambient occlusion;
-#   4. out: trident-detail.glb (positions, normals, UVs), trident-normal.png (OpenGL
-#      convention, +Y up) and trident-masks.png (R occlusion, G recess, B edge), plus
-#      debug views and nobj.npy (the intended object-space normals, for the check in
-#      trident_preview.py).
+#   3. those normals are written in tangent space against exactly the frame three.js r187
+#      builds when a mesh has no tangents (getTangentFrame: the UVs' screen derivatives),
+#      read with normalScale (1, -1) as GLTFLoader does for glTF UVs, so the browser
+#      gets back the normals meant, to 8 bits;
+#   4. Cycles bakes the ambient occlusion;
+#   5. the maps are encoded (WebP, and AVIF for comparison), decoded again, and scored
+#      the way three will read them.
+# Out: trident-detail.glb (positions, normals, UVs), trident-normal.png/.webp (+Y up),
+# trident-masks.png/.webp (R occlusion, G recess, B edge), preview-nobj.png (the
+# shipped normal map as three reconstructs it, object space, for the preview renders),
+# nobj.npy (the intended normals), and debug views.
 #
 #   blender -b --python-exit-code 1 -P scripts/blender/trident_detail.py -- --out out [--size 1024]
 import argparse
 import json
 import math
 import os
+import shutil
 import struct
+import subprocess
 import sys
 import time
 import zlib
@@ -41,8 +49,10 @@ argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 ap = argparse.ArgumentParser()
 ap.add_argument("--out", default="out")
 ap.add_argument("--size", type=int, default=1024)
-ap.add_argument("--ao-samples", type=int, default=128)
-ap.add_argument("--head-scale", type=float, default=1.35)
+ap.add_argument("--ao-samples", type=int, default=512)
+ap.add_argument("--head-scale", type=float, default=1.4)
+ap.add_argument("--normal-q", type=int, default=90)
+ap.add_argument("--masks-q", type=int, default=86)
 args = ap.parse_args(argv)
 OUT = os.path.abspath(args.out)
 os.makedirs(OUT, exist_ok=True)
@@ -59,7 +69,7 @@ def log(*a):
 
 
 def write_png(path, arr):
-    """8-bit PNG from a (rows, cols, channels) float array in 0-1, first row at the
+    """8-bit PNG from a (rows, cols[, channels]) float array in 0-1, first row at the
     bottom (Blender's pixel order; PNG stores the top row first)."""
     a = np.clip(np.round(np.asarray(arr) * 255.0), 0, 255).astype(np.uint8)
     if a.ndim == 2:
@@ -77,6 +87,17 @@ def write_png(path, arr):
         f.write(data)
 
 
+def read_image(path):
+    """(rows, cols, 3) floats 0-1, first row at the bottom, as stored (no colour transform)."""
+    img = bpy.data.images.load(path)
+    img.colorspace_settings.name = "Non-Color"
+    a = np.empty(img.size[0] * img.size[1] * 4, np.float32)
+    img.pixels.foreach_get(a)
+    a = a.reshape(img.size[1], img.size[0], 4)[:, :, :3].astype(np.float64)
+    bpy.data.images.remove(img)
+    return a
+
+
 def glb_bounds(path):
     """POSITION min/max of a GLB's first primitive, back in Blender axes (z up)."""
     b = open(path, "rb").read()
@@ -88,33 +109,24 @@ def glb_bounds(path):
     return np.array([lo[0], -hi[2], lo[1]]), np.array([hi[0], -lo[2], hi[1]])
 
 
-def pixels(img):
-    a = np.empty(img.size[0] * img.size[1] * 4, np.float32)
-    img.pixels.foreach_get(a)
-    return a.reshape(img.size[1], img.size[0], 4)
-
-
-def new_image(name, size, fill=(0.0, 0.0, 0.0, 0.0)):
-    img = bpy.data.images.new(name, size, size, alpha=True, float_buffer=True, is_data=True)
-    img.colorspace_settings.name = "Non-Color"
-    img.generated_color = fill
-    return img
-
-
 def down2(a):
     return 0.25 * (a[0::2, 0::2] + a[1::2, 0::2] + a[0::2, 1::2] + a[1::2, 1::2])
 
 
+def unit(v):
+    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
+
+
 def dilate(img, filled, iters):
-    """Spreads each island's edge texels outward into the empty texture, so mipmaps never
-    pull in the background."""
+    """Spreads each island's edge texels outward into the empty texture (the margins that
+    keep filtering and mipmaps from pulling in the background)."""
     img = img.copy()
     filled = filled.copy()
     for _ in range(iters):
         if filled.all():
             break
         acc = np.zeros_like(img)
-        cnt = np.zeros(filled.shape, np.float32)
+        cnt = np.zeros(filled.shape)
         for sh in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             acc += np.roll(img * filled[..., None], sh, (0, 1))
             cnt += np.roll(filled, sh, (0, 1))
@@ -124,12 +136,22 @@ def dilate(img, filled, iters):
     return img
 
 
+def blur_masked(img, filled, passes=2):
+    """A small blur that only mixes texels of the surface (smooths the occlusion's noise)."""
+    w = filled.astype(np.float64)
+    a = img * w
+    for _ in range(passes):
+        for axis in (0, 1):
+            a = (np.roll(a, 1, axis) + 2 * a + np.roll(a, -1, axis)) / 4
+            w = (np.roll(w, 1, axis) + 2 * w + np.roll(w, -1, axis)) / 4
+    return np.where(filled, a / np.maximum(w, 1e-9), img)
+
+
 # ── The game mesh ────────────────────────────────────────────────────────────────────
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 ob = build_trident()
-plain = np.array([v.co[:] for v in ob.data.vertices])
-log(f"model: {len(ob.data.vertices)} verts, z {plain[:, 2].min():.3f}..{plain[:, 2].max():.3f}")
+log(f"model: {len(ob.data.vertices)} verts")
 dec = ob.modifiers.new("Lighter", "DECIMATE")
 dec.ratio = 0.3
 bpy.ops.object.modifier_apply(modifier="Lighter")
@@ -189,9 +211,9 @@ worst = max(np.hypot(isl[r][0][0] - PARTS[k]["centre"][0], isl[r][0][2] - PARTS[
 log(f"{len(isl)} islands for {len(PARTS)} pieces, worst centre match {worst:.3f}")
 assert len(isl) == len(PARTS) and len(part_of) == len(PARTS) and worst < 0.25, "the model's pieces did not match trident_art.PARTS"
 face_part = np.array([part_of[roots[p.vertices[0]]] for p in me.polygons])
-pa = me.attributes.new("pid", "FLOAT", "FACE")
-pa.data.foreach_set("value", face_part.astype(np.float32))
+face_z = np.array([p.center.z for p in me.polygons])
 
+# ── UVs ──────────────────────────────────────────────────────────────────────────────
 # A fresh unwrap: the primitives' own UV maps survive the join and overlap, so drop them.
 while me.uv_layers:
     me.uv_layers.remove(me.uv_layers[0])
@@ -200,176 +222,257 @@ bpy.context.view_layer.objects.active = ob
 ob.select_set(True)
 sc.tool_settings.use_uv_select_sync = True
 bpy.ops.object.mode_set(mode="EDIT")
+# The shaft is 12.6 long and 0.6 across: unwrapped whole, its strips would set the
+# packing's scale. Cut it where collars hide the seams, and unwrap each length alone.
+CUTS = (-6.6, -2.0, 2.6, 4.25)
+shaft_id = next(k for k, p in enumerate(PARTS) if p["kind"] == "shaft")
+groups = [np.nonzero(face_part != shaft_id)[0]]
+edges_z = (-np.inf,) + CUTS + (np.inf,)
+for z0, z1 in zip(edges_z[:-1], edges_z[1:]):
+    groups.append(np.nonzero((face_part == shaft_id) & (face_z >= z0) & (face_z < z1))[0])
+bm = bmesh.from_edit_mesh(me)
+bm.faces.ensure_lookup_table()
+for g in groups:
+    if len(g) == 0:
+        continue
+    for f in bm.faces:
+        f.select_set(False)
+    for i in g:
+        bm.faces[i].select_set(True)
+    bm.select_flush_mode()
+    bmesh.update_edit_mesh(me)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+    bm = bmesh.from_edit_mesh(me)
+    bm.faces.ensure_lookup_table()
 bpy.ops.mesh.select_all(action="SELECT")
-bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
 bpy.ops.uv.average_islands_scale()
 # The head is what the camera comes close to: more texels there.
 bm = bmesh.from_edit_mesh(me)
+bm.faces.ensure_lookup_table()
+bm.faces.index_update()
 uvl = bm.loops.layers.uv.active
-pidl = bm.faces.layers.float.get("pid")
 for f in bm.faces:
-    if art.is_head(PARTS[int(round(f[pidl]))]):
+    if art.is_head(PARTS[face_part[f.index]]):
         for l in f.loops:
             l[uvl].uv *= args.head_scale
 bmesh.update_edit_mesh(me)
-bpy.ops.uv.pack_islands(rotate=True, rotate_method="ANY", scale=True, margin_method="FRACTION", margin=0.008, shape_method="CONCAVE")
+bpy.ops.uv.pack_islands(rotate=True, rotate_method="AXIS_ALIGNED", scale=True, margin_method="FRACTION", margin=0.008, shape_method="CONCAVE")
 bpy.ops.object.mode_set(mode="OBJECT")
 
-# Texel density per piece, for the record.
-uvs = np.empty(len(me.loops) * 2, np.float32)
+uvs = np.empty(len(me.loops) * 2, np.float64)
 me.uv_layers.active.data.foreach_get("uv", uvs)
 uvs = uvs.reshape(-1, 2)
-dens = {}
-cover = 0.0
-for p in me.polygons:
-    vs = [co[me.loops[i].vertex_index] for i in p.loop_indices]
-    us = [uvs[i] for i in p.loop_indices]
-    a3 = a2 = 0.0
-    for i in range(1, len(vs) - 1):
-        a3 += 0.5 * np.linalg.norm(np.cross(vs[i] - vs[0], vs[i + 1] - vs[0]))
-        e1, e2 = us[i] - us[0], us[i + 1] - us[0]
-        a2 += 0.5 * abs(e1[0] * e2[1] - e1[1] * e2[0])
-    cover += a2
-    k = PARTS[face_part[p.index]]["kind"]
-    d = dens.setdefault(k, [0.0, 0.0])
-    d[0] += a3
-    d[1] += a2
-log(f"UV coverage {cover:.3f}; texels per unit at {S}: " + ", ".join(f"{k} {S * math.sqrt(v[1] / v[0]):.0f}" for k, v in dens.items() if v[0] > 0))
+me.calc_loop_triangles()
+lt_loops = np.empty(len(me.loop_triangles) * 3, np.int64)
+me.loop_triangles.foreach_get("loops", lt_loops)
+lt_loops = lt_loops.reshape(-1, 3)
+lt_poly = np.empty(len(me.loop_triangles), np.int64)
+me.loop_triangles.foreach_get("polygon_index", lt_poly)
+loop_vert = np.empty(len(me.loops), np.int64)
+me.loops.foreach_get("vertex_index", loop_vert)
+cn = np.empty(len(me.loops) * 3, np.float64)
+me.corner_normals.foreach_get("vector", cn)
+cn = cn.reshape(-1, 3)
+tp = co[loop_vert[lt_loops]]  # (T, 3, 3) corners
+tuv = uvs[lt_loops]  # (T, 3, 2)
+a3 = 0.5 * np.linalg.norm(np.cross(tp[:, 1] - tp[:, 0], tp[:, 2] - tp[:, 0]), axis=1)
+e1, e2 = tuv[:, 1] - tuv[:, 0], tuv[:, 2] - tuv[:, 0]
+a2 = 0.5 * np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0])
+kinds = np.array([PARTS[face_part[p]]["kind"] for p in lt_poly])
+log(f"UV coverage {a2.sum():.3f}; texels per unit at {S}: " + ", ".join(f"{k} {S * math.sqrt(a2[kinds == k].sum() / a3[kinds == k].sum()):.0f}" for k in dict.fromkeys(kinds)))
 
-# ── Bakes ────────────────────────────────────────────────────────────────────────────
-sc.render.engine = "CYCLES"
-sc.cycles.device = "CPU"
-sc.cycles.use_denoising = False
-sc.render.bake.margin = 16
-sc.render.bake.margin_type = "EXTEND"
-sc.world = bpy.data.worlds.new("Bake")
-mat = bpy.data.materials.new("Bake")
-mat.use_nodes = True
-nt = mat.node_tree
-for n in list(nt.nodes):
-    nt.nodes.remove(n)
-out = nt.nodes.new("ShaderNodeOutputMaterial")
-emit = nt.nodes.new("ShaderNodeEmission")
-nt.links.new(emit.outputs[0], out.inputs["Surface"])
-target = nt.nodes.new("ShaderNodeTexImage")
-nt.nodes.active = target
-me.materials.clear()
-me.materials.append(mat)
+# ── Where every texel sits ──────────────────────────────────────────────────────────
+# Rasterised from the mesh's loop triangles (the GLB's own triangles) at SS: texel
+# centres at ((i + 0.5) / SS, (j + 0.5) / SS), row 0 at v = 0 (Blender's pixel order).
+t = time.time()
+tid = np.full((SS, SS), -1, np.int64)
+bary = np.zeros((SS, SS, 3))
+uvp = tuv * SS - 0.5
+for k in range(len(uvp)):
+    a, b, c = uvp[k]
+    d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+    if abs(d) < 1e-12:
+        continue
+    x0, x1 = max(int(np.floor(min(a[0], b[0], c[0]))), 0), min(int(np.ceil(max(a[0], b[0], c[0]))), SS - 1)
+    y0, y1 = max(int(np.floor(min(a[1], b[1], c[1]))), 0), min(int(np.ceil(max(a[1], b[1], c[1]))), SS - 1)
+    if x1 < x0 or y1 < y0:
+        continue
+    xs, ys = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+    w1 = ((xs - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (ys - a[1])) / d
+    w2 = ((b[0] - a[0]) * (ys - a[1]) - (xs - a[0]) * (b[1] - a[1])) / d
+    w0 = 1.0 - w1 - w2
+    m = (w0 >= -1e-6) & (w1 >= -1e-6) & (w2 >= -1e-6)
+    tid[ys[m], xs[m]] = k
+    bary[ys[m], xs[m]] = np.stack([w0[m], w1[m], w2[m]], axis=1)
+filled = tid >= 0
+ti = tid[filled]
+w = bary[filled]
+P = (tp[ti] * w[:, :, None]).sum(1)
+N = unit((cn[lt_loops[ti]] * w[:, :, None]).sum(1))
+pid = np.full((SS, SS), -1, np.int64)
+pid[filled] = face_part[lt_poly[ti]]
+log(f"rasterised {len(uvp)} triangles at {SS}px in {time.time() - t:.1f}s: {filled.mean() * 100:.1f}% surface")
 
-
-def madd(sock, mul, add):
-    n = nt.nodes.new("ShaderNodeVectorMath")
-    n.operation = "MULTIPLY_ADD"
-    nt.links.new(sock, n.inputs[0])
-    n.inputs[1].default_value = (mul, mul, mul)
-    n.inputs[2].default_value = (add, add, add)
-    return n.outputs[0]
-
-
-def bake(kind, img, samples=1, **kw):
-    target.image = img
-    nt.nodes.active = target
-    sc.cycles.samples = samples
-    t = time.time()
-    bpy.ops.object.bake(type=kind, margin=16, margin_type="EXTEND", use_clear=True, target="IMAGE_TEXTURES", **kw)
-    log(f"baked {kind} {img.size[0]}px x{samples} in {time.time() - t:.1f}s")
-    return pixels(img)
-
-
-tc = nt.nodes.new("ShaderNodeTexCoord")
-geo = nt.nodes.new("ShaderNodeNewGeometry")
-attr = nt.nodes.new("ShaderNodeAttribute")
-attr.attribute_type = "GEOMETRY"
-attr.attribute_name = "pid"
-POS = 20.0  # positions are baked as p / 20 + 0.5 (the trident spans about +-10)
-nt.links.new(madd(tc.outputs["Object"], 1.0 / POS, 0.5), emit.inputs["Color"])
-pos = bake("EMIT", new_image("pos", SS))
-nt.links.new(madd(geo.outputs["Normal"], 0.5, 0.5), emit.inputs["Color"])
-nrm = bake("EMIT", new_image("nrm", SS))
-pidm = nt.nodes.new("ShaderNodeMath")
-pidm.operation = "MULTIPLY_ADD"
-nt.links.new(attr.outputs["Fac"], pidm.inputs[0])
-pidm.inputs[1].default_value = 1.0 / 64.0
-pidm.inputs[2].default_value = 1.0 / 64.0
-nt.links.new(pidm.outputs[0], emit.inputs["Color"])
-pidimg = bake("EMIT", new_image("pid", SS))
-sc.world.light_settings.distance = 0.6
-ao = bake("AO", new_image("ao", S, (1, 1, 1, 1)), samples=args.ao_samples)[:, :, 0]
-
-pid = np.round(pidimg[:, :, 0] * 64.0 - 1.0).astype(np.int32)
-filled = pid >= 0
-P = (pos[:, :, :3].astype(np.float64) - 0.5) * POS
-N = nrm[:, :, :3].astype(np.float64) * 2.0 - 1.0
-N /= np.maximum(np.linalg.norm(N, axis=2), 1e-9)[..., None]
-log(f"{filled.mean() * 100:.1f}% of the {SS}px grid is surface (with margins)")
+# three's tangent frame at each texel (normalmap_pars_fragment getTangentFrame), with the
+# triangle's edges standing in for the screen derivatives (the frame is the same for any
+# pair spanning the triangle). Blender's v runs opposite to glTF's, so this B is three's
+# times -1, which normalScale.y = -1 undoes.
+ed1 = (tp[:, 1] - tp[:, 0])[ti]
+ed2 = (tp[:, 2] - tp[:, 0])[ti]
+st0 = e1[ti]
+st1 = e2[ti]
+q1p = np.cross(ed2, N)
+q0p = np.cross(N, ed1)
+TT = q1p * st0[:, :1] + q0p * st1[:, :1]
+BB = q1p * st0[:, 1:] + q0p * st1[:, 1:]
+sc_ = 1.0 / np.sqrt(np.maximum(np.maximum((TT * TT).sum(1), (BB * BB).sum(1)), 1e-30))
+TT *= sc_[:, None]
+BB *= sc_[:, None]
 
 # ── The detail ───────────────────────────────────────────────────────────────────────
-nobj = np.zeros((SS, SS, 3))
-nobj[..., 2] = 1.0
-height = np.zeros((SS, SS))
-recess = np.zeros((SS, SS))
-edge = np.zeros((SS, SS))
+nobj = N.copy()
+height = np.zeros(len(P))
+recess = np.zeros(len(P))
+edge = np.zeros(len(P))
+pidf = pid[filled]
 for k, part in enumerate(PARTS):
-    sel = pid == k
+    sel = pidf == k
     if not sel.any():
         continue
     t = time.time()
     n, h, r, e = art.perturb(part, P[sel], N[sel], eps=0.0012)
     nobj[sel], height[sel], recess[sel], edge[sel] = n, h, r, e
     log(f"  {part['kind']:9s} #{k:2d}: {sel.sum():8d} texels, {time.time() - t:5.1f}s")
-nobj[~filled] = N[~filled]
 
-# Cycles converts the object-space normals into the mesh's tangent space (MikkTSpace,
-# the same tangents Blender and glTF use), read back texel for texel.
-src = new_image("nobj", SS)
-buf = np.concatenate([nobj * 0.5 + 0.5, np.ones((SS, SS, 1))], axis=2).astype(np.float32)
-src.pixels.foreach_set(buf.ravel())
-src.update()
-for n in list(nt.nodes):
-    if n not in (out, target):
-        nt.nodes.remove(n)
-tex = nt.nodes.new("ShaderNodeTexImage")
-tex.image = src
-tex.interpolation = "Closest"
-nm = nt.nodes.new("ShaderNodeNormalMap")
-nm.space = "OBJECT"
-nt.links.new(tex.outputs["Color"], nm.inputs["Color"])
-dif = nt.nodes.new("ShaderNodeBsdfDiffuse")
-nt.links.new(nm.outputs["Normal"], dif.inputs["Normal"])
-nt.links.new(dif.outputs[0], out.inputs["Surface"])
-ntan = bake("NORMAL", new_image("ntan", SS), normal_space="TANGENT", normal_r="POS_X", normal_g="POS_Y", normal_b="POS_Z")
+# Tangent space, solved so that three's normalize(T x + B y + N z) gives nobj back.
+gz = (nobj * N).sum(1)
+nt_ = nobj - gz[:, None] * N
+g11, g12, g22 = (TT * TT).sum(1), (TT * BB).sum(1), (BB * BB).sum(1)
+r1, r2 = (nt_ * TT).sum(1), (nt_ * BB).sum(1)
+det = np.maximum(g11 * g22 - g12 * g12, 1e-12)
+mx = (g22 * r1 - g12 * r2) / det
+my = (g11 * r2 - g12 * r1) / det
+tan = unit(np.stack([mx, my, np.maximum(gz, 0.05)], axis=1))
 
-# ── Down to the shipped size ─────────────────────────────────────────────────────────
+
+def grid(vals, fill):
+    """Puts per-texel values back on the SS grid (fill elsewhere)."""
+    g = np.empty((SS, SS) + ((len(fill),) if isinstance(fill, tuple) else ()))
+    g[...] = fill
+    g[filled] = vals
+    return g
+
+
 fill1 = down2(filled.astype(np.float64)) > 0
-tn = ntan[:, :, :3].astype(np.float64) * 2.0 - 1.0
-tn = down2(tn)
-tn /= np.maximum(np.linalg.norm(tn, axis=2), 1e-9)[..., None]
-tn[~fill1] = (0.0, 0.0, 1.0)
-tn = dilate(tn, fill1, 24)
-write_png(os.path.join(OUT, "trident-normal.png"), tn * 0.5 + 0.5)
-# Occlusion: the pieces crowding each other, darkened a little more in the cuts, so the
-# engraving also reads in what the metal reflects.
-rec1 = down2(recess)
-edge1 = down2(edge)
-occ = np.clip(ao, 0.0, 1.0) * (1.0 - 0.35 * rec1)
+tan1 = unit(down2(dilate(grid(tan, (0.0, 0.0, 1.0)), filled, 4)))
+tan1[~fill1] = (0.0, 0.0, 1.0)
+tan1 = dilate(tan1, fill1, 24)
+write_png(os.path.join(OUT, "trident-normal.png"), tan1 * 0.5 + 0.5)
+no1 = unit(down2(dilate(grid(nobj, (0.0, 0.0, 1.0)), filled, 4)))
+np.save(os.path.join(OUT, "nobj.npy"), no1.astype(np.float16))
+rec1 = down2(dilate(grid(recess, 0.0)[..., None], filled, 4))[..., 0]
+edge1 = down2(dilate(grid(edge, 0.0)[..., None], filled, 4))[..., 0]
+h1 = down2(grid(height, 0.0))
+log(f"normal tilt from the cast surface: median {np.degrees(np.median(np.arccos(np.clip(tan1[fill1][:, 2], -1, 1)))):.1f} deg")
+
+# ── Occlusion ────────────────────────────────────────────────────────────────────────
+sc.render.engine = "CYCLES"
+sc.cycles.device = "CPU"
+sc.cycles.use_denoising = False
+sc.cycles.samples = args.ao_samples
+sc.world = bpy.data.worlds.new("Bake")
+sc.world.light_settings.distance = 0.6
+mat = bpy.data.materials.new("Bake")
+mat.use_nodes = True
+target = mat.node_tree.nodes.new("ShaderNodeTexImage")
+aoimg = bpy.data.images.new("ao", S, S, alpha=True, float_buffer=True, is_data=True)
+target.image = aoimg
+mat.node_tree.nodes.active = target
+me.materials.clear()
+me.materials.append(mat)
+t = time.time()
+bpy.ops.object.bake(type="AO", margin=16, margin_type="EXTEND", use_clear=True, target="IMAGE_TEXTURES")
+ao = np.empty(S * S * 4, np.float32)
+aoimg.pixels.foreach_get(ao)
+ao = ao.reshape(S, S, 4)[:, :, 0].astype(np.float64)
+log(f"baked occlusion x{args.ao_samples} in {time.time() - t:.1f}s")
+ao = blur_masked(ao[..., None], fill1, passes=2)[..., 0]
+# Darkened a little more in the cuts, so the engraving also reads in what it reflects.
+occ = np.clip(ao, 0.0, 1.0) * (1.0 - 0.3 * rec1)
 masks = np.stack([occ, rec1, edge1], axis=2)
 masks[~fill1] = (1.0, 0.0, 0.0)
 masks = dilate(masks, fill1, 24)
 write_png(os.path.join(OUT, "trident-masks.png"), masks)
-no1 = down2(nobj)
-no1 /= np.maximum(np.linalg.norm(no1, axis=2), 1e-9)[..., None]
-np.save(os.path.join(OUT, "nobj.npy"), no1.astype(np.float16))
-np.save(os.path.join(OUT, "fill.npy"), fill1)
-# Debug views: the relief as a height map, the object-space normals, the pieces.
-h1 = down2(height)
+
+# ── Debug views ──────────────────────────────────────────────────────────────────────
 write_png(os.path.join(OUT, "debug-height.png"), np.clip(0.5 + h1 / 0.03, 0, 1))
 write_png(os.path.join(OUT, "debug-nobj.png"), no1 * 0.5 + 0.5)
-hue = np.where(fill1, (down2(pid.astype(np.float64)) * 0.6180339) % 1.0, 0.0)
+hue = np.where(fill1, (down2(np.maximum(pid, 0).astype(np.float64)) * 0.6180339) % 1.0, 0.0)
 write_png(os.path.join(OUT, "debug-uv.png"), np.stack([hue, (hue * 3.1) % 1.0, fill1 * 0.6], axis=2))
-log(f"normal tilt from the cast surface: median {np.degrees(np.median(np.arccos(np.clip(tn[fill1][:, 2], -1, 1)))):.1f} deg")
+
+# ── Encodings, scored as three will read them ──────────────────────────────────────
+# Per output texel: the frame and the intended normal, at the shipped size.
+cnt1 = np.maximum(down2(filled.astype(np.float64)), 0.25)[..., None]
+T1 = down2(grid(TT, (0.0, 0.0, 0.0))) / cnt1
+B1 = down2(grid(BB, (0.0, 0.0, 0.0))) / cnt1
+N1 = unit(down2(grid(N, (0.0, 0.0, 1.0))))
+detail = fill1 & (np.degrees(np.arccos(np.clip((no1 * N1).sum(2), -1, 1))) > 3.0)
+plain = fill1 & ~detail
+
+
+def reconstruct(tmap):
+    """What three makes of a decoded tangent map (0-1 RGB, Blender row order)."""
+    m = tmap * 2.0 - 1.0
+    return unit(T1 * m[..., :1] + B1 * m[..., 1:2] + N1 * m[..., 2:3])
+
+
+def score(name, tmap):
+    n = reconstruct(tmap)
+    err = np.degrees(np.arccos(np.clip((n * no1).sum(2), -1, 1)))
+    log(f"  {name:22s} detail: median {np.median(err[detail]):5.2f} p90 {np.percentile(err[detail], 90):5.2f} | plain: median {np.median(err[plain]):5.2f} p99 {np.percentile(err[plain], 99):5.2f} deg")
+    return n
+
+
+def run(cmd):
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
+
+
+log("normal map, error against the intended normals as three reconstructs them:")
+nobj_png = score("png (8-bit)", read_image(os.path.join(OUT, "trident-normal.png")))
+dec = os.path.join(OUT, "dec")
+os.makedirs(dec, exist_ok=True)
+variants = {}
+if shutil.which("cwebp"):
+    for name, opts in (("webp-q%d" % args.normal_q, ["-q", str(args.normal_q)]), ("webp-q96", ["-q", "96"])):
+        f = os.path.join(dec, f"normal-{name}.webp")
+        run(["cwebp", "-quiet", "-m", "6", "-sharp_yuv", "-metadata", "none", *opts, os.path.join(OUT, "trident-normal.png"), "-o", f])
+        run(["dwebp", "-quiet", f, "-o", f + ".png"])
+        variants[name] = (f, score(f"{name} {os.path.getsize(f) // 1024} KB", read_image(f + ".png")))
+if shutil.which("avifenc"):
+    for q in (70, 82):
+        f = os.path.join(dec, f"normal-avif444-q{q}.avif")
+        try:
+            run(["avifenc", "-y", "444", "-q", str(q), "-s", "3", "-j", "all", os.path.join(OUT, "trident-normal.png"), f])
+            run(["avifdec", f, f + ".png"])
+            variants[f"avif-q{q}"] = (f, score(f"avif 444 q{q} {os.path.getsize(f) // 1024} KB", read_image(f + ".png")))
+        except subprocess.CalledProcessError as err:
+            log(f"  avif q{q} failed: {err}")
+ship = "webp-q%d" % args.normal_q
+if ship in variants:
+    shutil.copy(variants[ship][0], os.path.join(OUT, "trident-normal.webp"))
+    shutil.copy(variants[ship][0] + ".png", os.path.join(dec, "normal-shipped.png"))
+    write_png(os.path.join(OUT, "preview-nobj.png"), variants[ship][1] * 0.5 + 0.5)
+    m = os.path.join(OUT, "trident-masks.webp")
+    run(["cwebp", "-quiet", "-m", "6", "-sharp_yuv", "-metadata", "none", "-q", str(args.masks_q), os.path.join(OUT, "trident-masks.png"), "-o", m])
+    run(["dwebp", "-quiet", m, "-o", os.path.join(dec, "masks.png")])
+    mm = read_image(os.path.join(dec, "masks.png"))
+    log(f"masks webp q{args.masks_q}: {os.path.getsize(m) // 1024} KB, mean abs error R {np.abs(mm[..., 0] - masks[..., 0])[fill1].mean():.4f} G {np.abs(mm[..., 1] - masks[..., 1])[fill1].mean():.4f} B {np.abs(mm[..., 2] - masks[..., 2])[fill1].mean():.4f}")
+else:
+    write_png(os.path.join(OUT, "preview-nobj.png"), nobj_png * 0.5 + 0.5)
+    shutil.copy(os.path.join(OUT, "trident-normal.png"), os.path.join(dec, "normal-shipped.png"))
+    shutil.copy(os.path.join(OUT, "trident-masks.png"), os.path.join(dec, "masks.png"))
 
 # ── The GLB ──────────────────────────────────────────────────────────────────────────
-me.attributes.remove(me.attributes["pid"])
 me.materials.clear()
 bpy.ops.object.select_all(action="DESELECT")
 ob.select_set(True)
@@ -388,6 +491,12 @@ bpy.ops.export_scene.gltf(
     export_lights=False,
     export_yup=True,
 )
-log(f"exported {glb}: {os.path.getsize(glb) / 1024:.0f} KB")
+total = 0
 for f in sorted(os.listdir(OUT)):
-    log(f"  {f}: {os.path.getsize(os.path.join(OUT, f)) / 1024:.0f} KB")
+    p = os.path.join(OUT, f)
+    if os.path.isfile(p):
+        log(f"  {f}: {os.path.getsize(p) / 1024:.0f} KB")
+for f in ("trident-detail.glb", "trident-normal.webp", "trident-masks.webp"):
+    if os.path.exists(os.path.join(OUT, f)):
+        total += os.path.getsize(os.path.join(OUT, f))
+log(f"shipped: {total / 1024:.0f} KB")
