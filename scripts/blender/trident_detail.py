@@ -37,6 +37,7 @@ import zlib
 import bmesh
 import bpy
 import numpy as np
+from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -52,7 +53,7 @@ ap.add_argument("--size", type=int, default=1024)
 ap.add_argument("--ao-samples", type=int, default=512)
 ap.add_argument("--head-scale", type=float, default=1.4)
 ap.add_argument("--normal-q", type=int, default=82, help="AVIF quality of the shipped normal map")
-ap.add_argument("--masks-q", type=int, default=78, help="AVIF quality of the shipped masks")
+ap.add_argument("--masks-q", type=int, default=60, help="AVIF quality of the shipped masks")
 args = ap.parse_args(argv)
 OUT = os.path.abspath(args.out)
 os.makedirs(OUT, exist_ok=True)
@@ -148,11 +149,78 @@ def blur_masked(img, filled, passes=2):
     return np.where(filled, a / np.maximum(w, 1e-9), img)
 
 
-# ── The game mesh ────────────────────────────────────────────────────────────────────
+PARTS = art.parts()
+
+
+def pieces(me):
+    """Which of PARTS each face of a trident mesh belongs to. build_trident() joins
+    separate shells, so each piece is a connected island; the islands' box centres are
+    matched to the model's pieces."""
+    co = np.array([v.co[:] for v in me.vertices])
+    parent = list(range(len(me.vertices)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for e in me.edges:
+        a, b = find(e.vertices[0]), find(e.vertices[1])
+        if a != b:
+            parent[a] = b
+    roots = np.array([find(i) for i in range(len(me.vertices))])
+    # The curve tubes (crossbar, prongs) keep their end caps as separate flat islands;
+    # each joins the tube it closes (its rim sits on the tube's end ring).
+    flat, solid = [], []
+    for r in np.unique(roots):
+        c = co[roots == r]
+        (flat if np.linalg.svd(c - c.mean(0), compute_uv=False)[-1] < 1e-4 else solid).append(r)
+    for r in flat:
+        c = co[roots == r]
+        best = min(solid, key=lambda s: np.min(np.linalg.norm(co[roots == s][None, :, :] - c[:, None, :], axis=2)))
+        roots[roots == r] = best
+    isl = {}
+    for r in np.unique(roots):
+        c = co[roots == r]
+        isl[r] = (c.min(0) + c.max(0)) / 2
+    pairs = sorted((np.hypot(ctr[0] - p["centre"][0], ctr[2] - p["centre"][1]) + abs(ctr[1]), r, k) for r, ctr in isl.items() for k, p in enumerate(PARTS))
+    part_of, used = {}, set()
+    for d, r, k in pairs:
+        if r in part_of or k in used:
+            continue
+        part_of[r] = k
+        used.add(k)
+    worst = max(np.hypot(isl[r][0] - PARTS[k]["centre"][0], isl[r][2] - PARTS[k]["centre"][1]) for r, k in part_of.items())
+    log(f"{len(flat)} flat caps joined to their tubes; {len(isl)} islands for {len(PARTS)} pieces, worst centre match {worst:.3f}")
+    assert len(isl) == len(PARTS) and len(part_of) == len(PARTS) and worst < 0.25, "the model's pieces did not match trident_art.PARTS"
+    return np.array([part_of[roots[p.vertices[0]]] for p in me.polygons])
+
+
+# ── The film's model, for its smooth normals ────────────────────────────────────────
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
+film = build_trident()
+fm = film.data
+fm.calc_loop_triangles()
+f_loops = np.empty(len(fm.loop_triangles) * 3, np.int64)
+fm.loop_triangles.foreach_get("loops", f_loops)
+f_loops = f_loops.reshape(-1, 3)
+f_poly = np.empty(len(fm.loop_triangles), np.int64)
+fm.loop_triangles.foreach_get("polygon_index", f_poly)
+f_lv = np.empty(len(fm.loops), np.int64)
+fm.loops.foreach_get("vertex_index", f_lv)
+f_co = np.array([v.co[:] for v in fm.vertices])
+f_cn = np.empty(len(fm.loops) * 3)
+fm.corner_normals.foreach_get("vector", f_cn)
+f_cn = f_cn.reshape(-1, 3)
+f_part = pieces(fm)[f_poly]
+film_bvh = BVHTree.FromPolygons([tuple(v) for v in f_co], [tuple(t) for t in f_lv[f_loops]])
+log(f"film model: {len(fm.vertices)} verts, {len(f_loops)} triangles")
+bpy.data.objects.remove(film)
+
+# ── The game mesh ────────────────────────────────────────────────────────────────────
 ob = build_trident()
-log(f"model: {len(ob.data.vertices)} verts")
 dec = ob.modifiers.new("Lighter", "DECIMATE")
 dec.ratio = 0.3
 bpy.ops.object.modifier_apply(modifier="Lighter")
@@ -167,51 +235,7 @@ if os.path.exists(old):
     log(f"old trident.glb bounds {olo.round(4)} {ohi.round(4)}: max difference {dev:.5f}")
     # fitTo() and the scene's head offset read these bounds; they must not move.
     assert dev < 0.005, "the game mesh's bounds differ from public/ocean/trident.glb"
-
-# Which piece each face belongs to: build_trident() joins separate shells, so each one
-# is a connected island; match the islands' box centres to the model's pieces.
-parent = list(range(len(me.vertices)))
-
-
-def find(i):
-    while parent[i] != i:
-        parent[i] = parent[parent[i]]
-        i = parent[i]
-    return i
-
-
-for e in me.edges:
-    a, b = find(e.vertices[0]), find(e.vertices[1])
-    if a != b:
-        parent[a] = b
-roots = np.array([find(i) for i in range(len(me.vertices))])
-# The curve tubes (crossbar, prongs) keep their end caps as separate flat islands; each
-# joins the tube it closes (its rim sits exactly on the tube's end ring).
-flat, solid = [], []
-for r in np.unique(roots):
-    c = co[roots == r]
-    (flat if np.linalg.svd(c - c.mean(0), compute_uv=False)[-1] < 1e-4 else solid).append(r)
-for r in flat:
-    c = co[roots == r]
-    best = min(solid, key=lambda s: np.min(np.linalg.norm(co[roots == s][None, :, :] - c[:, None, :], axis=2)))
-    roots[roots == r] = best
-log(f"{len(flat)} flat caps joined to their tubes")
-isl = {}
-for r in np.unique(roots):
-    c = co[roots == r]
-    isl[r] = ((c.min(0) + c.max(0)) / 2, len(c))
-PARTS = art.parts()
-pairs = sorted((np.hypot(ctr[0] - p["centre"][0], ctr[2] - p["centre"][1]) + abs(ctr[1]), r, k) for r, (ctr, _) in isl.items() for k, p in enumerate(PARTS))
-part_of, used = {}, set()
-for d, r, k in pairs:
-    if r in part_of or k in used:
-        continue
-    part_of[r] = k
-    used.add(k)
-worst = max(np.hypot(isl[r][0][0] - PARTS[k]["centre"][0], isl[r][0][2] - PARTS[k]["centre"][1]) for r, k in part_of.items())
-log(f"{len(isl)} islands for {len(PARTS)} pieces, worst centre match {worst:.3f}")
-assert len(isl) == len(PARTS) and len(part_of) == len(PARTS) and worst < 0.25, "the model's pieces did not match trident_art.PARTS"
-face_part = np.array([part_of[roots[p.vertices[0]]] for p in me.polygons])
+face_part = pieces(me)
 face_z = np.array([p.center.z for p in me.polygons])
 
 # ── UVs ──────────────────────────────────────────────────────────────────────────────
@@ -363,6 +387,28 @@ pid = np.full((SS, SS), -1, np.int64)
 pid[filled] = face_part[lt_poly[ti]]
 log(f"rasterised {len(uvp)} triangles at {SS}px in {time.time() - t:.1f}s: {filled.mean() * 100:.1f}% surface")
 
+# The cast surface's normal at each texel comes from the film's full model (the nearest
+# point on the same piece, its smooth normal there), so the relief sits on the film's
+# smooth blades and crisp flutes rather than on the decimated mesh's facets. The tangent
+# frame stays the game mesh's: that is what three builds.
+t = time.time()
+hits = [film_bvh.find_nearest(tuple(p), 0.06) for p in P]
+fidx = np.array([h[2] if h[2] is not None else -1 for h in hits])
+floc = np.array([h[0][:] if h[0] is not None else (0.0, 0.0, 0.0) for h in hits])
+pidf = pid[filled]
+use = (fidx >= 0) & (f_part[np.maximum(fidx, 0)] == pidf)
+tv = f_co[f_lv[f_loops[fidx[use]]]]  # (n, 3, 3)
+d0, d1, d2 = tv[:, 1] - tv[:, 0], tv[:, 2] - tv[:, 0], floc[use] - tv[:, 0]
+g00, g01, g11 = (d0 * d0).sum(1), (d0 * d1).sum(1), (d1 * d1).sum(1)
+g20, g21 = (d2 * d0).sum(1), (d2 * d1).sum(1)
+den = np.maximum(g00 * g11 - g01 * g01, 1e-20)
+bv = (g11 * g20 - g01 * g21) / den
+bw = (g00 * g21 - g01 * g20) / den
+bu = 1.0 - bv - bw
+NB = N.copy()
+NB[use] = unit(f_cn[f_loops[fidx[use]]][:, 0] * bu[:, None] + f_cn[f_loops[fidx[use]]][:, 1] * bv[:, None] + f_cn[f_loops[fidx[use]]][:, 2] * bw[:, None])
+log(f"film normals for {use.mean() * 100:.1f}% of texels in {time.time() - t:.1f}s; they differ from the game mesh's by {np.degrees(np.median(np.arccos(np.clip((NB * N).sum(1), -1, 1)))):.2f} deg median")
+
 # three's tangent frame at each texel (normalmap_pars_fragment getTangentFrame), with the
 # triangle's edges standing in for the screen derivatives (the frame is the same for any
 # pair spanning the triangle). Blender's v runs opposite to glTF's, so this B is three's
@@ -380,17 +426,16 @@ TT *= sc_[:, None]
 BB *= sc_[:, None]
 
 # ── The detail ───────────────────────────────────────────────────────────────────────
-nobj = N.copy()
+nobj = NB.copy()
 height = np.zeros(len(P))
 recess = np.zeros(len(P))
 edge = np.zeros(len(P))
-pidf = pid[filled]
 for k, part in enumerate(PARTS):
     sel = pidf == k
     if not sel.any():
         continue
     t = time.time()
-    n, h, r, e = art.perturb(part, P[sel], N[sel], eps=0.0012)
+    n, h, r, e = art.perturb(part, P[sel], NB[sel], eps=0.0012)
     nobj[sel], height[sel], recess[sel], edge[sel] = n, h, r, e
     log(f"  {part['kind']:9s} #{k:2d}: {sel.sum():8d} texels, {time.time() - t:5.1f}s")
 
@@ -462,10 +507,9 @@ write_png(os.path.join(OUT, "debug-uv.png"), np.stack([hue, (hue * 3.1) % 1.0, f
 
 # ── Encodings, scored as three will read them ──────────────────────────────────────
 # Per output texel: the frame and the intended normal, at the shipped size.
-cnt1 = np.maximum(down2(filled.astype(np.float64)), 0.25)[..., None]
-T1 = down2(grid(TT, (0.0, 0.0, 0.0))) / cnt1
-B1 = down2(grid(BB, (0.0, 0.0, 0.0))) / cnt1
-N1 = unit(down2(grid(N, (0.0, 0.0, 1.0))))
+T1 = down2(dilate(grid(TT, (0.0, 0.0, 0.0)), filled, 4))
+B1 = down2(dilate(grid(BB, (0.0, 0.0, 0.0)), filled, 4))
+N1 = unit(down2(dilate(grid(N, (0.0, 0.0, 1.0)), filled, 4)))
 detail = fill1 & (np.degrees(np.arccos(np.clip((no1 * N1).sum(2), -1, 1))) > 3.0)
 plain = fill1 & ~detail
 

@@ -510,6 +510,11 @@ def blade(P, part):
     h -= 0.0045 * ln
     rec += ln
     if not barb:
+        # Fullers: a shallow rounded groove down each face, between the rib and the line.
+        fw = 0.032
+        fu = cut(np.abs(ax - 0.42 * w), fw) * sst(0.32, 0.42, t) * sst(0.8, 0.7, t) * (w > 0.12)
+        h -= 0.006 * fu * fu
+        rec += 0.5 * fu
         # Rings where the blade grows out of its socket, and a chevron above them.
         for tz in (0.05, 0.085):
             f = cut(np.abs(z - tz * L), 0.009) * sst(0.2, 0.15, t)
