@@ -2,7 +2,7 @@
 // Beat 7, Proof: "My code is merged into Apache, OWASP and Kornia."
 //
 // A face of dark rock hangs in the water, its middle dressed smooth by a mason and cut with
-// five names in classical capitals, a roll of honour: APACHE FLINK, OWASP, KORNIA,
+// five names in classical capitals, a roll of honour: APACHE AMORO, OWASP, KORNIA,
 // TABULARIS, CAREER-OPS. Through the beat's hold, gold light runs into the cuts one name
 // after another, each from left to right, settling first in the bottom of each V-cut and
 // then filling it to its edges, with a white-hot front where it is running now. The names
@@ -23,7 +23,7 @@ import { clock, NAMES as NAME_CUES } from "./timing";
 
 // ── Tunables ─────────────────────────────────────────────────────────────────────────
 
-const NAMES = ["APACHE FLINK", "OWASP", "KORNIA", "TABULARIS", "CAREER-OPS"] as const;
+const NAMES = ["APACHE AMORO", "OWASP", "KORNIA", "TABULARIS", "CAREER-OPS"] as const;
 const FONT = "Georgia, 'Times New Roman', serif";
 
 /** The face's half size (5 × 2.8 units), before its ragged outline. */

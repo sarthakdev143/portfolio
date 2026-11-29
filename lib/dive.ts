@@ -13,7 +13,7 @@ export const HERO = {
 export const ABOUT = {
     title: "Hi, I'm Sarthak.",
     lines: [
-        "I'm an engineer from Indore, India. I've worked at four companies, on everything from a real-time ad exchange to AI support tools, and I'm studying for a B.Tech in IoT & Cybersecurity.",
+        "I'm an engineer from Indore, India. I've worked at five startups, on everything from a real-time ad exchange to AI support tools, and I'm studying for a B.Tech in IoT & Cybersecurity.",
         "I like building things that keep working without me: an agent that fixes bugs in other people's open-source code, a studio that runs YouTube channels, a game you can play from a link.",
     ],
     /** Small facts carved into the stone, revealed by the visitor's light. */
@@ -113,10 +113,14 @@ export const JOBS: Job[] = [
 ];
 
 export const SKILLS: { group: string; items: string[] }[] = [
-    { group: "AI", items: ["Agents", "LLM evaluation", "RAG", "MCP", "Whisper", "PyTorch"] },
-    { group: "Web", items: ["TypeScript", "React", "Next.js", "Node.js", "WebGL", "three.js"] },
-    { group: "Backend", items: ["Python", "FastAPI", "Java", "Spring Boot", "Go", "PostgreSQL"] },
-    { group: "Ops", items: ["Docker", "Kubernetes", "AWS", "GitHub Actions", "Playwright"] },
+    { group: "Languages", items: ["TypeScript", "JavaScript", "Python", "Java", "Go", "SQL", "Nim"] },
+    { group: "Frontend", items: ["React", "Next.js", "Tailwind CSS", "three.js", "WebGL", "WebCodecs", "Web Workers", "Electron", "Blazor"] },
+    { group: "Backend", items: ["Node.js", "Bun", "FastAPI", "Flask", "Spring Boot", "REST APIs", "WebSockets", "Prisma", "JWT · OAuth2"] },
+    { group: "AI", items: ["LLM agents", "MCP", "RAG", "LLM evaluation", "Whisper", "CLIP", "PyTorch", "ONNX", "Copilot Studio"] },
+    { group: "Data", items: ["PostgreSQL", "Redis", "MongoDB", "MySQL", "SQLite", "ScyllaDB", "Supabase"] },
+    { group: "Tools & Ops", items: ["Git", "GitHub", "GitHub Actions", "Docker", "Kubernetes", "AWS", "Vercel", "Sentry", "Prometheus · Grafana"] },
+    { group: "Testing", items: ["Playwright", "JUnit", "Mockito", "Postman"] },
+    { group: "Security", items: ["Web security (SSRF, CSP)", "AES-GCM · HMAC", "Penetration testing"] },
 ];
 
 export type MergedPR = {

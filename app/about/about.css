@@ -176,3 +176,26 @@
     radial-gradient(120% 70% at 72% -12%, rgb(78 150 158 / 0.3), transparent 62%),
     linear-gradient(180deg, #0f3640 0%, #0a2830 46%, #05161b 100%);
 }
+
+/* Top projects: what each proves, where to see it, what it's built with. */
+.v2-about-proof,
+.v2-about-tech {
+  margin: 12px 0 0;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.v2-about-proof {
+  color: var(--gold);
+}
+
+.v2-about-tech {
+  color: var(--ink-dim);
+}
+
+.v2-about-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 12px 0 0;
+}

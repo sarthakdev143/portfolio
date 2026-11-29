@@ -4,7 +4,7 @@
 // HTML, set in the dive's type, for people who want the detail and for search engines.
 import type { Metadata } from "next";
 import { IBM_Plex_Mono, Instrument_Sans } from "next/font/google";
-import { ABOUT, JOBS, MERGED, MORE_WORK, SKILLS } from "@/lib/dive";
+import { ABOUT, FEATURED, JOBS, MERGED, MORE_WORK, SKILLS } from "@/lib/dive";
 import { SITE_CONFIG } from "@/lib/config";
 import { PageLink } from "@/components/v2/ui/PageLink";
 import { Prefetch } from "@/components/v2/ui/Prefetch";
@@ -16,7 +16,7 @@ const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variabl
 
 export const metadata: Metadata = {
     title: "About · Sarthak Parulekar",
-    description: "Sarthak Parulekar: experience, skills, other projects, and code merged into Apache, OWASP and Kornia.",
+    description: "Sarthak Parulekar: experience, top projects, skills, other work, and code merged into Apache, OWASP and Kornia.",
     alternates: { canonical: "/about" },
 };
 
@@ -59,6 +59,34 @@ export default function About() {
                             </li>
                         ))}
                     </ol>
+                </section>
+
+                <section aria-labelledby="top-title">
+                    <h2 id="top-title" className="v2-mono v2-about-kicker">
+                        Top projects
+                    </h2>
+                    <ul className="v2-about-list">
+                        {FEATURED.map((f) => (
+                            <li key={f.id}>
+                                <p className="v2-about-row">
+                                    <b>{f.name}</b> <span>{f.kind}</span>
+                                </p>
+                                <p className="v2-about-body">{f.what}</p>
+                                <p className="v2-mono v2-about-proof">{f.proof.join(" · ")}</p>
+                                <p className="v2-about-links">
+                                    {f.links.map((l) => {
+                                        const out = l.href.startsWith("http");
+                                        return (
+                                            <a key={l.href} href={l.href} {...(out ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+                                                {l.label} {out ? "↗" : "→"}
+                                            </a>
+                                        );
+                                    })}
+                                </p>
+                                <p className="v2-mono v2-about-tech">{f.tech.join(" · ")}</p>
+                            </li>
+                        ))}
+                    </ul>
                 </section>
 
                 <section aria-labelledby="work-title">
