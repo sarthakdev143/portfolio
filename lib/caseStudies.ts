@@ -97,7 +97,7 @@ export const CASE_STUDIES: CaseStudy[] = [
         name: "Doomscroller",
         seoTitle: "Doomscroller: long videos into Shorts · Sarthak Parulekar",
         description:
-            "Doomscroller is an AI video SaaS: it turns long videos into YouTube Shorts, Reels and TikToks, cut on the sentence, captioned and ready to post. It began as the pipeline behind two channels with 100k+ views.",
+            "Doomscroller is an AI video SaaS that turns long videos into YouTube Shorts, Reels and TikToks: cut on the sentence, captioned and ready to post.",
         kicker: "Case study · SaaS · Python",
         headline: "Doomscroller: long videos in, *Shorts out.*",
         lede: "Send Doomscroller a podcast, interview, lecture or stream, as a link or a file. It finds the moments worth posting, cuts each one on the sentence, captions it word by word and keeps the speaker in frame, then hands back every Short with its title, description, hashtags, thumbnail and the best times to post it.",
