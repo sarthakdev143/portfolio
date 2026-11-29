@@ -8,8 +8,8 @@
 import { useEffect, useState } from "react";
 import { JOBS } from "@/lib/dive";
 
-/** "Apr – Sep 2026" → "2026"; still going ("… – Present") → "Now". */
-const year = (period: string) => (/present|now/i.test(period) ? "Now" : (period.match(/\d{4}/g)?.pop() ?? period));
+/** When it began ("Oct 2025 – Mar 2026" → "2025"); still going ("… – Present") → "Now". */
+const year = (period: string) => (/present|now/i.test(period) ? "Now" : (period.match(/\d{4}/)?.[0] ?? period));
 
 export default function Jobs() {
     const [lit, setLit] = useState(-1);

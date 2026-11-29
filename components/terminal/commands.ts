@@ -149,9 +149,9 @@ export const COLOPHON: [string, string][] = [
     ["Built with", "Next.js 16, React 19, TypeScript"],
     ["Styled with", "Tailwind CSS 4"],
     ["Motion", "Lenis"],
-    ["3D", "one WebGL2 fragment shader, ray-traced, no meshes"],
-    ["Type", "Archivo, Geist Mono"],
-    ["Light", "a day on a lake, dawn to dawn"],
+    ["3D", "three.js, one scroll-driven dive; the opening film rendered in Blender"],
+    ["Type", "Instrument Sans, IBM Plex Mono"],
+    ["Light", "the sea, from the surface down"],
     ["Hosted on", "Vercel"],
 ];
 

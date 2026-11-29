@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { PROJECTS, BIRTH, EIGHTX_DIAGRAM } from "./config";
-// 8x is an experience entry (EXPERIENCE_DATA[0]), not a project, so PROJECTS holds three flagships.
+// 8x is an experience entry (in EXPERIENCE_DATA), not a project, so PROJECTS holds three flagships.
 test("flagship projects", () =>
   expect(PROJECTS.filter(p => p.tier === "flagship").map(p => p.slug)).toEqual(["downbeat","doomscroller","oss-scout"]));
 test("index holds the six others", () =>

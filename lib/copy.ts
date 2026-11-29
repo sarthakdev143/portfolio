@@ -65,6 +65,7 @@ export const OPENING_COPY = {
  * the record shows a role per scroll step, and a line is all a step has room for.
  */
 export const RECORD_LINES: Record<string, string> = {
+    Confidential: "Software engineering on a project for Cisco.",
     "8x": "Owned the customer support platform end to end.",
     "iMerit · Ango Scholars": "Evaluating multi-turn GenAI support conversations for a Fortune 5 client.",
     "Augment Infotech": "Owned delivery end to end, across seven enterprise accounts and four timezones.",
@@ -98,7 +99,7 @@ export const ENDING_COPY = {
 /** The visitor log: the check-in's questions as one short form. */
 export const VISITOR_LOG = {
     title: "Sign the visitor log",
-    note: "Who's been by the lake. It's never shared or sold.",
+    note: "Who's been down here. It's never shared or sold.",
     labels: {
         name: "Your name",
         email: "Your email",

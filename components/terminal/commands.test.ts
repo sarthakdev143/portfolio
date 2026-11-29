@@ -38,8 +38,10 @@ describe("neofetch", () => {
 
     it("only claims what the repo shows", () => {
         expect(COLOPHON).toContainEqual(["Built with", "Next.js 16, React 19, TypeScript"]);
-        expect(COLOPHON).toContainEqual(["Type", "Archivo, Geist Mono"]);
-        expect(JSON.stringify(COLOPHON)).not.toMatch(/three\.js|GSAP|JetBrains|riso|halftone/i);
+        expect(COLOPHON).toContainEqual(["Type", "Instrument Sans, IBM Plex Mono"]);
+        // The dive is three.js (package.json), so the 3D line may say so; nothing it doesn't use.
+        expect(COLOPHON.find(([k]) => k === "3D")?.[1]).toMatch(/three\.js/);
+        expect(JSON.stringify(COLOPHON)).not.toMatch(/GSAP|JetBrains|riso|halftone/i);
         expect(COLOPHON.find(([k]) => k === "Site")?.[1]).toBe(SITE_CONFIG.url.replace(/^https?:\/\//, ""));
     });
 });

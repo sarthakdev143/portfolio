@@ -41,7 +41,7 @@ const project = (slug: string) => {
     if (!p) throw new Error(`No project "${slug}" in lib/config`);
     return p;
 };
-const job8x = EXPERIENCE_DATA[0];
+const job8x = EXPERIENCE_DATA.find((j) => j.company === "8x")!;
 
 export const CASE_STUDIES: CaseStudy[] = [
     {

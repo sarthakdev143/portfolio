@@ -25,6 +25,25 @@ export const SITE_CONFIG = {
 export const EXPERIENCE_DATA = [
     {
         role: "Software Engineer",
+        company: "Confidential",
+        location: "Remote",
+        period: "October 2026 — Present",
+        techStack: [] as string[],
+        highlights: ["Software engineering on a project for Cisco."],
+    },
+    {
+        role: "AI Quality Analyst (GenAI)",
+        company: "iMerit · Ango Scholars",
+        location: "Remote",
+        period: "September 2026 — Present",
+        techStack: ["GenAI Evaluation", "Rubric Scoring", "Groundedness", "PII & Safety", "Hallucination Detection"],
+        highlights: [
+            "Evaluating multi-turn GenAI customer-support conversations for a Fortune 5 consumer-electronics client, 10+ hours of production data a week under strict brand guidelines.",
+            "Scoring against 10-point rubrics for relevance, groundedness, correctness, coherence, context persistence and tone; flagging PII leaks, temporal hallucinations and guardrail mis-triggers.",
+        ],
+    },
+    {
+        role: "Software Engineer",
         company: "8x",
         location: "Remote · Contract",
         period: "October 2026 — November 2026",
@@ -43,17 +62,6 @@ export const EXPERIENCE_DATA = [
             { value: "273", label: "Merged PRs" },
             { value: "23", label: "Days" },
             { value: "4", label: "Creator languages" },
-        ],
-    },
-    {
-        role: "AI Quality Analyst (GenAI)",
-        company: "iMerit · Ango Scholars",
-        location: "Remote",
-        period: "September 2026 — Present",
-        techStack: ["GenAI Evaluation", "Rubric Scoring", "Groundedness", "PII & Safety", "Hallucination Detection"],
-        highlights: [
-            "Evaluating multi-turn GenAI customer-support conversations for a Fortune 5 consumer-electronics client, 10+ hours of production data a week under strict brand guidelines.",
-            "Scoring against 10-point rubrics for relevance, groundedness, correctness, coherence, context persistence and tone; flagging PII leaks, temporal hallucinations and guardrail mis-triggers.",
         ],
     },
     {
@@ -328,7 +336,7 @@ export const PROJECTS: Project[] = [
     },
 ];
 
-// 8x is an experience entry (EXPERIENCE_DATA[0]), not a project, so its diagram
+// 8x is an experience entry (in EXPERIENCE_DATA), not a project, so its diagram
 // lives here rather than in PROJECTS: the work index must not gain a card.
 // The chain is the delivery pipeline I ran there — a planner briefs coding agents
 // in isolated worktrees, and every merge passes three gates.

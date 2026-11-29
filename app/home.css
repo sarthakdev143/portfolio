@@ -2001,3 +2001,69 @@ html[data-v2-load] .v2-load-rule {
     transition: none;
   }
 }
+
+/* ── Final review fixes ── */
+
+/* The sound switch is a .v2-link too, whose position: relative came later and won: keep
+   it fixed in its corner. */
+.v2-link.v2-sound {
+  position: fixed;
+}
+
+/* The sections are only the timeline: let presses through to the trident's button (and
+   the world) beneath them; what's in them that you can use still takes them. */
+.v2-track,
+.v2-beat {
+  pointer-events: none;
+}
+
+.v2-beat :is(a, button, input, textarea, select, label, summary, details, [tabindex], [role="dialog"]) {
+  pointer-events: auto;
+}
+
+/* The sheets' fields: their rule in the dark panel's ink (the site's default rule is for
+   light paper, and vanished here). */
+.v2-sheet {
+  --rule: rgb(234 242 239 / 0.3);
+}
+
+/* The colophon under the contact: readable at its size. */
+.v2-foot .foot .kicker,
+.v2-foot .foot summary,
+.v2-foot .foot .foot-terminal {
+  color: rgb(190 208 209 / 0.95);
+}
+
+/* The header over the bright surface: a soft shade under it. */
+.v2-chrome::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 140px;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgb(3 14 18 / 0.55), rgb(3 14 18 / 0));
+}
+
+/* Experience: room for the longest opened line, so the heading holds still while the
+   rows light in turn. */
+.v2-jobs {
+  min-height: 23rem;
+  align-content: start; /* the rows keep their height; the room is left below them */
+}
+
+@media (max-width: 760px) {
+  .v2-jobs {
+    min-height: 20rem;
+  }
+
+  /* The scroll cue: up under the header, clear of the hero's words. */
+  .v2-cue {
+    top: 92px;
+    bottom: auto;
+  }
+
+  .v2-track::before {
+    background: linear-gradient(0deg, rgb(3 14 18 / 0.62) 0%, rgb(3 14 18 / 0.4) 36%, rgb(3 14 18 / 0) 64%);
+  }
+}

@@ -34,7 +34,8 @@ const KNOWS_ABOUT = [
 
 /** The current employer(s): roles whose period runs to the present. */
 function currentEmployers() {
-    return EXPERIENCE_DATA.filter((job) => /present$/i.test(job.period)).map((job) => ({
+    // (The current role's company is confidential: it isn't named.)
+    return EXPERIENCE_DATA.filter((job) => /present$/i.test(job.period) && job.company !== "Confidential").map((job) => ({
         "@type": "Organization",
         // "iMerit · Ango Scholars" → "iMerit": the programme isn't the organisation.
         name: job.company.split(" · ")[0],

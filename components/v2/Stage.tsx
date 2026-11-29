@@ -264,6 +264,8 @@ export default function Stage() {
             if (reduce || !live) return;
             const t = e.target as HTMLElement | null;
             if (t?.closest("input, textarea, select, [contenteditable]")) return;
+            // A sheet (Write to me, the visitor log) is open: the dive stays where it is.
+            if (t?.closest("[role=dialog], dialog") || document.querySelector(".v2-sheet")) return;
             if ((e.key === " " || e.key === "Spacebar") && t?.closest("a, button, summary, [role=button]")) return;
             const k = nearest(S);
             let to: number | null = null;
@@ -382,7 +384,14 @@ export default function Stage() {
             // The words: in while the scroll is on (or near) their beat and not racing past.
             if (live) {
                 const H = window.innerHeight;
+                // Reduced motion: the scroll is the visitor's own (no moves between beats), so
+                // the nearest beat's words stay in for its whole span.
+                const kNear = reduce ? nearest(Sm) : -1;
                 beats.forEach((b, k) => {
+                    if (reduce) {
+                        setState(k, k === kNear ? "in" : "out");
+                        return;
+                    }
                     const h0 = b.top, h1 = b.top + b.h * b.hold, T = b.h * (1 - b.hold);
                     const a = dir === "down" ? 0.12 * T : 0.05 * T;
                     const bb = dir === "up" ? 0.12 * T : 0.05 * T;
