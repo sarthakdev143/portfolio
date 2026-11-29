@@ -92,7 +92,9 @@ for (const h of hrefs) {
     if ((status < 200 || status >= 400) && !(status === 999 && h.includes("linkedin.com"))) report.links.broken.push({ href: h, status });
 }
 
-fs.writeFileSync(path.join(OUT, "qa.json"), JSON.stringify(report, null, 2));
+// Never let the bypass secret into the artifact or the summary (both public on this repo).
+const scrub = (t) => (BYPASS ? t.split(BYPASS).join("***") : t);
+fs.writeFileSync(path.join(OUT, "qa.json"), scrub(JSON.stringify(report, null, 2)));
 const summary = [
     `## QA · ${BASE}`,
     "",
@@ -101,6 +103,8 @@ const summary = [
     `- Beats captured: desktop ${report.beats.desktop?.length ?? 0}, phone ${report.beats.phone?.length ?? 0} (screenshots in the \`qa\` artifact)`,
     "",
 ];
-if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary.join("\n"));
-console.log(summary.join("\n"));
+if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, scrub(summary.join("
+")));
+console.log(scrub(summary.join("
+")));
 process.exit(report.errors.length || report.links.broken.length ? 1 : 0);
