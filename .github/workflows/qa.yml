@@ -3,7 +3,9 @@
 # pages, and Lighthouse for the home page and /about. Runs after each production deploy
 # (Vercel reports it to GitHub), every Monday (links rot), or by hand for any URL
 # (Actions → QA → Run workflow).
-# Preview deploys sit behind Vercel's login, so they're checked by hand only if public.
+# Preview deploys are checked too, before they reach master (they sit behind Vercel's
+# login: QA passes it with the automation bypass secret, as a cookie on the preview's own
+# domain; Lighthouse runs on production only).
 # The runners have no GPU (WebGL is software), so judge looks here, not frame times.
 name: QA
 
@@ -22,18 +24,22 @@ permissions:
   contents: read
 
 concurrency:
-  group: qa
+  group: qa-${{ github.event.deployment_status.environment_url || inputs.url || github.event_name }}
   cancel-in-progress: true
 
 jobs:
   qa:
     if: >-
       github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' ||
-      (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
+      github.event.deployment_status.state == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      BASE_URL: ${{ inputs.url || 'https://sarthakdev.vercel.app' }}
+      # A preview: its own URL. Production: the public domain (the deployment's own URL is
+      # behind the login too).
+      PROD: ${{ github.event_name != 'deployment_status' || github.event.deployment.environment == 'Production' }}
+      BASE_URL: ${{ (github.event_name == 'deployment_status' && github.event.deployment.environment != 'Production') && (github.event.deployment_status.environment_url || github.event.deployment_status.target_url) || inputs.url || 'https://sarthakdev.vercel.app' }}
+      VERCEL_BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
       OUT: ${{ github.workspace }}/qa-out
     steps:
       - uses: actions/checkout@v4
@@ -50,7 +56,7 @@ jobs:
       - name: The dive, beat by beat; errors; links
         run: cd "$RUNNER_TEMP/qa" && node dive.mjs
       - name: Lighthouse
-        if: always()
+        if: always() && env.PROD == 'true'
         run: cd "$RUNNER_TEMP/qa" && CHROME_PATH="$(which google-chrome)" node lighthouse.mjs
       - uses: actions/upload-artifact@v4
         if: always()

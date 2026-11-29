@@ -9,6 +9,9 @@ import { chromium } from "playwright-core";
 
 const BASE = (process.env.BASE_URL || "https://sarthakdev.vercel.app").replace(/\/$/, "");
 const OUT = process.env.OUT || "qa-out";
+// A preview behind Vercel's login: its bypass secret, sent only to the preview itself.
+const BYPASS = process.env.VERCEL_BYPASS && !/^https:\/\/sarthakdev\.vercel\.app$/.test(BASE) ? process.env.VERCEL_BYPASS : "";
+const ORIGIN = new URL(BASE).origin;
 fs.mkdirSync(OUT, { recursive: true });
 const report = { base: BASE, errors: [], beats: {}, links: { checked: 0, broken: [] } };
 
@@ -28,6 +31,8 @@ async function dive(name, viewport, mobile) {
     });
     // Never send the contact form or the visitor log.
     await page.route(/formspree|\/api\/checkin/, (r) => r.abort());
+    // Through the preview's login once: Vercel sets a cookie on the preview's domain.
+    if (BYPASS) await page.goto(`${BASE}/?x-vercel-protection-bypass=${BYPASS}&x-vercel-set-bypass-cookie=true`, { waitUntil: "load", timeout: 90000 });
     await page.goto(`${BASE}/`, { waitUntil: "load", timeout: 90000 });
     await page.evaluate(() => sessionStorage.setItem("v2-film", "1")); // past the opening film
     await page.reload({ waitUntil: "load" });
@@ -63,6 +68,7 @@ const hrefs = new Set();
 {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
+    if (BYPASS) await page.goto(`${BASE}/?x-vercel-protection-bypass=${BYPASS}&x-vercel-set-bypass-cookie=true`, { waitUntil: "domcontentloaded", timeout: 90000 });
     for (const p of pages) {
         await page.goto(`${BASE}${p}`, { waitUntil: "domcontentloaded", timeout: 90000 });
         for (const h of await page.$$eval("a[href]", (as) => as.map((a) => a.href))) hrefs.add(h);
@@ -74,7 +80,9 @@ for (const h of hrefs) {
     if (!/^https?:/.test(h) || h.includes("#") && new URL(h).origin === new URL(BASE).origin && new URL(h).pathname === "/") continue;
     let status = 0;
     try {
-        const r = await fetch(h, { redirect: "follow", headers: { "User-Agent": "Mozilla/5.0 (portfolio QA)" } });
+        const own = new URL(h).origin === ORIGIN;
+        const headers = { "User-Agent": "Mozilla/5.0 (portfolio QA)", ...(own && BYPASS ? { "x-vercel-protection-bypass": BYPASS } : {}) };
+        const r = await fetch(h, { redirect: "follow", headers });
         status = r.status;
     } catch {
         status = -1;
