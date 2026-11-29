@@ -8,8 +8,8 @@
 import { useEffect, useState } from "react";
 import { JOBS } from "@/lib/dive";
 
-/** "Apr – Sep 2026" → "2026"; "Now" stays. */
-const year = (period: string) => (/now/i.test(period) ? "Now" : (period.match(/\d{4}/g)?.pop() ?? period));
+/** "Apr – Sep 2026" → "2026"; still going ("… – Present") → "Now". */
+const year = (period: string) => (/present|now/i.test(period) ? "Now" : (period.match(/\d{4}/g)?.pop() ?? period));
 
 export default function Jobs() {
     const [lit, setLit] = useState(-1);
@@ -26,7 +26,7 @@ export default function Jobs() {
                 const i = n - 1 - k;
                 const on = lit === i;
                 return (
-                    <li key={j.company} className="v2-job" style={{ ["--i" as string]: k }} data-lit={on ? "" : undefined} data-now={k === 0 ? "" : undefined}>
+                    <li key={j.company} className="v2-job" style={{ ["--i" as string]: k }} data-lit={on ? "" : undefined}>
                         <button type="button" aria-expanded={on} onClick={() => window.dispatchEvent(new CustomEvent("v2:job-select", { detail: { i } }))}>
                             <span className="v2-mono v2-job-when">{year(j.period)}</span>
                             <span className="v2-job-name">{j.company}</span>

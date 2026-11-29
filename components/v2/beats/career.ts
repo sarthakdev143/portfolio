@@ -39,7 +39,7 @@ const JELLIES: Jelly[] = [
     { at: [3.25, -1.75, -3.2], r: 0.58, len: 2.7, color: "#6fd6ff", hot: "#e2f6ff", period: 3.1, phase: 0.55, seed: 2.7 },
     { at: [0.05, 1.25, -2.4], r: 0.5, len: 2.4, color: "#84ead2", hot: "#e6fff7", period: 2.9, phase: 0.3, seed: 4.1 },
     { at: [3.0, 2.0, -1.3], r: 0.4, len: 2.0, color: "#9ec2ff", hot: "#eef3ff", period: 2.6, phase: 0.8, seed: 5.6 },
-    { at: [1.05, 0.35, 0.9], r: 0.8, len: 3.3, color: "#ffbf6e", hot: "#fff2d8", period: 3.7, phase: 0.0, seed: 7.2 },
+    { at: [1.05, 0.35, 0.9], r: 0.8, len: 3.3, color: "#7fdcef", hot: "#e8fbff", period: 3.7, phase: 0.0, seed: 7.2 },
 ];
 
 /** How long the light takes to run from the crown to the tentacles' tips (s). */

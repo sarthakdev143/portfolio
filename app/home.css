@@ -1921,10 +1921,6 @@ html[data-v2-load] .v2-load-rule {
   transition: opacity 500ms var(--out), scale 700ms var(--out);
 }
 
-.v2-job[data-now] {
-  --glow: var(--gold);
-}
-
 .v2-job button:hover .v2-job-name,
 .v2-job button:focus-visible .v2-job-name {
   color: rgb(234 242 239 / 0.92);
@@ -1937,10 +1933,6 @@ html[data-v2-load] .v2-load-rule {
 .v2-job[data-lit] .v2-job-when,
 .v2-job[data-lit] .v2-job-role {
   color: rgb(234 242 239 / 0.72);
-}
-
-.v2-job[data-lit][data-now] .v2-job-when {
-  color: var(--gold);
 }
 
 .v2-job[data-lit] .v2-job-name::before {
