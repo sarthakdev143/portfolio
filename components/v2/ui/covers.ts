@@ -5,6 +5,7 @@
 export const COVERS: Partial<Record<string, string>> = {
     "oss-scout": "/work/oss-scout-cover.webp",
     doomscroller: "/work/doomscroller-cover.webp",
+    unkneel: "/work/unkneel-cover.webp",
 };
 
 /** The same image props on both pages: the same URL, so the second page finds it cached. */
