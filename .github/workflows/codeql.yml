@@ -1,0 +1,25 @@
+# GitHub's code scanning for the site's TypeScript and JavaScript: on each push to master
+# and weekly. Findings show under the repository's Security tab.
+name: CodeQL
+
+on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+      - uses: github/codeql-action/analyze@v3

@@ -1,40 +1,57 @@
 # Sarthak Parulekar: portfolio
 
-The source of [sarthakdev.vercel.app](https://sarthakdev.vercel.app): one day on a still lake, dawn to dawn, as you scroll.
+The source of [sarthakdev.vercel.app](https://sarthakdev.vercel.app): one dive, from the
+surface to the seabed, as you scroll.
 
-- The lake is a single WebGL2 fragment shader (`components/world`): sky, water, ripples, words standing on the horizon and a refracting drop, all ray-traced, with no meshes. Each chapter is an hour of the day: 8x lands 273 drops (one per merged PR), each flagship lights its real architecture as lanterns on the water, the index and the record are read at night, and contact returns to first light.
-- A HUD frames it: a tick scrubber, the lake's clock, hairline reticles and synthesized water sounds (muted until you turn them on; Downbeat's chapter plays Sarthak's own track, beat-locked).
-- Everything is in the server HTML, so visitors without JavaScript or WebGL2, and crawlers, see the whole page. A terminal easter egg opens with the <kbd>`</kbd> key.
+- **The dive** is a single fixed three.js scene (`components/v2`). Each scroll gesture moves
+  one beat: the trident (a Blender-rendered opening film, then a real-time model) leads
+  past a cracked tablet sealing in gold (OSS-Scout), a school of fish forming a reel
+  (Doomscroller), an arena igniting (Unkneel), a rock tunnel with a skylight for each job
+  (Experience), a rock face with the names of the projects my code is merged into, and
+  the seabed (Contact).
+- **Everything readable is in the server HTML**, so visitors without WebGL, and crawlers,
+  get the whole page. `/about` holds the detail; each flagship has a case study at
+  `/work/<slug>`. A terminal easter egg opens with the <kbd>`</kbd> key.
+- **It keeps itself current**: merged pull requests are fetched from GitHub daily, and the
+  résumé PDF is rebuilt from the same data.
 
-Built with Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 and Lenis, raw WebGL2 for the lake, and tested with Vitest.
+Built with Next.js 16 (App Router), React 19, TypeScript, three.js and Lenis; Blender (on
+GitHub Actions) for the film, the trident's detail and the backdrops; tested with Vitest.
 
-## Run it
+## Where things are
+
+| | |
+|---|---|
+| The page and its beats | `app/page.tsx`, `components/v2/` (Stage: scroll; scene: the world; beats/: one object per beat; poses: the camera path) |
+| Copy and data | `lib/dive.ts` (the dive and /about), `lib/config.ts`, `lib/caseStudies.ts`, `lib/merged.ts` + `data/merged-prs.json` |
+| The résumé | `resume/` (the .docx source and its build); served as `public/Sarthak_Parulekar_Resume.pdf` |
+| Blender | `scripts/blender/`, `scripts/plates/` (run by the render workflows) |
+| How it's run | [docs/ops.md](docs/ops.md) |
+
+## Checks and builds run on GitHub
+
+Nothing heavy runs on a laptop. Every push gets lint, types, tests and a production build
+(`ci.yml`); every production deploy is screenshotted beat by beat on desktop and phone,
+link-checked and scored by Lighthouse (`qa.yml`); the site is pinged every 30 minutes
+(`uptime.yml`); code scanning (`codeql.yml`) and dependency updates (Dependabot) run
+weekly. [docs/ops.md](docs/ops.md) explains each, and the firewall rule on the visitor log.
+
+To work on it locally:
 
 ```bash
 npm install
-npm run dev     # the dev server, at http://localhost:3000
-npm run build   # a production build (then `npm start` to serve it)
-npm test        # the unit tests (Vitest)
-npm run lint    # ESLint
+npm run dev     # http://localhost:3000
 ```
 
-## The visitor log
-
-The contact chapter's visitor log posts to `POST /api/checkin`, which saves each one as a row in a Google Sheet through an Apps Script web app (`scripts/checkin-sheet.gs`). The web app's URL goes in one server-only environment variable:
+## Settings (Vercel environment variables)
 
 ```
-CHECKIN_SHEET_URL=https://script.google.com/macros/s/…/exec
+NEXT_PUBLIC_SITE_URL=https://…    # the site's address, when it moves to its own domain
+CHECKIN_SHEET_URL=https://script.google.com/macros/s/…/exec   # the visitor log's Sheet
+GOOGLE_SITE_VERIFICATION=…        # optional: Search Console's HTML-tag value
+BING_SITE_VERIFICATION=…          # optional: Bing Webmaster Tools' value
 ```
 
-Without it the log still answers visitors, but nothing is saved, and the server logs a warning. [docs/CHECKIN_SETUP.md](docs/CHECKIN_SETUP.md) walks through creating the Sheet, deploying the script and checking that rows arrive.
-
-## Search
-
-- Every flagship also has a case study at `/work/<slug>` (`lib/caseStudies.ts`): a static page with its own title, description, preview card and JSON-LD, linked from its chapter.
-- `/robots.txt` and `/sitemap.xml` come from `app/robots.ts` and `app/sitemap.ts`. The site-wide JSON-LD (Person, WebSite, ProfilePage) is built in `lib/seo.ts`.
-- To prove ownership to Google Search Console and Bing Webmaster Tools, choose the "HTML tag" method in each one. Copy only the `content` value into these optional environment variables in Vercel, then redeploy:
-
-```
-GOOGLE_SITE_VERIFICATION=…   # <meta name="google-site-verification" content="…">
-BING_SITE_VERIFICATION=…     # <meta name="msvalidate.01" content="…">
-```
+Without `CHECKIN_SHEET_URL` the visitor log still answers visitors but saves nothing (the
+server logs a warning); [docs/CHECKIN_SETUP.md](docs/CHECKIN_SETUP.md) walks through the
+Sheet and its script.

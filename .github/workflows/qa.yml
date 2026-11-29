@@ -1,13 +1,16 @@
 # Looks at the live site the way a visitor would, on GitHub's machines: every beat of the
 # dive on desktop and on a phone (screenshots), any console errors, every link on the
 # pages, and Lighthouse for the home page and /about. Runs after each production deploy
-# (Vercel reports it to GitHub), or by hand for any URL (Actions → QA → Run workflow).
+# (Vercel reports it to GitHub), every Monday (links rot), or by hand for any URL
+# (Actions → QA → Run workflow).
 # Preview deploys sit behind Vercel's login, so they're checked by hand only if public.
 # The runners have no GPU (WebGL is software), so judge looks here, not frame times.
 name: QA
 
 on:
   deployment_status:
+  schedule:
+    - cron: "17 6 * * 1"
   workflow_dispatch:
     inputs:
       url:
@@ -25,7 +28,7 @@ concurrency:
 jobs:
   qa:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' ||
       (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
     runs-on: ubuntu-latest
     timeout-minutes: 30

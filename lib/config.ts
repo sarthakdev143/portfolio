@@ -9,7 +9,8 @@ export const SITE_CONFIG = {
     description:
         "Sarthak Parulekar is a full-stack & AI engineer in Indore, India, building AI agents and web products: an open-source agent, a YouTube studio, a browser game.",
     // Single source of truth for metadataBase, sitemap, robots and OG tags.
-    url: "https://sarthakdev.vercel.app",
+    // The site's address: set NEXT_PUBLIC_SITE_URL (on Vercel) when it moves to its own domain.
+    url: (process.env.NEXT_PUBLIC_SITE_URL || "https://sarthakdev.vercel.app").replace(/\/$/, ""),
     email: "imsarthak@proton.me",
     location: "Indore, M.P., India",
     socials: {

@@ -1,0 +1,53 @@
+# Is the site up? Every 30 minutes it loads the home page, /about, the résumé and the
+# share card. If any fails twice in a row a minute apart, it opens an issue titled
+# "Site down" (GitHub emails the owner); when they all answer again, it closes it.
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SITE: https://sarthakdev.vercel.app
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Check the pages
+        id: check
+        run: |
+          check() {
+            for p in / /about /Sarthak_Parulekar_Resume.pdf /opengraph-image; do
+              code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 25 "$SITE$p")
+              if [ "$code" != "200" ]; then echo "$p $code"; return 1; fi
+            done
+          }
+          if out=$(check) || { sleep 60; out=$(check); }; then
+            echo "down=" >> "$GITHUB_OUTPUT"
+            echo "All up."
+          else
+            echo "down=$out" >> "$GITHUB_OUTPUT"
+            echo "Down: $out"
+          fi
+      - name: Open or close the "Site down" issue
+        run: |
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search 'in:title "Site down"' --json number --jq '.[0].number')
+          if [ -n "${{ steps.check.outputs.down }}" ]; then
+            if [ -z "$open" ]; then
+              gh issue create -R "$GITHUB_REPOSITORY" --title "Site down" --body "$SITE didn't answer: \`${{ steps.check.outputs.down }}\` ($(date -u +%FT%TZ)). This closes by itself when it's back."
+            fi
+            exit 1
+          elif [ -n "$open" ]; then
+            gh issue close "$open" -R "$GITHUB_REPOSITORY" --comment "Back up at $(date -u +%FT%TZ)."
+          fi

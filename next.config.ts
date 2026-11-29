@@ -21,6 +21,17 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
         ],
       },
+      // The heavy media (the opening film, the models and textures, the backdrops, logos,
+      // covers, sound) is re-checked by the browser only once a day, served stale for a
+      // week while it re-checks: a return visit doesn't ask again for every file.
+      {
+        source: "/:dir(intro|ocean|plates|orgs|audio)/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      },
+      {
+        source: "/work/:file([^/]+\\.(?:webp|avif|jpg|jpeg|png))",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      },
     ];
   },
 };
