@@ -78,7 +78,13 @@ export default function Home() {
                 <section id="top" className="v2-beat" data-beat="0" data-hold="0.04" aria-labelledby="b1">
                     <div className="v2-layer v2-layer-1" data-state="out" data-dir="down">
                         <Label n="01">— Full-stack &amp; AI engineer</Label>
-                        <Statement id="b1" as="h1" lead="Sarthak Parulekar." line="I build AI that works on its own." />
+                        <Statement
+                            id="b1"
+                            as="h1"
+                            lead="Sarthak Parulekar."
+                            line="I build autonomous systems that work 24/7."
+                            cycle={["work 24/7.", "never sleep.", "run while I sleep.", "ship on their own."]}
+                        />
                     </div>
                 </section>
                 <section id="projects" className="v2-beat" data-beat="1" data-hold="0.04" aria-labelledby="b2">

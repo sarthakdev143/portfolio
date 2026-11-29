@@ -1979,8 +1979,11 @@ html[data-v2-load] .v2-load-rule {
     padding: 7px 0;
   }
 
+  /* The role under the company's name (no room beside it). */
   .v2-job-role {
-    display: none;
+    grid-column: 2;
+    margin-top: 2px;
+    font-size: 9.5px;
   }
 
   .v2-job-more > p {
@@ -2008,6 +2011,7 @@ html[data-v2-load] .v2-load-rule {
    it fixed in its corner. */
 .v2-link.v2-sound {
   position: fixed;
+  display: inline-flex; /* (.v2-link's inline-block had dropped the gap to the mark) */
 }
 
 /* The sections are only the timeline: let presses through to the trident's button (and
@@ -2054,7 +2058,7 @@ html[data-v2-load] .v2-load-rule {
 
 @media (max-width: 760px) {
   .v2-jobs {
-    min-height: 20rem;
+    min-height: 24rem;
   }
 
   /* The scroll cue: up under the header, clear of the hero's words. */
@@ -2066,4 +2070,20 @@ html[data-v2-load] .v2-load-rule {
   .v2-track::before {
     background: linear-gradient(0deg, rgb(3 14 18 / 0.62) 0%, rgb(3 14 18 / 0.4) 36%, rgb(3 14 18 / 0) 64%);
   }
+}
+
+/* Statements wrap into even lines, so none ends on a lone word. */
+.v2-lead,
+.v2-line {
+  text-wrap: balance;
+}
+
+/* The hero's changing ending: gold while it decodes, then the line's own white. */
+.v2-cycle {
+  transition: color 500ms var(--soft);
+}
+
+.v2-cycle[data-decoding] {
+  color: var(--gold);
+  transition: none;
 }

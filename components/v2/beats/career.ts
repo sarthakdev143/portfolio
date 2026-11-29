@@ -262,6 +262,17 @@ void main() {
   float n2 = vnoise(vLocal * 1.7 + 3.0);
   // Strata: faint bands through the rock, and a grain.
   float band = 0.5 + 0.5 * sin(dot(vLocal, vec3(0.05, 0.9, 0.12)) * 1.3 + n1 * 3.0);
+  // Relief: the grain and strata as a height, bent into the normal through screen-space
+  // derivatives (the surface-gradient method; no extra lookups).
+  {
+    float h = n1 * 0.55 + n2 * 0.3 + band * 0.15;
+    vec3 dpx = dFdx(vWorld), dpy = dFdy(vWorld);
+    float dhx = dFdx(h), dhy = dFdy(h);
+    vec3 r1 = cross(dpy, N), r2 = cross(N, dpx);
+    float det = dot(dpx, r1);
+    vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
+    N = normalize(abs(det) * N - grad * 0.35);
+  }
   vec3 alb = mix(vec3(0.08, 0.085, 0.09), vec3(0.27, 0.24, 0.2), n1 * 0.55 + band * 0.25 + n2 * 0.2) * (0.75 + 0.5 * n2);
   // A green film where faces look up.
   alb = mix(alb, vec3(0.06, 0.12, 0.09), smoothstep(0.35, 0.95, N.y) * 0.6 * n1);
@@ -339,6 +350,74 @@ void main() {
   float a = vAng * 6.2831853;
   float streak = 0.55 + 0.45 * sin(a * 9.0 + uTime * 0.25 + uSeed) * sin(a * 4.0 - uTime * 0.18 + uSeed * 2.0);
   gl_FragColor = vec4(uColor * uBeam * core * fade * streak * 0.1 * vNear * vFog, 1.0);
+}`;
+
+// ── The fish ─────────────────────────────────────────────────────────────────────────
+
+const FISH = 42;
+/** A small fish, nose along +x: a spindle body and a forked tail (native units). */
+function fishGeometry(): THREE.BufferGeometry {
+    const L = 0.95;
+    const nose = [0.55 * L, 0, 0], top = [0.05 * L, 0.16 * L, 0], bottom = [0.05 * L, -0.12 * L, 0];
+    const left = [0.05 * L, 0.01 * L, 0.07 * L], right = [0.05 * L, 0.01 * L, -0.07 * L];
+    const root = [-0.38 * L, 0, 0], tailUp = [-0.62 * L, 0.17 * L, 0], tailDown = [-0.62 * L, -0.15 * L, 0];
+    const tris = [
+        [nose, top, left], [nose, left, bottom], [nose, right, top], [nose, bottom, right],
+        [root, left, top], [root, bottom, left], [root, top, right], [root, right, bottom],
+        [root, tailUp, tailDown],
+    ];
+    const pos: number[] = [];
+    for (const t of tris) for (const v of t) pos.push(v[0], v[1], v[2]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    return g;
+}
+
+const FISH_VERT = /* glsl */ `
+attribute float aPhase;
+attribute float aLit;
+uniform float uTime;
+varying vec3 vN;
+varying vec3 vWorld;
+varying float vLit;
+varying float vSide;
+void main() {
+  // The tail sweeps, more toward the back.
+  vec3 p = position;
+  float back = clamp(-p.x / 0.8, 0.0, 1.0);
+  p.z += sin(uTime * 9.0 + aPhase - p.x * 3.0) * 0.16 * back * back;
+  vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.0);
+  vWorld = wp.xyz;
+  vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+  vLit = aLit;
+  vSide = position.y;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+
+const FISH_FRAG = /* glsl */ `
+${WATER_GLSL}
+uniform vec3 uSunCol;
+uniform float uInside;
+varying vec3 vN;
+varying vec3 vWorld;
+varying float vLit;
+varying float vSide;
+void main() {
+  vec3 N = normalize(vN);
+  if (!gl_FrontFacing) N = -N;
+  vec3 V = normalize(cameraPosition - vWorld);
+  // Dark back, a paler belly, a silver sheen; a flash where a beam catches it.
+  vec3 body = mix(vec3(0.09, 0.12, 0.13), vec3(0.03, 0.045, 0.05), smoothstep(-0.05, 0.12, vSide));
+  float sheen = pow(1.0 - abs(dot(N, V)), 2.0);
+  vec3 col = body * (0.6 + 0.4 * max(N.y, 0.0)) + vec3(0.35, 0.45, 0.48) * sheen * 0.25;
+  col += uSunCol * vLit * (0.06 + 1.2 * pow(max(dot(N, normalize(V + vec3(0.0, 1.0, 0.0))), 0.0), 12.0));
+  // The passage's own dim haze (as the rock's), not the open water's brightness.
+  vec3 d = vWorld - cameraPosition;
+  float dist = length(d);
+  vec3 tint = stageWaterTint(d / max(dist, 1e-4), cameraPosition.y) * uInside;
+  col *= exp(-dist * uStageDensity * uStageAbsorb);
+  gl_FragColor = vec4(mix(tint, col, stageTransmittance(dist)), 1.0);
 }`;
 
 function glowTexture(): THREE.CanvasTexture {
@@ -429,6 +508,41 @@ export function createCareer(water: WaterUniforms): BeatObject & { pick(ray: THR
         return { mesh, u, mat };
     });
 
+    // The fish: three loose shoals milling round the middle beams, level in the water, so
+    // they're seen side-on as they turn and flash as they cross the light.
+    const fishGeo = fishGeometry();
+    const phase = new Float32Array(FISH);
+    const lit = new Float32Array(FISH);
+    const fishGeoI = fishGeo;
+    fishGeoI.setAttribute("aPhase", new THREE.InstancedBufferAttribute(phase, 1));
+    const litAttr = new THREE.InstancedBufferAttribute(lit, 1);
+    litAttr.setUsage(THREE.DynamicDrawUsage);
+    fishGeoI.setAttribute("aLit", litAttr);
+    const fishU = { ...water, uTime: { value: 0 }, uSunCol: rockU.uSunCol, uInside: rockU.uInside };
+    const fishMat = new THREE.ShaderMaterial({ uniforms: fishU, vertexShader: FISH_VERT, fragmentShader: FISH_FRAG, side: THREE.DoubleSide });
+    const fish = new THREE.InstancedMesh(fishGeoI, fishMat, FISH);
+    fish.frustumCulled = false;
+    inner.add(fish);
+    const ALONG = new THREE.Vector3(DIR.x, 0, DIR.z).normalize(); // level, down the passage
+    const school = Array.from({ length: FISH }, (_, i) => {
+        const shoal = i % 3;
+        const r = (k: number) => {
+            const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
+            return x - Math.floor(x);
+        };
+        phase[i] = r(1) * 6.28;
+        return {
+            hole: [1, 2, 3][shoal],
+            th: r(2) * 1.6 + shoal * 2.1, // a shoal bunched on part of its circle
+            rad: 2.6 + r(3) * 2.6,
+            h: (r(4) - 0.5) * 3 + [1.5, -1, 0.5][shoal],
+            spin: (shoal === 1 ? -1 : 1) * (0.28 + r(5) * 0.06),
+            wob: r(6) * 6.28,
+        };
+    });
+    const fp = new THREE.Vector3(), fq = new THREE.Vector3(), fdir = new THREE.Vector3();
+    const fm = new THREE.Matrix4(), fquat = new THREE.Quaternion(), fscale = new THREE.Vector3(), fx = new THREE.Vector3(1, 0, 0);
+
     // The open water beyond the lower mouth: a soft glow filling it.
     const glow = glowTexture();
     const mouthMat = new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(0.25, 0.55, 0.65).multiplyScalar(0.3), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -489,6 +603,35 @@ export function createCareer(water: WaterUniforms): BeatObject & { pick(ray: THR
                 announce(shown);
             }
             rockU.uTime.value = time;
+            fishU.uTime.value = time;
+            school.forEach((f, i) => {
+                // Round its beam, level, breathing in and out a little.
+                const a = f.th + time * f.spin;
+                const rad = f.rad * (1 + 0.15 * Math.sin(time * 0.5 + f.wob));
+                fp.copy(holes[f.hole]) // (on the passage's axis, under its hole)
+                    .addScaledVector(SIDE, Math.cos(a) * rad)
+                    .addScaledVector(ALONG, Math.sin(a) * rad);
+                fp.y += f.h + Math.sin(time * 0.8 + f.wob) * 0.35;
+                // Facing along its circle, weaving a little.
+                const turn = Math.sign(f.spin);
+                fdir.copy(SIDE).multiplyScalar(-Math.sin(a) * turn).addScaledVector(ALONG, Math.cos(a) * turn);
+                fdir.addScaledVector(SIDE, Math.sin(time * 1.7 + f.wob) * 0.12).normalize();
+                fquat.setFromUnitVectors(fx, fdir);
+                fscale.setScalar(1);
+                fm.compose(fp, fquat, fscale);
+                fish.setMatrixAt(i, fm);
+                // A beam's light where it crosses one.
+                let l = 0;
+                for (let k = 0; k < holes.length; k++) {
+                    fq.copy(fp).sub(holes[k]);
+                    const along = fq.dot(SUN);
+                    const perp = fq.addScaledVector(SUN, -along).length();
+                    l = Math.max(l, beamLevels[k] * Math.exp(-(perp * perp) / (HOLE_R * HOLE_R * 0.7)));
+                }
+                lit[i] = l;
+            });
+            fish.instanceMatrix.needsUpdate = true;
+            litAttr.needsUpdate = true;
             for (let i = 0; i < HOLES.length; i++) {
                 // The sun breaks through: a quick bloom over half a second, then it holds.
                 const since = (t - CAREER.light[i]) * seconds;
@@ -512,6 +655,8 @@ export function createCareer(water: WaterUniforms): BeatObject & { pick(ray: THR
             for (const b of beams) b.mat.dispose();
             glow.dispose();
             mouthMat.dispose();
+            fishGeo.dispose();
+            fishMat.dispose();
         },
     };
 }
