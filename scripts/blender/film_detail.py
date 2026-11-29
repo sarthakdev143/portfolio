@@ -38,6 +38,9 @@ sys.path.insert(0, HERE)
 from trident_model import build_trident  # noqa: E402
 import trident_art as art  # noqa: E402
 
+# Under the film's hard key light the knobs' hammer blows glitter like a mosaic: half as deep.
+art.KNOB_HAMMER = 0.5
+
 argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 ap = argparse.ArgumentParser()
 ap.add_argument("--out", default="film-detail")

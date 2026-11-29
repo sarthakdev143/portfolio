@@ -55,6 +55,10 @@ def parts():
     return out
 
 
+# Depth of the hammer work on the knobs (1 as the web hero has it). Small polished spheres
+# under a hard key light turn each blow into its own highlight; the film halves it.
+KNOB_HAMMER = 1.0
+
 # The pieces that make up the head; they get a larger share of the texture.
 HEAD_KINDS = {"socket", "crossbar", "knob", "prong", "blade"}
 
@@ -453,7 +457,7 @@ def knob(P, part):
     h = -0.0055 * ln - 0.004 * ring
     # The spiral's band between the cuts stands a little proud, domed.
     h += 0.002 * np.cos(np.pi * darm / (pitch / 2)) * disc
-    h += sst(0.27, 0.3, rs) * hammer(P, 0.07, 0.0018, seed=13)
+    h += sst(0.27, 0.3, rs) * hammer(P, 0.07, 0.0018 * KNOB_HAMMER, seed=13)
     rec = ln + ring
     edge = 0.5 * sst(0.02, 0.0, np.abs(darm - pitch / 2)) * disc
     return h, rec, edge
