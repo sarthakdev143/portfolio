@@ -59,7 +59,19 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     const bootLog: [string, number][] | null =
         typeof window !== "undefined" && (window.location.search.includes("probe") || sessionStorage.getItem("v2-probe") === "1") ? [] : null;
     if (bootLog) (window as unknown as { __boot: typeof bootLog }).__boot = bootLog;
-    const mark = (label: string) => bootLog?.push([label, Math.round(performance.now())]);
+    // The loader counts the world's build (data-v2-world, 0-1) along with the film's download.
+    const STEPS: Record<string, number> = { start: 0.05, "before-env": 0.1, env: 0.22, objects: 0.36, "compile-called": 0.45, compiled: 0.62, "warm-done": 0.97 };
+    let built = 0;
+    const progress = (f: number) => {
+        if (f <= built || typeof document === "undefined") return;
+        built = f;
+        document.documentElement.setAttribute("data-v2-world", f.toFixed(2));
+    };
+    const mark = (label: string) => {
+        bootLog?.push([label, Math.round(performance.now())]);
+        const f = STEPS[label];
+        if (f !== undefined) progress(f);
+    };
     mark("start");
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance", stencil: false });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -175,8 +187,11 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
                 o.frustumCulled = false;
             }
         });
-        const parts: THREE.Object3D[] = [...objects.map((o) => o.obj.group), ...fx];
         const kids = scene.children.filter((c) => !(c as THREE.Light).isLight);
+        // Everything gets its first draw here (the trident, the water and surface too), so
+        // nothing is first drawn at the hand-off from the film (the world isn't drawn while
+        // the film plays).
+        const parts: THREE.Object3D[] = [...objects.map((o) => o.obj.group), ...fx, ...kids.filter((c) => !(fx as THREE.Object3D[]).includes(c) && !objects.some((o) => o.obj.group === c))];
         const shown = new Map<THREE.Object3D, boolean>();
         const drawAlone = (part: THREE.Object3D) => {
             for (const x of kids) shown.set(x, x.visible);
@@ -193,6 +208,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
                 const part = parts[next++];
                 drawAlone(part);
                 mark("warm:" + (part.name || part.type));
+                progress(0.62 + 0.35 * (next / parts.length));
                 window.setTimeout(step, 0);
                 return;
             }

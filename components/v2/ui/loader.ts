@@ -96,7 +96,11 @@ export function boot(el: HTMLElement): Load | null {
             if (v.readyState >= 3) ready = true;
             else broken = true;
         }
-        const goal = Math.min(ease(Math.min(1, (now - t0) / 1600)), broken ? 1 : loaded());
+        // The world is built while the loader shows (Stage stamps its progress on <html>), so
+        // the film then plays with nothing heavy beside it. 20 s at most: then on regardless.
+        const wr = d.getAttribute("data-v2-world");
+        const world = d.hasAttribute("data-v2-ready") || now - born > 20000 ? 1 : Math.min(0.99, parseFloat(wr || "0") || 0);
+        const goal = Math.min(ease(Math.min(1, (now - t0) / 1600)), broken ? 1 : loaded(), world);
         shown += (goal - shown) * (1 - Math.exp(-dt * 8));
         if (goal >= 1 && shown > 0.996) shown = 1;
         const n = String(Math.floor(shown * 100)).padStart(3, "0");
@@ -120,6 +124,6 @@ export function boot(el: HTMLElement): Load | null {
         S.state = "stop";
         d.removeAttribute("data-v2-load");
         d.removeAttribute("data-v2-film");
-    }, 15000);
+    }, 25000);
     return S;
 }

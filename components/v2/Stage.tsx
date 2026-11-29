@@ -362,7 +362,8 @@ export default function Stage() {
 
             const u = uOf(Sm);
             const intro = Math.max(0, Math.min(1, (now - t0) / 2600));
-            if (scene) {
+            // While the film covers the screen the world isn't drawn: the GPU is the film's.
+            if (scene && root.dataset.v2Film !== "playing") {
                 scene.update(u, now / 1000, dt, pointer, intro);
                 const kNow = nearest(Sm);
                 const r = scene.focusRect(kNow);
@@ -413,23 +414,9 @@ export default function Stage() {
             }
         };
 
-        // While the loader counts, the page must stay free (a frozen counter reads as broken):
-        // build the world only once the film is actually playing (video decodes off the main
-        // thread), or straight away when there's no film. It is ready long before the film ends.
-        const filmPlaying = () =>
-            new Promise<void>((res) => {
-                if (root.dataset.v2Film !== "playing") return res();
-                const started = performance.now();
-                const id = window.setInterval(() => {
-                    const v = document.querySelector<HTMLVideoElement>(".v2-intro video, video");
-                    if (root.dataset.v2Film !== "playing" || (v && v.currentTime > 0.15) || performance.now() - started > 12000) {
-                        window.clearInterval(id);
-                        res();
-                    }
-                }, 100);
-            });
-        void filmPlaying()
-            .then(() => import("./scene"))
+        // The world is built straight away, under the loader (which counts its progress and
+        // starts the film only once it's ready), so nothing heavy runs while the film plays.
+        void import("./scene")
             .then(({ createScene }) => {
             if (disposed) return;
             scene = createScene(canvas, { reduce });

@@ -18,8 +18,6 @@ const HANDOFF = 6.6; // s: the film is white by now
 const HOLD = 220; // ms the counter rests on 100 before it leaves
 const LEAVE = 640; // ms of the loader's exit before the film fades in
 const DROP = 1150; // ms of the loader's exit straight into the world
-const SLOW_AT = 4.4; // s: where the film slows if the world isn't ready yet (early: busy pages report late)
-const SLOW_MAX = 4500; // ms of slow motion at most
 
 export const FILM = { webm: "/intro/intro.webm", mp4: "/intro/intro.mp4", poster: "/intro/intro-poster.jpg" };
 
@@ -105,33 +103,9 @@ export default function Intro() {
             if (S.state === "done") window.setTimeout(leave, HOLD);
             else if (S.state === "fail") drop("unavailable");
         };
-        // If the world is still preparing (a weak GPU) as the film nears its end, its last
-        // push-in eases into slow motion until the world is ready (video plays off the main
-        // thread, so it stays smooth), then runs on to the white at full speed.
-        // Speed changes go in two steps (one per time update), never a jump.
-        let slowSince = 0;
-        const ease = (to: number) => {
-            const r = v.playbackRate;
-            v.playbackRate = r === to ? to : Math.abs(r - to) <= 0.45 ? to : 0.6;
-        };
-        const onReady = () => {
-            if (!done.current && v.playbackRate < 1) ease(1);
-        };
-        const onTime = () => {
-            if (v.currentTime >= HANDOFF) return finish("played");
-            if (done.current) return;
-            if ("v2Ready" in root.dataset) {
-                if (v.playbackRate < 1) ease(1);
-                return;
-            }
-            if (v.currentTime >= SLOW_AT) {
-                const now = performance.now();
-                if (!slowSince) slowSince = now;
-                // At most SLOW_MAX ms of slow motion: then on, ready or not.
-                ease(now - slowSince > SLOW_MAX ? 1 : 0.3);
-            }
-        };
-        window.addEventListener("v2:ready", onReady);
+        // The film plays only once the world is ready (the loader waits for both), so
+        // nothing heavy runs beside it and it plays at its own pace, start to finish.
+        const onTime = () => v.currentTime >= HANDOFF && finish("played");
         const onEnded = () => finish("played");
         const onError = () => ph.current === "film" && finish("error");
         const onKey = (e: KeyboardEvent) => {
@@ -151,7 +125,6 @@ export default function Intro() {
             v.removeEventListener("ended", onEnded);
             v.removeEventListener("error", onError);
             window.removeEventListener("keydown", onKey);
-            window.removeEventListener("v2:ready", onReady);
         };
     }, []);
 
@@ -164,8 +137,10 @@ export default function Intro() {
         <div ref={rootRef} className="v2-intro" data-phase={phase} aria-hidden="true">
             {/* preload="none": nothing downloads until the loader decides this visit plays it. */}
             <video ref={video} muted playsInline preload="none" poster={FILM.poster} className="v2-intro-film" suppressHydrationWarning>
-                <source src={FILM.webm} type="video/webm" />
+                {/* H.264 first: decoded in hardware almost everywhere (VP9 isn't on older GPUs,
+                    where software decoding made the film stutter). */}
                 <source src={FILM.mp4} type="video/mp4" />
+                <source src={FILM.webm} type="video/webm" />
             </video>
             <div className="v2-load">
                 <div className="v2-load-top">

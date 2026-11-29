@@ -82,7 +82,7 @@ export default function Home() {
                 <section id="projects" className="v2-beat" data-beat="1" data-hold="0.04" aria-labelledby="b2">
                     <div className="v2-layer v2-layer-2" data-state="out" data-dir="down">
                         <Label n="02">— Selected work</Label>
-                        <Statement id="b2" as="h2" lead="Four things I built." line="Each does a job by itself." />
+                        <Statement id="b2" as="h2" lead="What I've built." line="Each one runs without me." />
                     </div>
                 </section>
                 <section id="oss-scout" className="v2-beat" data-beat="2" data-hold="0.04" data-href="/work/oss-scout" data-hit="Open the OSS-Scout case study" aria-labelledby="b3">
