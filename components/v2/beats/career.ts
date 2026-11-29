@@ -19,14 +19,13 @@ import { WATER_GLSL, type WaterUniforms } from "@/components/stage/water";
 import { AT, AUTO, BEATS } from "../poses";
 import type { BeatObject } from "./tablet";
 import { CAREER, clock } from "./timing";
+import { axisPoint, buildTunnelArrays, R0, SHELL, type Axis, type TunnelArrays } from "./tunnel-shape";
 
 // ── The passage ──────────────────────────────────────────────────────────────────────
 
-/** The passage's radius, the outer shell's (× R0), the holes' (native units). */
-const R0 = 11;
-const SHELL = 2.1;
+/** The holes' radius (native units), and where they are along the axis from the hold's
+ *  first camera (oldest first). */
 const HOLE_R = 2.1;
-/** Where the holes are, along the axis from the hold's first camera (oldest first). */
 const HOLES = [12, 19, 26, 33, 40];
 /** The sun's direction through them (down, leaning a little back toward the camera). */
 const SUN = new THREE.Vector3(0.15, -1, 0.12).normalize();
@@ -41,120 +40,53 @@ const SIDE = new THREE.Vector3().crossVectors(DIR, UP).normalize();
 /** It begins a little behind the hold's camera; its lower mouth is short of the Proof shot. */
 const S0 = -10;
 const S1 = v3(BEATS[6].a.cam).sub(ORIGIN).distanceTo(PA) - 10;
+const AXIS: Axis = { pa: PA.toArray(), dir: DIR.toArray(), side: SIDE.toArray(), up: UP.toArray(), s0: S0, s1: S1 };
 
-function axisAt(s: number, out: THREE.Vector3): THREE.Vector3 {
-    // A gentle wander, none at the camera's start (the camera's line stays well inside).
-    const w = 2.2 * (Math.sin(s * 0.06 + 0.8) - Math.sin(0.8));
-    return out.copy(PA).addScaledVector(DIR, s).addScaledVector(SIDE, w);
-}
-
-// Value noise (seeded hash), for the rock.
-function hash(x: number, y: number, z: number): number {
-    let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1274126177)) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-function noise(x: number, y: number, z: number): number {
-    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
-    const f = (t: number) => t * t * (3 - 2 * t);
-    const u = f(x - xi), v = f(y - yi), w = f(z - zi);
-    const l = (a: number, b: number, t: number) => a + (b - a) * t;
-    const c = (dx: number, dy: number, dz: number) => hash(xi + dx, yi + dy, zi + dz);
-    return l(
-        l(l(c(0, 0, 0), c(1, 0, 0), u), l(c(0, 1, 0), c(1, 1, 0), u), v),
-        l(l(c(0, 0, 1), c(1, 0, 1), u), l(c(0, 1, 1), c(1, 1, 1), u), v),
-        w,
-    );
-}
-function fbm(p: THREE.Vector3, f: number, seed: number): number {
-    return (
-        noise(p.x * f + seed, p.y * f, p.z * f) * 0.55 +
-        noise(p.x * f * 2.03, p.y * f * 2.03 + seed, p.z * f * 2.03) * 0.28 +
-        noise(p.x * f * 4.1, p.y * f * 4.1, p.z * f * 4.1 + seed) * 0.17
-    );
-}
 const smooth01 = (x: number) => {
     const t = Math.min(1, Math.max(0, x));
     return t * t * (3 - 2 * t);
 };
 
-const NS = 120; // rings along
-const NT = 72; // around
-
-/** A point of a shell (scale × R0) at (s, ring index j), and how recessed it is (0-1). */
-function shellPoint(s: number, j: number, scale: number, amp: number, seed: number, out: THREE.Vector3, A: THREE.Vector3, q: THREE.Vector3): number {
-    axisAt(s, A);
-    const th = (j / NT) * Math.PI * 2;
-    const c = Math.cos(th), sn = Math.sin(th);
-    // Wider than tall, its floor flatter; the mouths flare.
-    const rx = 1.2, ry = sn >= 0 ? 0.98 : 0.7;
-    const flare = 1 + 0.32 * smooth01((s - (S1 - 7)) / 7) + 0.25 * smooth01((S0 + 6 - s) / 6);
-    q.copy(SIDE).multiplyScalar(c * rx).addScaledVector(UP, sn * ry).multiplyScalar(R0 * scale * flare);
-    out.copy(A).add(q);
-    const n = fbm(out, 0.085, seed) - 0.5;
-    const n2 = fbm(out, 0.27, seed * 2 + 7) - 0.5;
-    const rib = scale === 1 ? 0.06 * Math.sin(s * 0.78 + n * 5) * (0.6 + 0.4 * Math.abs(c)) : 0;
-    const k = 1 + amp * 2 * n + amp * 0.7 * n2 + rib;
-    out.copy(A).addScaledVector(q, k);
-    return Math.min(1, Math.max(0, 0.5 + (k - 1) * 2.4));
+const ap: [number, number, number] = [0, 0, 0];
+function axisAt(s: number, out: THREE.Vector3): THREE.Vector3 {
+    axisPoint(AXIS, s, ap);
+    return out.set(ap[0], ap[1], ap[2]);
 }
 
+/** The rock, built off the main thread (tunnel.worker.ts) and filled in when it's ready;
+ *  until then one empty triangle, so its shader still compiles with everything else. Where
+ *  workers can't run, it's built here instead. */
 function tunnelGeometry(): THREE.BufferGeometry {
-    const pos: number[] = [], rec: number[] = [], idx: number[] = [];
-    const P = new THREE.Vector3(), A = new THREE.Vector3(), q = new THREE.Vector3();
-    const ring = (scale: number, amp: number, seed: number, flip: boolean) => {
-        const base = pos.length / 3;
-        for (let i = 0; i <= NS; i++) {
-            const s = S0 + ((S1 - S0) * i) / NS;
-            for (let j = 0; j < NT; j++) {
-                rec.push(shellPoint(s, j, scale, amp, seed, P, A, q));
-                pos.push(P.x, P.y, P.z);
-            }
-        }
-        for (let i = 0; i < NS; i++)
-            for (let j = 0; j < NT; j++) {
-                const a = base + i * NT + j, b = base + i * NT + ((j + 1) % NT);
-                const c = a + NT, d = b + NT;
-                if (flip) idx.push(a, c, b, b, c, d);
-                else idx.push(a, b, c, b, d, c);
-            }
-    };
-    ring(1, 0.22, 3.1, false); // the passage (faces inward)
-    ring(SHELL, 0.3, 9.7, true); // the shell (faces outward)
-    // The lips: the rock between them at each mouth, rough.
-    const NR = 5;
-    for (const [s, sign] of [
-        [S0, -1],
-        [S1, 1],
-    ] as const) {
-        const base = pos.length / 3;
-        const innerP = new THREE.Vector3(), outerP = new THREE.Vector3();
-        for (let r = 0; r <= NR; r++) {
-            const b = r / NR;
-            for (let j = 0; j < NT; j++) {
-                shellPoint(s, j, 1, 0.22, 3.1, innerP, A, q);
-                shellPoint(s, j, SHELL, 0.3, 9.7, outerP, A, q);
-                P.lerpVectors(innerP, outerP, b);
-                const bump = (fbm(P, 0.2, 5.5) - 0.5) * 6 * Math.sin(Math.PI * b);
-                P.addScaledVector(DIR, sign * bump);
-                pos.push(P.x, P.y, P.z);
-                rec.push(0.35 + 0.3 * Math.sin(Math.PI * b));
-            }
-        }
-        for (let r = 0; r < NR; r++)
-            for (let j = 0; j < NT; j++) {
-                const a = base + r * NT + j, b = base + r * NT + ((j + 1) % NT);
-                const c = a + NT, d = b + NT;
-                if (sign > 0) idx.push(a, b, c, b, d, c);
-                else idx.push(a, c, b, b, c, d);
-            }
-    }
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute("aRec", new THREE.Float32BufferAttribute(rec, 1));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    g.computeBoundingSphere();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(9), 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(new Float32Array(9), 3));
+    g.setAttribute("aRec", new THREE.Float32BufferAttribute(new Float32Array(3), 1));
+    const fill = (a: TunnelArrays) => {
+        g.dispose(); // (let go of the placeholder's buffers)
+        g.setAttribute("position", new THREE.BufferAttribute(a.pos, 3));
+        g.setAttribute("normal", new THREE.BufferAttribute(a.nrm, 3));
+        g.setAttribute("aRec", new THREE.BufferAttribute(a.rec, 1));
+        g.setIndex(new THREE.BufferAttribute(a.idx, 1));
+        g.computeBoundingSphere();
+    };
+    if (typeof Worker !== "undefined") {
+        try {
+            const worker = new Worker(new URL("./tunnel.worker.ts", import.meta.url), { type: "module" });
+            worker.onmessage = (e: MessageEvent<TunnelArrays>) => {
+                fill(e.data);
+                worker.terminate();
+            };
+            worker.onerror = () => {
+                worker.terminate();
+                fill(buildTunnelArrays(AXIS));
+            };
+            worker.postMessage(AXIS);
+            return g;
+        } catch {
+            // (no module workers here: build it on this thread)
+        }
+    }
+    fill(buildTunnelArrays(AXIS));
     return g;
 }
 
@@ -476,6 +408,7 @@ export function createCareer(water: WaterUniforms): BeatObject & { pick(ray: THR
     };
     const rockMat = new THREE.ShaderMaterial({ uniforms: rockU, vertexShader: ROCK_VERT, fragmentShader: ROCK_FRAG, side: THREE.DoubleSide });
     const rock = new THREE.Mesh(geo, rockMat);
+    rock.frustumCulled = false; // (its bounds arrive with the worker's answer)
     inner.add(rock);
 
     // The beams: open cones from each hole to the floor.
