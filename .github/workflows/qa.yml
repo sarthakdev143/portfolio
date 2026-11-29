@@ -55,6 +55,9 @@ jobs:
           npm i --no-audit --no-fund playwright-core@1 lighthouse@12
       - name: The dive, beat by beat; errors; links
         run: cd "$RUNNER_TEMP/qa" && node dive.mjs
+      - name: Boot profile
+        if: always()
+        run: cd "$RUNNER_TEMP/qa" && node boot.mjs
       - name: Lighthouse
         if: always() && env.PROD == 'true'
         run: cd "$RUNNER_TEMP/qa" && CHROME_PATH="$(which google-chrome)" node lighthouse.mjs

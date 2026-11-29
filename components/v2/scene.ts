@@ -157,6 +157,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
         obj.group.position.set(...at).multiplyScalar(K);
         scene.add(obj.group);
         objects.push({ k, obj, size, baseY: obj.group.position.y });
+        mark(`made:${obj.group.name || k}`); // (each object's build, for the boot profile)
     };
     place(2, createTablet(water, envTex), AT.tablet, 2.2);
     place(3, createReel(water, envTex), AT.reel, 2.0);
