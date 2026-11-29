@@ -50,9 +50,14 @@ const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const expoOut = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
 const damp = (a: number, b: number, rate: number, dt: number) => a + (b - a) * (1 - Math.exp(-rate * dt));
 
+/** On a phone, how much higher a beat sits in the frame (scene units of aim), where the
+ *  trident's foot would otherwise run into the words (beat 6). */
+const PHONE_LIFT = [0, 0, 0, 0, 0, 1.3, 0, 0];
+
 export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }): SceneApi {
     // Review: how long each step of the boot takes (?probe), to keep the main thread free.
-    const bootLog: [string, number][] | null = typeof window !== "undefined" && window.location.search.includes("probe") ? [] : null;
+    const bootLog: [string, number][] | null =
+        typeof window !== "undefined" && (window.location.search.includes("probe") || sessionStorage.getItem("v2-probe") === "1") ? [] : null;
     if (bootLog) (window as unknown as { __boot: typeof bootLog }).__boot = bootLog;
     const mark = (label: string) => bootLog?.push([label, Math.round(performance.now())]);
     mark("start");
@@ -128,6 +133,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     mark("env");
     // Each beat's object, where it hangs, and how big its click target is.
     const envTex = env?.texture ?? null;
+    // The trident (its mesh and detail maps) starts loading now, while the beats' objects
+    // are being built, instead of after them.
+    const tridentLoad = loadTrident({ water, envMap: envTex, rim: 0.5, color: "#a8743f", patina: 0.07, patinaColor: "#1c3a33", roughness: 0.26 });
     const objects: { k: number; obj: BeatObject; size: number; baseY: number }[] = [];
     const place = (k: number, obj: BeatObject, at: [number, number, number], size: number) => {
         obj.group.position.set(...at).multiplyScalar(K);
@@ -144,7 +152,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     mark("objects");
     let markReady: () => void = () => {};
     const ready = new Promise<void>((r) => (markReady = r));
-    void loadTrident({ water, envMap: env?.texture ?? null, rim: 0.5, color: "#a8743f", patina: 0.07, patinaColor: "#1c3a33", roughness: 0.26 }).then((t) => {
+    void tridentLoad.then((t) => {
         trident = t;
         pivot.add(t.mesh);
         const bb = t.mesh.geometry.boundingBox!;
@@ -351,18 +359,19 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
                 // A narrow screen can't hold the object and the trident apart: aim between
                 // them (or at the head where a beat has no object), blending beat to beat.
                 const hx = trident ? head.x : pose.pos.x * K;
-                let sum = 0, wsum = 0;
+                let sum = 0, wsum = 0, lift = 0;
                 for (let k = 0; k < 8; k++) {
                     const w = Math.exp(-Math.pow((u - (k + 0.15)) / 0.5, 2));
                     if (w < 1e-3) continue;
                     const o = objects.find((x) => x.k === k);
                     const x = o ? o.obj.group.position.x * 0.62 + hx * 0.38 : hx;
                     sum += x * w;
+                    lift += PHONE_LIFT[k] * w;
                     wsum += w;
                 }
                 const aim = wsum > 0 ? sum / wsum : hx;
                 look.x = THREE.MathUtils.lerp(look.x, aim - 0.2, 0.85);
-                look.y -= 0.9;
+                look.y -= 0.9 + (wsum > 0 ? lift / wsum : 0);
             }
             look.x += par.x * 0.28;
             look.y += par.y * 0.16;
