@@ -4,6 +4,7 @@
 // Built from the same data as the page, so it can't say anything the page doesn't.
 import { EDUCATION, SITE_CONFIG } from "@/lib/config";
 import { ABOUT, FEATURED, HERO, JOBS, MERGED, MORE_WORK, SKILLS } from "@/lib/dive";
+import { CASE_STUDIES, caseStudyPath } from "@/lib/caseStudies";
 
 export const dynamic = "force-static";
 
@@ -31,6 +32,10 @@ export function GET() {
             ...p.links.map((l) => `- [${l.label}](${abs(l.href)})`),
             "",
         ]),
+        "## Case studies",
+        "",
+        ...CASE_STUDIES.map((c) => `- [${c.name}](${abs(caseStudyPath(c.slug))}): ${c.description}`),
+        "",
         "## More work",
         "",
         ...MORE_WORK.map((m) => `- [${m.name}](${abs(m.href)}): ${m.what}`),
