@@ -1,10 +1,10 @@
 "use client";
 // components/v2/ui/Jobs.tsx
 // The Experience beat's list: the five startups, newest first, each a row (when, where,
-// as what) that lights with its jellyfish in the scene and opens to its line. The scene
-// says which is lit with "v2:job" ({ i }: chronological, 0 the oldest … 4 now; -1 none);
-// a row asks for its own with "v2:job-select" (Stage hands it to the scene, whose jellyfish
-// then sends its light down again). The rows are buttons: the keyboard's way in.
+// as what) that lights as the sun breaks through its hole in the tunnel's roof, and opens
+// to its line. The scene says which is lit with "v2:job" ({ i }: chronological, 0 the
+// oldest … 4 the newest; -1 none); a row asks for its own with "v2:job-select" (Stage hands
+// it to the scene, whose beam then flares). The rows are buttons: the keyboard's way in.
 import { useEffect, useState } from "react";
 import { JOBS } from "@/lib/dive";
 

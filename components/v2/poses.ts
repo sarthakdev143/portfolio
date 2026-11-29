@@ -59,7 +59,7 @@ export const AT = {
     tablet: [7, -62, -3] as V3,
     reel: [8, -98, -4] as V3,
     arena: [7, -136, -6] as V3,
-    career: [7, -172, -5] as V3,
+    career: [-6, -187, 64] as V3,
     proof: [6, -206, -8] as V3,
     seabed: [8, -242, -6] as V3,
 };
@@ -99,11 +99,14 @@ export const BEATS: { a: Shot; b: Shot; light: Light }[] = [
         b: { cam: [0, -114, 31.5], look: [0, -137.8, -6], pos: [18.4, -140.3, -13], roll: 0.03 },
         light: { key: 0.8, soft: 0.5, exposure: 1.05, lamp: 30 },
     },
-    // 6 · Where I've worked: a gold thread comes toward us through three marks; the
-    //     trident stands to the right of the newest.
+    // 6 · Where I've worked: inside a tunnel in the rock, looking down it toward the open
+    //     water (the trident waits beyond its lower mouth). Its axis is the line from b's
+    //     camera to the Proof shot's (beat 7's a), so the move out swims down it; the hold
+    //     drifts 6 along it. The aim sits a little left, so the passage opens right of the
+    //     words. (The way in curves round behind the upper mouth: VIA.)
     {
-        a: { cam: [-6, -172.5, 38], look: [1.5, -172, -4], pos: [21.4, -175, -6], roll: 0.02 },
-        b: { cam: [-5.4, -172.4, 35], look: [1.7, -172, -4], pos: [21.1, -175.3, -6], roll: 0.02 },
+        a: { cam: [-6, -173.36, 82.77], look: [-11, -197.62, 50.96], pos: [3, -222, 26], roll: 0.02 },
+        b: { cam: [-6, -177, 78], look: [-11, -201.26, 46.19], pos: [3, -222.3, 26], roll: 0.02 },
         light: { key: 1.0, soft: 0.8, exposure: 1.05, lamp: 30 },
     },
     // 7 · Proof: the names in the rock light up; the trident to the right.
@@ -122,7 +125,7 @@ export const BEATS: { a: Shot; b: Shot; light: Light }[] = [
 
 /** Each beat's hold ends closer to its subject: the camera and its aim move together toward
  *  it (so it grows where it is, and the words stay clear), like the film's push-in. */
-const SUBJECT: (V3 | null)[] = [null, null, AT.tablet, AT.reel, AT.arena, AT.career, AT.proof, null];
+const SUBJECT: (V3 | null)[] = [null, null, AT.tablet, AT.reel, AT.arena, null, AT.proof, null];
 /** How far toward its subject each beat's camera closes (beat 5 less: the trident stands
  *  near the right edge there and must stay in frame as the camera closes). */
 const PUSH = [0, 0, 0.13, 0.13, 0.1, 0.1, 0.13, 0];
@@ -143,6 +146,13 @@ for (let k = 0; k < BEATS.length; k++) {
         roll: BEATS[k].b.roll,
     };
 }
+
+/** A move that isn't a straight line: the camera leaving beat k bends through this point
+ *  (a quadratic curve). Leaving Unkneel it swings round behind the tunnel's upper mouth and
+ *  glides in along the passage (the point is 30 back up its axis from the hold's camera). */
+const VIA: (V3 | null)[] = [null, null, null, null, [-6, -155.17, 106.63], null, null, null];
+/** Each beat's field of view in its hold (the tunnel is seen wide). */
+const FOV = [30, 30, 30, 30, 30, 50, 30, 30];
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const smooth = (a: number, b: number, x: number) => {
@@ -223,6 +233,15 @@ export function poseAt(u: number, out: Pose = newPose(), auto?: readonly number[
         mixLight(p, cur.light, cur.light, 0);
     } else {
         mixShot(p, cur.b, next.a, t, k === 0 ? 1.2 : last ? 1 : 2.5);
+        const via = VIA[k];
+        if (via) {
+            const s = 1 - t;
+            p.cam.set(
+                s * s * cur.b.cam[0] + 2 * s * t * via[0] + t * t * next.a.cam[0],
+                s * s * cur.b.cam[1] + 2 * s * t * via[1] + t * t * next.a.cam[1],
+                s * s * cur.b.cam[2] + 2 * s * t * via[2] + t * t * next.a.cam[2],
+            );
+        }
         mixLight(p, cur.light, next.light, smooth(0.1, 0.9, t));
     }
     p.travel = inHold ? 0 : raw;
@@ -274,7 +293,8 @@ export function poseAt(u: number, out: Pose = newPose(), auto?: readonly number[
     if (k === 0) p.key = lerp(3, 0.5, smooth(0.1, 0.8, t));
     if (k === 0 && !inHold) p.exposure = lerp(1, 0.95, smooth(0.2, 0.95, t));
 p.rays = k === 0 ? (inHold ? 1 : 1 - smooth(0.2, 0.7, t)) : last && !inHold ? smooth(0.6, 1, t) : 0;
-    p.fov = (k === 0 ? lerp(32, 30, t) : last && !inHold ? lerp(30, 32, t) : 30) + p.fovPush;
+    const fovHere = inHold || last ? FOV[k] : lerp(FOV[k], FOV[k + 1], smooth(0.15, 0.85, t));
+    p.fov = (k === 0 ? lerp(32, 30, t) : last && !inHold ? lerp(30, 32, t) : fovHere) + p.fovPush;
     return p;
 }
 
@@ -369,15 +389,15 @@ export function actAt(k: number, t: number, out: Act): Act {
         out.glow = 0.8 * gather * (1 - drive) + 2.2 * flash;
         out.lamp = 8 * gather * (1 - drive) + 34 * flash;
     } else if (k === 5) {
-        // Where I've worked: it watches the jellyfish rise, and its gold answers the last
-        // one's light (now), leaning toward it a little.
-        const g = CAREER.glow[CAREER.glow.length - 1];
-        const answer = bell(t, g - 0.01, g + 0.04, g + 0.06, g + 0.17);
+        // Where I've worked: it waits beyond the tunnel's lower mouth, its gold the light at
+        // the end of it, swelling a little as the last beam breaks through.
+        const g = CAREER.light[CAREER.light.length - 1];
+        const answer = bell(t, g - 0.01, g + 0.04, g + 0.06, g + 0.2);
         out.hinge = -2;
-        out.lean = 0.05 * rise(g - 0.1, 0.99, t);
+        out.lean = 0.03 * rise(0.1, 0.9, t);
         out.y = 0.06 * rise(0.02, 0.3, t) * (1 - rise(0.88, 1, t));
-        out.glow = 0.4 * rise(0.02, 0.3, t) + 1.1 * answer;
-        out.lamp = 5 * rise(0.02, 0.3, t) + 16 * answer;
+        out.glow = 0.4 * rise(0.02, 0.3, t) + 0.8 * answer;
+        out.lamp = 5 * rise(0.02, 0.3, t) + 12 * answer;
     } else if (k === 6) {
         // Proof: a breath in, then it bows its head toward the rock (away from the camera)
         // and lowers it down the names as they light, so its lamp passes over them; as the

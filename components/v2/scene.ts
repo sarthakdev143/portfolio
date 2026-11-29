@@ -377,7 +377,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             look.copy(lookS);
             let fov = pose.fov;
             if (camera.aspect < 0.8) {
-                const hfov = THREE.MathUtils.degToRad(pose.fov + 4);
+                // (A wide beat, the tunnel, is held narrower here: tall frames widen a lot.)
+                const hfov = THREE.MathUtils.degToRad(Math.min(pose.fov, 40) + 4);
                 fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hfov / 2) / camera.aspect));
                 // A narrow screen can't hold the object and the trident apart: aim between
                 // them (or at the head where a beat has no object), blending beat to beat.
@@ -476,7 +477,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
                 if (!obj.group.visible) continue;
                 // Once passed, it drifts up and out over the end of the travel, so that even a
                 // phone's tall frame no longer holds it when it is let go (no pop).
-                const away = clamp01((u - k - 0.6) / 0.4);
+                const away = obj.fixed ? 0 : clamp01((u - k - 0.6) / 0.4);
                 obj.group.position.y = baseY + away * away * (3 - 2 * away) * 20 * K;
                 const t0 = performance.now();
                 obj.pointer?.(ptrLive ? ptrRay : null, ptrPower * clamp01(pose.near[k]));
@@ -545,7 +546,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             motes.update(time, camera);
 
             if (camLog && camLog.length < 20000) camLog.push([time, camera.position.x, camera.position.y, camera.position.z, u]);
-            post.set({ exposure: pose.exposure * lift, shafts: shaftTune.base * Math.max(pose.rays, 0.8) });
+            // (The screen's light shafts would cross the tunnel's rock: none inside it.)
+            const inTunnel = clamp01(1 - Math.abs(u - 5.2) / 0.75);
+            post.set({ exposure: pose.exposure * lift, shafts: shaftTune.base * Math.max(pose.rays, 0.8) * (1 - inTunnel) });
             post.render(scene, camera);
         },
         resize(w, h) {

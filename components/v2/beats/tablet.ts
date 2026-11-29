@@ -24,6 +24,9 @@ export type BeatObject = {
     pick?(ray: THREE.Ray): boolean;
     /** Choose one of the object's parts from outside (its buttons in the page); null: none. */
     select?(i: number | null): void;
+    /** A place the camera passes through (the tunnel): it stays put when left behind,
+     *  instead of drifting up out of the frame as the others do. */
+    fixed?: boolean;
     dispose(): void;
 };
 
