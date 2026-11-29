@@ -8,7 +8,7 @@ import { MERGED_COUNT, MERGED_STARS } from "./merged";
 export const HERO = {
     name: "Sarthak Parulekar",
     role: "Full-stack & AI engineer",
-    line: "I build AI agents and web products that do real work on their own.",
+    line: "I build autonomous systems that work 24/7.",
 } as const;
 
 export const ABOUT = {
