@@ -37,6 +37,7 @@ const CHAPTERS = [
     { id: "doomscroller", name: "Doomscroller" },
     { id: "unkneel", name: "Unkneel" },
     { id: "toolwarden", name: "Toolwarden" },
+    { id: "experience", name: "Experience" },
     { id: "proof", name: "Open source" },
     { id: "contact", name: "Contact" },
 ];
@@ -135,15 +136,21 @@ export default function Home() {
                         </p>
                     </div>
                 </section>
-                <section id="proof" className="v2-beat" data-beat="6" data-hold="0.04" aria-labelledby="b7">
+                <section id="experience" className="v2-beat" data-beat="6" data-hold="0.04" data-href="/about" data-hit="About: where I've worked" aria-labelledby="b7x">
+                    <div className="v2-layer v2-layer-7x" data-state="out" data-dir="down">
+                        <Label n="07">— Experience</Label>
+                        <Statement id="b7x" as="h2" lead="Where I've worked." line="iMerit, 8x and Augment Infotech." />
+                    </div>
+                </section>
+                <section id="proof" className="v2-beat" data-beat="7" data-hold="0.04" aria-labelledby="b7">
                     <div className="v2-layer" data-state="out" data-dir="down">
-                        <Label n="07">— Open source</Label>
+                        <Label n="08">— Open source</Label>
                         <Statement id="b7" as="h2" lead="Merged upstream." line="My code is in Apache, OWASP and Kornia." />
                     </div>
                 </section>
-                <section id="contact" className="v2-beat" data-beat="7" data-hold="0.04" aria-labelledby="b8">
+                <section id="contact" className="v2-beat" data-beat="8" data-hold="0.04" aria-labelledby="b8">
                     <div className="v2-layer" data-state="out" data-dir="down">
-                        <Label n="08">— Contact</Label>
+                        <Label n="09">— Contact</Label>
                         <Statement id="b8" as="h2" lead="Let’s build something" line="that runs itself." />
                         <Contact />
                         {/* The colophon: who, the privacy notes, the terminal. */}

@@ -23,6 +23,7 @@ import { createReel } from "./beats/reel";
 import { createArena } from "./beats/arena";
 import { createWarden } from "./beats/warden";
 import { createProof } from "./beats/proof";
+import { createCareer } from "./beats/career";
 
 /** The timeline is authored at the trident's own size (19.55 tall); the stage modules are
  *  tuned for a 6-unit hero. One factor maps one onto the other. */
@@ -52,7 +53,7 @@ const damp = (a: number, b: number, rate: number, dt: number) => a + (b - a) * (
 
 /** On a phone, how much higher a beat sits in the frame (scene units of aim), where the
  *  trident's foot would otherwise run into the words (beat 6). */
-const PHONE_LIFT = [0, 0, 0, 0, 0, 1.3, 0, 0];
+const PHONE_LIFT = [0, 0, 0, 0, 0, 1.3, 0, 0, 0];
 
 export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }): SceneApi {
     // Review: how long each step of the boot takes (?probe), to keep the main thread free.
@@ -158,8 +159,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     place(3, createReel(water, envTex), AT.reel, 2.0);
     place(4, createArena(water, envTex), AT.arena, 2.3);
     place(5, createWarden(water, envTex), AT.warden, 1.4);
-    place(6, createProof(water, envTex), AT.proof, 2.2);
-    place(7, createSeabed(water, envTex), AT.seabed, 1.5);
+    place(6, createCareer(water), AT.career, 2.0);
+    place(7, createProof(water, envTex), AT.proof, 2.2);
+    place(8, createSeabed(water, envTex), AT.seabed, 1.5);
 
     mark("objects");
     let markReady: () => void = () => {};
@@ -376,7 +378,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
                 // them (or at the head where a beat has no object), blending beat to beat.
                 const hx = trident ? head.x : pose.pos.x * K;
                 let sum = 0, wsum = 0, lift = 0;
-                for (let k = 0; k < 8; k++) {
+                for (let k = 0; k < BEAT_COUNT; k++) {
                     const w = Math.exp(-Math.pow((u - (k + 0.15)) / 0.5, 2));
                     if (w < 1e-3) continue;
                     const o = objects.find((x) => x.k === k);
@@ -494,10 +496,10 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             torch.intensity = damp(torch.intensity, pointer.active && !opts.reduce ? (22 + 14 * hovering) * lift : 0, 4, dt);
             // The water's sound: muffled with depth, swelling with speed; a thump at the strike.
             soundDepth(clamp01(-camera.position.y / 72), clamp01(camVel.length() / 6));
-            if (shown[7] > STRIKE && !struck) {
+            if (shown[8] > STRIKE && !struck) {
                 struck = true;
                 soundStrike();
-            } else if (shown[7] < STRIKE - 0.05) struck = false;
+            } else if (shown[8] < STRIKE - 0.05) struck = false;
             key.intensity = pose.key * 0.5 * lift;
             soft.intensity = pose.soft * 1.6 * lift;
             surface.update(time, lift, par.x, camera.position.y);

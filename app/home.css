@@ -76,11 +76,12 @@ html:has(.v2) .grain {
 .v2-beat[data-beat="3"],
 .v2-beat[data-beat="4"],
 .v2-beat[data-beat="5"],
-.v2-beat[data-beat="6"] {
+.v2-beat[data-beat="6"],
+.v2-beat[data-beat="7"] {
   height: 240vh; /* 120vh hold (its change) + 120vh travel */
 }
 
-.v2-beat[data-beat="7"] {
+.v2-beat[data-beat="8"] {
   height: 320vh; /* the seabed (144vh: the strike, the words) + the rise back to the surface */
 }
 
@@ -1503,11 +1504,12 @@ html[data-v2-load] .v2-load-rule {
   .v2-beat[data-beat="3"],
   .v2-beat[data-beat="4"],
   .v2-beat[data-beat="5"],
-  .v2-beat[data-beat="6"] {
+  .v2-beat[data-beat="6"],
+  .v2-beat[data-beat="7"] {
     height: 220svh;
   }
 
-  .v2-beat[data-beat="7"] {
+  .v2-beat[data-beat="8"] {
     height: 300svh;
   }
 

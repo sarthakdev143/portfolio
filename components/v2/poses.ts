@@ -10,9 +10,9 @@
 // by a travel, split per beat (HOLDS, measured from the page by Stage).
 // World units are the trident model's own (19.55 tall); the water's surface is y = 0.
 import * as THREE from "three";
-import { ARENA, bell, clamp01 as unit, clock, ease as rise, easeIn, HEAL, NAMES, REEL, STRIKE, WARD } from "./beats/timing";
+import { ARENA, bell, clamp01 as unit, clock, ease as rise, easeIn, HEAL, NAMES, REEL, STRIKE, WARD, CAREER } from "./beats/timing";
 
-export const BEAT_COUNT = 8;
+export const BEAT_COUNT = 9;
 
 export type Pose = {
     cam: THREE.Vector3;
@@ -41,7 +41,7 @@ export type Pose = {
 };
 
 /** Each beat's hold as a fraction of its section (set by Stage from the page). */
-export const HOLDS: number[] = [0.3, 0.5, 0.55, 0.5, 0.5, 0.5, 0.5, 0.45];
+export const HOLDS: number[] = [0.3, 0.5, 0.55, 0.5, 0.5, 0.5, 0.5, 0.5, 0.45];
 
 /** How long each beat's change plays by itself once you arrive (seconds). The tablet's
  *  gold now waits for the trident's bow and its seal is held, so it has more time, to run
@@ -49,7 +49,7 @@ export const HOLDS: number[] = [0.3, 0.5, 0.55, 0.5, 0.5, 0.5, 0.5, 0.45];
  *  the frame, 455 fish swim to their places, the picture develops, the bar plays): 8 s
  *  lets every fish swim, not dart. The arena's twelve join a beat apart, then the ring
  *  ignites under the trident's strike. */
-export const AUTO = [0, 4.3, 5.6, 8.0, 6.4, 5.7, 6.2, 3.8];
+export const AUTO = [0, 4.3, 5.6, 8.0, 6.4, 5.7, 5.0, 6.2, 3.8];
 
 type V3 = [number, number, number];
 type Shot = { cam: V3; look: V3; pos: V3; roll: number };
@@ -61,8 +61,9 @@ export const AT = {
     reel: [8, -98, -4] as V3,
     arena: [7, -136, -6] as V3,
     warden: [6, -172, -4] as V3,
-    proof: [6, -206, -8] as V3,
-    seabed: [8, -242, -6] as V3,
+    career: [7, -206, -5] as V3,
+    proof: [6, -240, -8] as V3,
+    seabed: [8, -276, -6] as V3,
 };
 
 /** Each beat: where its hold starts and ends, and how it is lit. (Exported for review
@@ -106,29 +107,36 @@ export const BEATS: { a: Shot; b: Shot; light: Light }[] = [
         b: { cam: [-8, -172.8, 36.5], look: [0, -172.5, -2], pos: [6, -179.8, -8], roll: 0 },
         light: { key: 0.6, soft: 0.6, exposure: 1.05, lamp: 34 },
     },
-    // 7 · Proof: the names in the rock light up; the trident to the right.
+    // 7 · Where I've worked: a gold thread comes toward us through three marks; the
+    //     trident stands to the right of the newest.
     {
-        a: { cam: [-6, -207.5, 38], look: [1, -207, -4], pos: [16.6, -209, -4], roll: 0.03 },
-        b: { cam: [-5.2, -207.3, 34.5], look: [1.3, -207, -4], pos: [15.8, -209.3, -4], roll: 0.03 },
+        a: { cam: [-6, -206.5, 38], look: [1.5, -206, -4], pos: [21.4, -209, -6], roll: 0.02 },
+        b: { cam: [-5.4, -206.4, 35], look: [1.7, -206, -4], pos: [21.1, -209.3, -6], roll: 0.02 },
+        light: { key: 1.0, soft: 0.8, exposure: 1.05, lamp: 30 },
+    },
+    // 8 · Proof: the names in the rock light up; the trident to the right.
+    {
+        a: { cam: [-6, -241.5, 38], look: [1, -241, -4], pos: [16.6, -243, -4], roll: 0.03 },
+        b: { cam: [-5.2, -241.3, 34.5], look: [1.3, -241, -4], pos: [15.8, -243.3, -4], roll: 0.03 },
         light: { key: 1.2, soft: 1, exposure: 1.05, lamp: 32 },
     },
-    // 8 · The seabed: the trident is planted in the sand; light rises from it.
+    // 9 · The seabed: the trident is planted in the sand; light rises from it.
     {
-        a: { cam: [-12, -230.5, 44], look: [1.5, -234.5, -5], pos: [8, -229, -6], roll: 0 },
-        b: { cam: [-11, -231, 41], look: [1.8, -234.5, -5], pos: [8, -234.3, -6], roll: 0 },
+        a: { cam: [-12, -264.5, 44], look: [1.5, -268.5, -5], pos: [8, -263, -6], roll: 0 },
+        b: { cam: [-11, -265, 41], look: [1.8, -268.5, -5], pos: [8, -268.3, -6], roll: 0 },
         light: { key: 0.7, soft: 0.8, exposure: 1.05, lamp: 40 },
     },
 ];
 
 /** Each beat's hold ends closer to its subject: the camera and its aim move together toward
  *  it (so it grows where it is, and the words stay clear), like the film's push-in. */
-const SUBJECT: (V3 | null)[] = [null, null, AT.tablet, AT.reel, AT.arena, AT.warden, AT.proof, null];
+const SUBJECT: (V3 | null)[] = [null, null, AT.tablet, AT.reel, AT.arena, AT.warden, AT.career, AT.proof, null];
 /** How far toward its subject each beat's camera closes (beat 5 less: the trident stands
  *  near the right edge there and must stay in frame as the camera closes). */
-const PUSH = [0, 0, 0.13, 0.13, 0.1, 0.13, 0.13, 0];
+const PUSH = [0, 0, 0.13, 0.13, 0.1, 0.13, 0.1, 0.13, 0];
 /** How far the aim drifts left as it closes (the subject moves away from the words), per
  *  beat: none where the trident already sits at the right edge (beats 4, 5 and 7). */
-const DRIFT = [0, 0, -1.2, 0, 0, -1.2, 0, 0];
+const DRIFT = [0, 0, -1.2, 0, 0, -1.2, 0, 0, 0];
 for (let k = 0; k < BEATS.length; k++) {
     const at = SUBJECT[k];
     if (!at) continue;
@@ -289,7 +297,7 @@ const T_STRIKE = clock(STRIKE);
  *  STRIKE (where the ring and the thump start) and the sand takes it the rest of the way,
  *  slowing to rest at the shot's planted depth. */
 export function plantY(p: number): number {
-    const a = BEATS[7].a.pos[1], b = BEATS[7].b.pos[1];
+    const a = BEATS[8].a.pos[1], b = BEATS[8].b.pos[1];
     const t = clock(p);
     const sink = 1 - (1 - unit((t - T_STRIKE) / 0.2)) ** 2;
     return a + PLANT_LIFT * rise(0, 0.19, t) + (SAND_CONTACT - a - PLANT_LIFT) * easeIn(0.19, T_STRIKE, t) + (b - SAND_CONTACT) * sink;
@@ -384,6 +392,16 @@ export function actAt(k: number, t: number, out: Act): Act {
         out.glow = 0.6 * hold + 2 * fire;
         out.lamp = 6 * hold + 26 * fire;
     } else if (k === 6) {
+        // Where I've worked: it watches the thread light, its gold swelling a little as each
+        // mark ignites, and leans a touch toward the newest as the bead reaches it.
+        const run = rise(CAREER.run[0], CAREER.run[1], t);
+        const near = bell(t, CAREER.run[1] - 0.2, CAREER.run[1] - 0.02, CAREER.run[1] + 0.05, 0.99);
+        out.hinge = -2;
+        out.lean = 0.04 * near;
+        out.y = 0.08 * run * (1 - rise(0.85, 1, t));
+        out.glow = 0.5 * run + 0.9 * near;
+        out.lamp = 6 * run + 14 * near;
+    } else if (k === 7) {
         // Proof: a breath in, then it bows its head toward the rock (away from the camera)
         // and lowers it down the names as they light, so its lamp passes over them; as the
         // last completes it rises back with a last swell of light.
@@ -398,7 +416,7 @@ export function actAt(k: number, t: number, out: Act): Act {
         out.y = 0.08 * breath - 0.6 * sweep;
         out.glow = 0.4 * bow + 1.2 * done;
         out.lamp = 8 * bow + 14 * done;
-    } else if (k === 7) {
+    } else if (k === 8) {
         // The seabed: the planting itself is in the trident's path (plantY); here only the
         // flash of gold as it meets the sand.
         const flash = bell(t, T_STRIKE - 0.01, T_STRIKE + 0.02, T_STRIKE + 0.02, T_STRIKE + 0.4);

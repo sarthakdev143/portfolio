@@ -101,7 +101,11 @@ export const WARD = {
     flee: [0.74, 0.96] as const,
 };
 
-/** Beat 7, Proof: name k's gold runs from t0 + k * step, for dur (each eased: it pours in
+/** Beat 7, where I've worked: a bead of light runs the thread from its far end to past
+ *  the newest mark, lighting each mark as it passes. */
+export const CAREER = { run: [0.1, 0.78] as const };
+
+/** Beat 8, Proof: name k's gold runs from t0 + k * step, for dur (each eased: it pours in
  *  and settles), the next starting as the last finishes; the fifth is done by 0.92. */
 export const NAMES = { t0: 0.08, step: 0.16, dur: 0.2 };
 
