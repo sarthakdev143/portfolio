@@ -161,7 +161,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     place(2, createTablet(water, envTex), AT.tablet, 2.2);
     place(3, createReel(water, envTex), AT.reel, 2.0);
     place(4, createArena(water, envTex), AT.arena, 2.3);
-    place(5, createCareer(water, envTex), AT.career, 2.0);
+    place(5, createCareer(water), AT.career, 2.0);
     place(6, createProof(water, envTex), AT.proof, 2.2);
     place(7, createSeabed(water, envTex), AT.seabed, 1.5);
 

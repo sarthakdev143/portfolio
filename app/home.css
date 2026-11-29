@@ -1848,96 +1848,164 @@ html[data-v2-load] .v2-load-rule {
   }
 }
 
-/* ── The Experience beat: the companies (the medallions' buttons) and the picked one's
-   role, dates and line. They come in after the statement, like the beats' links. ── */
+/* ── The Experience beat: the five startups, newest first. Each row lights with its
+   jellyfish (the scene says which with "v2:job"); the lit one opens to its line. They come
+   in after the statement, one after another. ── */
 .v2-jobs {
   display: grid;
-  gap: 14px;
-  max-width: 34em;
-  margin-top: 26px;
-  opacity: 0;
-  translate: 0 10px;
-  transition: opacity 240ms var(--in), translate 300ms var(--in);
-}
-
-.v2-layer[data-state="in"] .v2-jobs {
-  opacity: 1;
-  translate: none;
-  transition: opacity 700ms var(--out) 900ms, translate 900ms var(--out) 900ms;
-}
-
-.v2-jobs-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 24px;
-  margin: 0;
+  max-width: 31em;
+  margin: 26px 0 0;
   padding: 0;
   list-style: none;
 }
 
-.v2-jobs-list button {
-  padding: 8px 0;
+.v2-job {
+  opacity: 0;
+  translate: 0 8px;
+  transition: opacity 240ms var(--in), translate 300ms var(--in);
+}
+
+.v2-layer[data-state="in"] .v2-job {
+  opacity: 1;
+  translate: none;
+  transition: opacity 700ms var(--out), translate 900ms var(--out);
+  transition-delay: calc(700ms + var(--i) * 90ms);
+}
+
+.v2-job button {
+  display: grid;
+  grid-template-columns: 4.2em 1fr auto;
+  align-items: baseline;
+  gap: 0 14px;
+  width: 100%;
+  padding: 9px 0;
   border: 0;
+  border-top: 1px solid rgb(234 242 239 / 0.1);
   background: none;
+  color: inherit;
+  text-align: left;
   cursor: pointer;
-  color: var(--ink-dim);
 }
 
-.v2-jobs-list button[aria-pressed="true"] {
-  color: var(--gold);
+.v2-job:last-child button {
+  border-bottom: 1px solid rgb(234 242 239 / 0.1);
 }
 
-.v2-job-card {
-  min-height: 4.6em;
-}
-
-.v2-job-in {
-  animation: v2-job-in 640ms var(--out) both;
-}
-
+.v2-job-when,
 .v2-job-role {
-  margin: 0 0 8px;
+  color: rgb(234 242 239 / 0.42);
+  transition: color 500ms var(--out);
+}
+
+.v2-job-name {
+  position: relative;
+  font-size: clamp(1rem, 0.94rem + 0.25vw, 1.15rem);
+  color: rgb(234 242 239 / 0.6);
+  transition: color 500ms var(--out);
+}
+
+/* Its light: a small glowing mark that swells in as the row lights. */
+.v2-job-name::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -16px;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--glow, #8ee6e0);
+  box-shadow: 0 0 10px 2px var(--glow, #8ee6e0);
+  opacity: 0;
+  scale: 0.2;
+  transition: opacity 500ms var(--out), scale 700ms var(--out);
+}
+
+.v2-job[data-now] {
+  --glow: var(--gold);
+}
+
+.v2-job button:hover .v2-job-name,
+.v2-job button:focus-visible .v2-job-name {
+  color: rgb(234 242 239 / 0.92);
+}
+
+.v2-job[data-lit] .v2-job-name {
+  color: #f4fbf9;
+}
+
+.v2-job[data-lit] .v2-job-when,
+.v2-job[data-lit] .v2-job-role {
+  color: rgb(234 242 239 / 0.72);
+}
+
+.v2-job[data-lit][data-now] .v2-job-when {
   color: var(--gold);
 }
 
-.v2-job-line {
+.v2-job[data-lit] .v2-job-name::before {
+  opacity: 1;
+  scale: 1;
+}
+
+/* The lit one's line opens beneath it. */
+.v2-job-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 600ms var(--out);
+}
+
+.v2-job[data-lit] .v2-job-more {
+  grid-template-rows: 1fr;
+}
+
+.v2-job-more > p {
+  min-height: 0;
+  overflow: hidden;
   margin: 0;
-  max-width: 30em;
-  font-size: clamp(1rem, 0.92rem + 0.3vw, 1.18rem);
+  padding-left: calc(4.2em + 14px);
+  font-size: 0.95rem;
   line-height: 1.5;
-  color: rgb(234 242 239 / 0.9);
+  color: rgb(234 242 239 / 0.78);
+  opacity: 0;
+  transition: opacity 300ms var(--in), padding-bottom 600ms var(--out);
 }
 
-.v2-job-hint {
-  margin: 0;
-}
-
-@keyframes v2-job-in {
-  from {
-    opacity: 0;
-    translate: 0 10px;
-    filter: blur(4px);
-  }
+.v2-job[data-lit] .v2-job-more > p {
+  padding-bottom: 11px;
+  opacity: 1;
+  transition: opacity 600ms var(--out) 150ms, padding-bottom 600ms var(--out);
 }
 
 @media (max-width: 760px) {
   .v2-jobs {
-    margin-top: 16px;
+    margin-top: 14px;
   }
 
-  .v2-job-card {
-    min-height: 6.2em;
+  .v2-job button {
+    grid-template-columns: 3.4em 1fr;
+    padding: 7px 0;
+  }
+
+  .v2-job-role {
+    display: none;
+  }
+
+  .v2-job-more > p {
+    padding-left: calc(3.4em + 14px);
+    font-size: 0.88rem;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .v2-jobs,
-  .v2-layer[data-state="in"] .v2-jobs {
+  .v2-job,
+  .v2-layer[data-state="in"] .v2-job {
     translate: none;
     transition: opacity 200ms linear;
   }
 
-  .v2-job-in {
-    animation: none;
+  .v2-job-more,
+  .v2-job-more > p {
+    transition: none;
   }
 }

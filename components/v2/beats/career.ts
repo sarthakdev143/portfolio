@@ -1,440 +1,410 @@
 // components/v2/beats/career.ts
-// The Experience beat: where I've worked, forged. Each company is a bronze medallion that
-// assembles out of the water from its own shards, the way the trident assembles in the
-// opening film: the pieces drift as a loose cloud of debris, then spiral in, each on its own
-// curved path, and lock into place with a small settle and a flash of gold along the seam.
-// The name is engraved across the pieces, so it assembles with them. When the last piece
-// locks, molten gold runs into the engraving and the seams glow (the tablet's kintsugi, in
-// another key). Oldest first: Augment Infotech, then 8x, then iMerit, nearest, which keeps a
-// slow pulse because it's now. Each carries its role and year round the rim, turns gently in
-// the current and tilts toward the visitor's pointer.
+// The Experience beat: five startups, five jellyfish. They rise into the light one after
+// another, oldest first and deepest, each swimming with its own slow pulse (a quick squeeze
+// of the bell, a long relaxing glide, the tentacles trailing behind the lift), and when
+// they're all up, a wave of light runs down each in turn, from the crown of its bell to the
+// tips of its tentacles; the page's row for that startup lights with it. The last is the
+// nearest and the largest, and gold: where I am now. Afterwards they stay lit in their own
+// rhythm, a slow twinkle each, shy of the pointer (they drift aside from it), and picking
+// one (or its row) sends its light down it again.
 //
-// One draw per medallion: every shard is in one geometry and moves in the vertex shader
-// (its final place, where it starts, the axis it turns about and when it sets off are
-// attributes), so the forging costs the GPU almost nothing and allocates nothing per frame.
+// Chronological, as the indices run: 0 RavWolf, 1 Augment Infotech, 2 iMerit, 3 8x, 4 the
+// Cisco project (now). Nothing is written on them: the page holds the words.
+//
+// All light (additive, no lit materials), every shape moves in its vertex shader from a
+// handful of uniforms, the three geometries are shared, and nothing is allocated per frame.
 import * as THREE from "three";
-import { injectWaterFog, type WaterUniforms } from "@/components/stage/water";
-import { mulberry32 } from "../fx/common";
+import type { WaterUniforms } from "@/components/stage/water";
+import { AUTO } from "../poses";
 import type { BeatObject } from "./tablet";
-import { CAREER, bell, clock, ease } from "./timing";
-import { exchangeFx, reviewFx, supportFx, type JobFx } from "./career-fx";
+import { CAREER, clock, ease } from "./timing";
 
-type Medal = {
-    /** The name across the face (one or two lines), and the rim's small lettering. */
-    name: string[];
-    rim: string;
-    /** Where it hangs (scene units, in the beat's group) and its radius. */
+type Jelly = {
+    /** Where it hangs (scene units, in the beat's group), its bell's radius and how far its
+     *  tentacles reach. */
     at: [number, number, number];
     r: number;
+    len: number;
+    color: string;
+    /** The colour of its light when it runs. */
+    hot: string;
+    /** Seconds per stroke, and where in its stroke it starts. */
+    period: number;
+    phase: number;
     seed: number;
 };
 
-/** Oldest to newest; forged in this order. */
-const MEDALS: Medal[] = [
-    { name: ["AUGMENT", "INFOTECH"], rim: "FOUNDING ENGINEER  ·  2026", at: [-2.2, 1.3, -1.5], r: 0.98, seed: 11 },
-    { name: ["8x"], rim: "SOFTWARE ENGINEER  ·  2026", at: [0.25, 0.2, -0.3], r: 1.0, seed: 23 },
-    { name: ["iMerit"], rim: "AI QUALITY ANALYST  ·  NOW", at: [2.6, -0.95, 0.7], r: 1.12, seed: 37 },
+const JELLIES: Jelly[] = [
+    { at: [-0.55, -1.75, -5.6], r: 0.44, len: 2.3, color: "#4fcfc6", hot: "#dcfffb", period: 3.5, phase: 0.1, seed: 1.3 },
+    { at: [3.25, -1.75, -3.2], r: 0.58, len: 2.7, color: "#6fd6ff", hot: "#e2f6ff", period: 3.1, phase: 0.55, seed: 2.7 },
+    { at: [0.05, 1.25, -2.4], r: 0.5, len: 2.4, color: "#84ead2", hot: "#e6fff7", period: 2.9, phase: 0.3, seed: 4.1 },
+    { at: [3.0, 2.0, -1.3], r: 0.4, len: 2.0, color: "#9ec2ff", hot: "#eef3ff", period: 2.6, phase: 0.8, seed: 5.6 },
+    { at: [1.05, 0.35, 0.9], r: 0.8, len: 3.3, color: "#ffbf6e", hot: "#fff2d8", period: 3.7, phase: 0.0, seed: 7.2 },
 ];
 
-/** The medallion's rings of shards (fractions of the radius) and how many shards in each:
- *  a pie-cut core, then rings of narrowing cells, the raised rim last. */
-const RINGS = [0, 0.2, 0.38, 0.55, 0.71, 0.86, 1];
-const SECTORS = [6, 9, 12, 16, 21, 28];
-const THICK = 0.075; // face to back (scene units)
-const RIM_LIFT = 1.45; // the rim stands proud of the face
-const GAP = 0.009; // the seam between shards
-const FLIGHT = 0.46; // of the medallion's own clock, each shard's flight
-const SPREAD = 0.54; // of that clock, how late the last shard sets off
+/** How long the light takes to run from the crown to the tentacles' tips (s). */
+const RUN = 1.6;
+/** The body's length coordinate: the bell is 0-0.32, the arms 0.3-0.8, the tentacles
+ *  0.32-1.62; the light runs from just above the crown to past the tips. */
+const WAVE_FROM = -0.15;
+const WAVE_TO = 1.85;
 
-/** Where a picked medallion comes to (scene units, in the beat's group): right of the
- *  words, clear of the trident, with room round it for its cinematic. */
-const STAGE: [number, number, number] = [0.95, 0.05, 0.55];
-/** Where the other two wait meanwhile: small and dim, above the words. */
-const SHELF: [number, number, number][] = [
-    [-1.75, 1.85, -0.9],
-    [-0.55, 2.0, -0.9],
-];
+// ── Geometry (unit size; the shaders scale and move it) ───────────────────────────────
 
-const GOLD = new THREE.Color("#ffc476");
-const FONT = "Georgia, 'Times New Roman', serif";
+function bellGeometry(): THREE.BufferGeometry {
+    const U = 48, V = 20;
+    const uv: number[] = [], pos: number[] = [], idx: number[] = [];
+    for (let j = 0; j <= V; j++)
+        for (let i = 0; i <= U; i++) {
+            const u = i / U, v = j / V;
+            const a = v * 1.66, ang = u * Math.PI * 2;
+            uv.push(u, v);
+            pos.push(Math.cos(ang) * Math.sin(a), 0.8 * Math.cos(a), Math.sin(ang) * Math.sin(a));
+        }
+    for (let j = 0; j < V; j++)
+        for (let i = 0; i < U; i++) {
+            const a = j * (U + 1) + i, b = a + U + 1;
+            idx.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("aUV", new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    return g;
+}
 
-// ── The engraving ─────────────────────────────────────────────────────────────────────
+function tentacleGeometry(): THREE.BufferGeometry {
+    const N = 18, S = 40;
+    const t: number[] = [], pos: number[] = [];
+    let seed = 91;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    for (let k = 0; k < N; k++) {
+        const ang = (k / N) * Math.PI * 2 + (rnd() - 0.5) * 0.3;
+        const r = rnd();
+        for (let s = 0; s < S; s++) {
+            t.push(s / S, ang, r, (s + 1) / S, ang, r);
+            pos.push(0, -s / S, 0, 0, -(s + 1) / S, 0);
+        }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("aT", new THREE.Float32BufferAttribute(t, 3));
+    return g;
+}
 
-type Ctx2D = CanvasRenderingContext2D & { letterSpacing?: string };
+function armGeometry(): THREE.BufferGeometry {
+    const ARMS = 4, S = 30;
+    const a: number[] = [], pos: number[] = [], idx: number[] = [];
+    for (let k = 0; k < ARMS; k++) {
+        const ang = (k / ARMS) * Math.PI * 2 + 0.4;
+        const base = pos.length / 3;
+        for (let s = 0; s <= S; s++)
+            for (const w of [-1, 1]) {
+                a.push(s / S, w, ang);
+                pos.push(0, -s / S, 0);
+            }
+        for (let s = 0; s < S; s++) {
+            const i = base + s * 2;
+            idx.push(i, i + 2, i + 1, i + 1, i + 2, i + 3);
+        }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("aA", new THREE.Float32BufferAttribute(a, 3));
+    g.setIndex(idx);
+    return g;
+}
 
-/** The face's lettering as a mask (white where cut): the name across the middle between
- *  two fine rules, the role and year round the top of the rim, a maker's mark below. */
-function faceTexture(m: Medal): THREE.CanvasTexture {
-    const S = 1024;
+// ── Shaders ───────────────────────────────────────────────────────────────────────────
+
+// Light through water: what reaches the eye from a point (the scene's fog, for additive
+// light: it dims and shifts toward the water's colour with distance; it isn't mixed in).
+const FOG = /* glsl */ `
+uniform float uStageDensity;
+uniform vec3 uStageAbsorb;
+vec3 lightThrough(vec3 wp) {
+  float dist = length(wp - cameraPosition);
+  return exp(-dist * uStageDensity * uStageAbsorb) * exp(-dist * uStageDensity);
+}`;
+
+const COMMON = /* glsl */ `
+uniform float uR;
+uniform float uLen;
+uniform float uPulse;
+uniform float uTime;
+uniform float uSeed;
+uniform vec3 uVel;
+varying vec3 vFog;
+${FOG}`;
+
+const LIGHT = /* glsl */ `
+uniform vec3 uColor;
+uniform vec3 uHot;
+uniform float uLevel;
+uniform float uWave;
+uniform float uWaveAmp;
+uniform float uGlow;
+uniform float uTime;
+uniform float uSeed;
+varying vec3 vFog;
+float waveAt(float pos, float w) { return uWaveAmp * exp(-pow((pos - uWave) / w, 2.0)); }`;
+
+const BELL_VERT = /* glsl */ `
+attribute vec2 aUV;
+varying vec2 vUV;
+varying vec3 vN;
+varying vec3 vV;
+${COMMON}
+void main() {
+  float u = aUV.x * 6.2831853, v = aUV.y;
+  // The squeeze: the margin draws in most, the crown lifts.
+  float sq = uPulse * (0.06 + 0.28 * v * v);
+  float wob = (0.035 * sin(u * 3.0 + uTime * 1.1 + uSeed) + 0.02 * sin(u * 5.0 - uTime * 1.7 + uSeed * 2.0)) * v;
+  float a = v * 1.66;
+  float rad = sin(a) * (1.0 - sq + wob) - 0.07 * smoothstep(0.82, 1.0, v) * (0.4 + uPulse);
+  float h = 0.8 * cos(a) + 0.16 * uPulse * (1.0 - v);
+  vec3 p = vec3(cos(u) * rad, h, sin(u) * rad) * uR;
+  vec3 n = normalize(vec3(cos(u) * sin(a), 1.25 * cos(a) + 0.2, sin(u) * sin(a)));
+  vec4 wp = modelMatrix * vec4(p, 1.0);
+  vec4 mv = viewMatrix * wp;
+  vN = normalize(normalMatrix * n);
+  vV = normalize(-mv.xyz);
+  vUV = aUV;
+  vFog = lightThrough(wp.xyz);
+  gl_Position = projectionMatrix * mv;
+}`;
+
+const BELL_FRAG = /* glsl */ `
+varying vec2 vUV;
+varying vec3 vN;
+varying vec3 vV;
+${LIGHT}
+void main() {
+  float u = vUV.x * 6.2831853, v = vUV.y;
+  float facing = abs(dot(normalize(vN), normalize(vV)));
+  float fres = pow(1.0 - facing, 2.2);
+  // Its anatomy, in light: eight radial canals, four lobes round the crown, the margin
+  // and its ring of spots.
+  float canals = pow(abs(cos(u * 4.0)), 60.0) * smoothstep(0.12, 0.5, v) * (1.0 - smoothstep(0.9, 1.0, v));
+  float lobes = (1.0 - smoothstep(0.05, 0.5, v)) * smoothstep(0.06, 0.18, v) * pow(abs(cos(u * 2.0)), 4.0);
+  float margin = smoothstep(0.84, 1.0, v);
+  float spots = margin * pow(max(0.0, sin(u * 32.0)), 8.0);
+  float body = 0.05 + fres * 0.9 + canals * 0.45 + lobes * 0.6 + margin * 0.3;
+  float wave = waveAt(v * 0.32, 0.07);
+  float spark = spots * (0.5 + 0.5 * sin(uTime * 3.0 + u * 7.0 + uSeed));
+  vec3 col = uColor * body * 0.5
+    + uHot * (wave * (0.45 + 1.2 * fres + lobes) + uGlow * (lobes * 0.6 + spots * 1.1 + fres * 0.22) + spark * 0.35);
+  gl_FragColor = vec4(col * vFog * uLevel, 1.0);
+}`;
+
+const TENT_VERT = /* glsl */ `
+attribute vec3 aT;
+varying float vS;
+varying float vRnd;
+${COMMON}
+void main() {
+  float s = aT.x, ang = aT.y, rnd = aT.z;
+  float L = uLen * (0.55 + 0.45 * rnd);
+  vec3 p = vec3(cos(ang), 0.0, sin(ang)) * uR * (0.92 - 0.3 * uPulse);
+  p.y = -0.02 * uR;
+  p.xz *= 1.0 - 0.45 * smoothstep(0.0, 0.5, s);  // they gather under the bell
+  p.y -= s * L;
+  float sw = s * s;
+  p.x += sin(uTime * 0.7 + s * 3.4 + rnd * 6.283 + uSeed) * sw * 0.22 * L;
+  p.z += cos(uTime * 0.6 + s * 2.9 + rnd * 4.0 + uSeed) * sw * 0.18 * L;
+  p.x += sin(s * 22.0 + uTime * 1.6 + rnd * 9.0) * 0.03 * uR * s;  // a fine curl
+  p -= uVel * sw * 0.9;  // and they trail the swim
+  vS = s;
+  vRnd = rnd;
+  vec4 wp = modelMatrix * vec4(p, 1.0);
+  vFog = lightThrough(wp.xyz);
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+
+const TENT_FRAG = /* glsl */ `
+varying float vS;
+varying float vRnd;
+${LIGHT}
+void main() {
+  float body = (1.0 - vS) * 0.6 + 0.1;
+  float beads = 0.7 + 0.3 * sin(vS * 140.0 + vRnd * 30.0);
+  float wave = waveAt(0.32 + vS * 1.3, 0.1);
+  vec3 col = uColor * body * beads * 0.55 + uHot * (wave * 1.5 + uGlow * 0.18 * (1.0 - vS));
+  gl_FragColor = vec4(col * vFog * uLevel, 1.0);
+}`;
+
+const ARM_VERT = /* glsl */ `
+attribute vec3 aA;
+varying float vS;
+varying float vW;
+${COMMON}
+void main() {
+  float s = aA.x, w = aA.y, ang = aA.z;
+  vec3 c = vec3(cos(ang) * 0.12 * uR, -0.05 * uR - s * uR * 1.8, sin(ang) * 0.12 * uR);
+  c.x += sin(uTime * 0.8 + s * 3.0 + ang) * s * 0.2 * uR;
+  c.z += cos(uTime * 0.7 + s * 2.5 + ang) * s * 0.16 * uR;
+  c -= uVel * s * s * 0.6;
+  float width = uR * 0.17 * (1.0 - 0.6 * s) * (1.0 + 0.35 * sin(s * 18.0 - uTime * 2.0 + ang));
+  float tw = ang + s * 3.0 + uTime * 0.3;
+  vec3 p = c + vec3(cos(tw), 0.0, sin(tw)) * w * width;
+  vS = s;
+  vW = w;
+  vec4 wp = modelMatrix * vec4(p, 1.0);
+  vFog = lightThrough(wp.xyz);
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+
+const ARM_FRAG = /* glsl */ `
+varying float vS;
+varying float vW;
+${LIGHT}
+void main() {
+  float edge = smoothstep(0.35, 1.0, abs(vW));
+  float frill = 0.6 + 0.4 * sin(vS * 60.0 + vW * 3.0);
+  float a = (0.1 + edge * 0.5 * frill) * (1.0 - vS * 0.7);
+  float wave = waveAt(0.3 + vS * 0.5, 0.08);
+  vec3 col = uColor * a * 0.6 + uHot * (wave * (0.5 + edge) + uGlow * 0.18 * edge);
+  gl_FragColor = vec4(col * vFog * uLevel, 1.0);
+}`;
+
+function glowTexture(): THREE.CanvasTexture {
     const c = document.createElement("canvas");
-    c.width = c.height = S;
-    const g = c.getContext("2d") as Ctx2D;
-    g.fillStyle = "#000";
-    g.fillRect(0, 0, S, S);
-    g.fillStyle = "#fff";
-    g.strokeStyle = "#fff";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    const cx = S / 2;
-    const lines = m.name;
-    const maxW = S * 0.62;
-    let px = lines.length > 1 ? 138 : 240;
-    const setFont = () => {
-        g.letterSpacing = `${(px * 0.12).toFixed(1)}px`;
-        g.font = `bold ${px}px ${FONT}`;
-    };
-    setFont();
-    while (Math.max(...lines.map((l) => g.measureText(l).width)) > maxW && px > 40) {
-        px -= 4;
-        setFont();
-    }
-    const lh = px * 1.08;
-    lines.forEach((l, i) => g.fillText(l, cx, cx + (i - (lines.length - 1) / 2) * lh));
-    g.lineWidth = 5;
-    const half = (lines.length * lh) / 2 + px * 0.32;
-    for (const y of [cx - half, cx + half]) {
-        g.beginPath();
-        g.moveTo(cx - S * 0.16, y);
-        g.lineTo(cx + S * 0.16, y);
-        g.stroke();
-    }
-    // The rim's lettering, round the top: each letter set on the circle, upright to it.
-    const rr = S * 0.392;
-    g.letterSpacing = "0px";
-    g.font = `bold 58px ${FONT}`;
-    const text = m.rim;
-    const widths = [...text].map((ch) => g.measureText(ch).width + 6);
-    const total = widths.reduce((a, b) => a + b, 0);
-    let a = -Math.PI / 2 - total / rr / 2;
-    for (let i = 0; i < text.length; i++) {
-        const mid = a + widths[i] / rr / 2;
-        g.save();
-        g.translate(cx + Math.cos(mid) * rr, cx + Math.sin(mid) * rr);
-        g.rotate(mid + Math.PI / 2);
-        g.fillText(text[i], 0, 0);
-        g.restore();
-        a += widths[i] / rr;
-    }
-    // Three short arcs round the bottom of the rim: a maker's mark.
-    g.lineWidth = 6;
-    for (const k of [-1, 0, 1]) {
-        g.beginPath();
-        g.arc(cx, cx, rr, Math.PI / 2 + k * 0.22 - 0.07, Math.PI / 2 + k * 0.22 + 0.07);
-        g.stroke();
-    }
+    c.width = c.height = 64;
+    const g = c.getContext("2d")!;
+    const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, "rgba(255,255,255,1)");
+    r.addColorStop(0.3, "rgba(255,255,255,0.35)");
+    r.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = r;
+    g.fillRect(0, 0, 64, 64);
     const t = new THREE.CanvasTexture(c);
-    t.anisotropy = 4;
+    t.colorSpace = THREE.SRGBColorSpace;
     return t;
 }
 
-// ── The shards ────────────────────────────────────────────────────────────────────────
+// ── The beat ──────────────────────────────────────────────────────────────────────────
 
-/** One medallion's shards as a single geometry. Every vertex carries its shard's final
- *  centre, where the shard starts (an offset from its place), the axis it tumbles about,
- *  how far, when it sets off, and whether it is front face (1), back (0) or seam wall (2). */
-function medalGeometry(R: number, seed: number): THREE.BufferGeometry {
-    const rnd = mulberry32(seed);
-    const pos: number[] = [], nor: number[] = [], uv: number[] = [];
-    const cen: number[] = [], from: number[] = [], axis: number[] = [], spin: number[] = [], delay: number[] = [], kind: number[] = [];
-
-    for (let ring = 0; ring < SECTORS.length; ring++) {
-        const r0 = RINGS[ring] * R, r1 = RINGS[ring + 1] * R;
-        const n = SECTORS[ring];
-        const phase = rnd() * ((Math.PI * 2) / n);
-        // Shared, jittered cuts, so neighbouring shards still meet.
-        const cuts: number[] = [];
-        for (let s = 0; s < n; s++) cuts.push(phase + ((s + (rnd() - 0.5) * 0.36) * Math.PI * 2) / n);
-        const thick = THICK * (ring === SECTORS.length - 1 ? RIM_LIFT : 1);
-        for (let s = 0; s < n; s++) {
-            const a0 = cuts[s];
-            const a1 = s + 1 < n ? cuts[s + 1] : cuts[0] + Math.PI * 2;
-            // The outline: the outer arc, then the inner arc back (or the centre, for the core).
-            const steps = Math.max(2, Math.ceil(((a1 - a0) * r1) / (R * 0.09)));
-            const outline: [number, number][] = [];
-            for (let k = 0; k <= steps; k++) {
-                const ang = a0 + ((a1 - a0) * k) / steps;
-                outline.push([Math.cos(ang) * r1, Math.sin(ang) * r1]);
-            }
-            if (r0 > 0) {
-                for (let k = steps; k >= 0; k--) {
-                    const ang = a0 + ((a1 - a0) * k) / steps;
-                    outline.push([Math.cos(ang) * r0, Math.sin(ang) * r0]);
-                }
-            } else outline.push([0, 0]);
-            // Its centre, and the outline drawn in a little: the seam.
-            let cx = 0, cy = 0;
-            for (const [x, y] of outline) {
-                cx += x;
-                cy += y;
-            }
-            cx /= outline.length;
-            cy /= outline.length;
-            const pts = outline.map(([x, y]) => {
-                const dx = cx - x, dy = cy - y, d = Math.hypot(dx, dy) || 1;
-                return [x + (dx / d) * GAP, y + (dy / d) * GAP] as [number, number];
-            });
-            // Where it starts: out in the water round the medallion, a little behind and below,
-            // swung round so its path spirals in.
-            const aMid = Math.atan2(cy, cx) || rnd() * Math.PI * 2;
-            const swing = aMid + 1.6 + rnd() * 1.4;
-            const far = R * (1.7 + rnd() * 1.6);
-            const fx = Math.cos(swing) * far - cx;
-            const fy = Math.sin(swing) * far - cy - R * (0.3 + rnd() * 0.9);
-            const fz = -R * (0.6 + rnd() * 1.8);
-            // Its tumble: any axis, a turn or so.
-            let ax = rnd() - 0.5, ay = rnd() - 0.5, az = rnd() - 0.5;
-            const al = Math.hypot(ax, ay, az) || 1;
-            ax /= al;
-            ay /= al;
-            az /= al;
-            const turn = (2 + rnd() * 3.5) * (rnd() < 0.5 ? -1 : 1);
-            // The core first, then outward ring by ring, a little scattered within each.
-            const when = (ring / (SECTORS.length - 1)) * SPREAD * 0.8 + rnd() * SPREAD * 0.2;
-
-            const push = (x: number, y: number, z: number, nx: number, ny: number, nz: number, k: number) => {
-                pos.push(x, y, z);
-                nor.push(nx, ny, nz);
-                uv.push(x / (2 * R) + 0.5, y / (2 * R) + 0.5);
-                cen.push(cx, cy, 0);
-                from.push(fx, fy, fz);
-                axis.push(ax, ay, az);
-                spin.push(turn);
-                delay.push(when);
-                kind.push(k);
-            };
-            const zf = thick / 2, zb = -THICK / 2;
-            for (let i = 0; i < pts.length; i++) {
-                const [x0, y0] = pts[i];
-                const [x1, y1] = pts[(i + 1) % pts.length];
-                // Front and back: a fan from the centre (each shard is star-shaped about it).
-                push(cx, cy, zf, 0, 0, 1, 1);
-                push(x0, y0, zf, 0, 0, 1, 1);
-                push(x1, y1, zf, 0, 0, 1, 1);
-                push(cx, cy, zb, 0, 0, -1, 0);
-                push(x1, y1, zb, 0, 0, -1, 0);
-                push(x0, y0, zb, 0, 0, -1, 0);
-                // The wall along this edge (the seam), facing out of the shard.
-                let nx = y1 - y0, ny = -(x1 - x0);
-                const nl = Math.hypot(nx, ny) || 1;
-                nx /= nl;
-                ny /= nl;
-                if (nx * ((x0 + x1) / 2 - cx) + ny * ((y0 + y1) / 2 - cy) < 0) {
-                    nx = -nx;
-                    ny = -ny;
-                }
-                push(x0, y0, zf, nx, ny, 0, 2);
-                push(x0, y0, zb, nx, ny, 0, 2);
-                push(x1, y1, zb, nx, ny, 0, 2);
-                push(x0, y0, zf, nx, ny, 0, 2);
-                push(x1, y1, zb, nx, ny, 0, 2);
-                push(x1, y1, zf, nx, ny, 0, 2);
-            }
-        }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
-    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    geo.setAttribute("aCenter", new THREE.Float32BufferAttribute(cen, 3));
-    geo.setAttribute("aFrom", new THREE.Float32BufferAttribute(from, 3));
-    geo.setAttribute("aAxis", new THREE.Float32BufferAttribute(axis, 3));
-    geo.setAttribute("aSpin", new THREE.Float32BufferAttribute(spin, 1));
-    geo.setAttribute("aDelay", new THREE.Float32BufferAttribute(delay, 1));
-    geo.setAttribute("aKind", new THREE.Float32BufferAttribute(kind, 1));
-    return geo;
-}
-
-// ── The forging, in the shaders ───────────────────────────────────────────────────────
-
-const VERT_HEAD = /* glsl */ `
-attribute vec3 aCenter;
-attribute vec3 aFrom;
-attribute vec3 aAxis;
-attribute float aSpin;
-attribute float aDelay;
-attribute float aKind;
-uniform float uT;      // the medallion's own clock: 0 debris, 1 every shard home
-uniform float uTime;
-uniform float uFlight;
-varying vec2 vFaceUv;
-varying float vFace;
-varying float vSeam;
-varying float vLock;
-vec3 mdlRotate(vec3 v, vec3 k, float a) {
-  float c = cos(a), s = sin(a);
-  return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c);
-}
-// Away fast, in slow, a hair past home and back: it locks rather than just stopping.
-float mdlArrive(float t) {
-  float c1 = 1.35, c3 = c1 + 1.0;
-  return 1.0 + c3 * pow(t - 1.0, 3.0) + c1 * pow(t - 1.0, 2.0);
-}
-`;
-
-const VERT_NORMAL = /* glsl */ `
-#include <beginnormal_vertex>
-float mdlLp = clamp((uT - aDelay) / uFlight, 0.0, 1.0);
-float mdlE = mdlArrive(mdlLp);
-float mdlAng = aSpin * (1.0 - mdlE);
-objectNormal = mdlRotate(objectNormal, aAxis, mdlAng);
-`;
-
-const VERT_POS = /* glsl */ `
-#include <begin_vertex>
-// Waiting as debris it drifts and turns slowly where it floats.
-float mdlIdle = 1.0 - mdlLp;
-vec3 mdlDrift = vec3(sin(uTime * 0.37 + aDelay * 40.0), cos(uTime * 0.31 + aDelay * 23.0), sin(uTime * 0.29 + aDelay * 17.0)) * 0.05 * mdlIdle;
-// On its way in it swings round the medallion's axis, so its path spirals home.
-vec3 mdlOff = aFrom * (1.0 - mdlE);
-float mdlSw = (1.0 - mdlE) * 1.1;
-mdlOff.xy = mat2(cos(mdlSw), sin(mdlSw), -sin(mdlSw), cos(mdlSw)) * mdlOff.xy;
-transformed = mdlRotate(transformed - aCenter, aAxis, mdlAng) + aCenter + mdlOff + mdlDrift;
-vFaceUv = uv;
-vFace = aKind > 0.5 && aKind < 1.5 ? 1.0 : 0.0;
-vSeam = aKind > 1.5 ? 1.0 : 0.0;
-// A flash as it locks home, fading over the next moments.
-float mdlHome = uT - aDelay - uFlight;
-vLock = smoothstep(-0.06, 0.0, mdlHome) * exp(-max(mdlHome, 0.0) * 9.0);
-`;
-
-const FRAG_HEAD = /* glsl */ `
-uniform sampler2D uFaceMask;
-uniform float uFill;   // gold run into the engraving (0-1)
-uniform float uSeams;  // the seams' steady glow (0-1)
-uniform vec3 uGold;
-uniform float uDim;    // 1, or less while another medallion is picked
-varying vec2 vFaceUv;
-varying float vFace;
-varying float vSeam;
-varying float vLock;
-`;
-
-const FRAG_COLOR = /* glsl */ `
-#include <map_fragment>
-float mdlCut = texture2D(uFaceMask, vFaceUv).r * vFace;
-// The engraving is cut into the bronze: darker, until the gold fills it.
-diffuseColor.rgb *= mix(1.0, 0.32, mdlCut);
-`;
-
-const FRAG_EMISSIVE = /* glsl */ `
-#include <emissivemap_fragment>
-// Gold runs into the cut from the centre outward as it fills.
-float mdlR = length(vFaceUv - 0.5) * 2.0;
-float mdlRun = smoothstep(mdlR - 0.08, mdlR + 0.02, uFill * 1.12);
-totalEmissiveRadiance += uGold * (mdlCut * mdlRun * 2.4 + vSeam * (vLock * 3.2 + uSeams * 0.9) + vFace * vLock * 0.35);
-totalEmissiveRadiance *= uDim;
-diffuseColor.rgb *= uDim;
-`;
-
-/** Which medallion is picked changed: the page's words follow (ui/Jobs.tsx). An index into
- *  MEDALS (0 Augment, 1 8x, 2 iMerit), or -1 for none. */
+/** Which startup is lit changed: the page's list follows (ui/Jobs.tsx). Chronological
+ *  index (0 RavWolf … 4 now), or -1 for none. */
 function announce(i: number) {
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("v2:job", { detail: { i } }));
 }
 
+const smooth01 = (x: number) => {
+    const t = Math.min(1, Math.max(0, x));
+    return t * t * (3 - 2 * t);
+};
+
 export function createCareer(
     water: WaterUniforms,
-    envMap: THREE.Texture | null = null,
 ): BeatObject & { pointer(ray: THREE.Ray | null, strength: number): void; pick(ray: THREE.Ray): boolean; select(i: number | null): void } {
     const group = new THREE.Group();
     group.name = "career";
+    const bellGeo = bellGeometry();
+    const tentGeo = tentacleGeometry();
+    const armGeo = armGeometry();
+    const glow = glowTexture();
+    const seconds = AUTO[5];
 
-    type Live = {
-        holder: THREE.Group;
-        uniforms: { uT: { value: number }; uTime: { value: number }; uFlight: { value: number }; uFaceMask: { value: THREE.Texture }; uFill: { value: number }; uSeams: { value: number }; uGold: { value: THREE.Color }; uDim: { value: number } };
-        fx: JobFx;
-        /** 0-1: how picked it is (eased), its cinematic's presence, how far it has gone to
-         *  the shelf, and when its turn began. */
-        sel: number;
-        fxLevel: number;
-        shelf: number;
-        spun: number;
-        geo: THREE.BufferGeometry;
-        mat: THREE.MeshStandardMaterial;
-        tex: THREE.CanvasTexture;
-        tilt: THREE.Vector2;
-        want: THREE.Vector2;
-    };
-    const live: Live[] = MEDALS.map((m) => {
-        const geo = medalGeometry(m.r, m.seed);
-        const tex = faceTexture(m);
-        const uniforms = {
-            uT: { value: 0 },
+    const live = JELLIES.map((j) => {
+        const u = {
+            uR: { value: j.r },
+            uLen: { value: j.len },
+            uPulse: { value: 0 },
             uTime: { value: 0 },
-            uFlight: { value: FLIGHT },
-            uFaceMask: { value: tex as THREE.Texture },
-            uFill: { value: 0 },
-            uSeams: { value: 0 },
-            uGold: { value: GOLD.clone().multiplyScalar(1.4) },
-            uDim: { value: 1 },
+            uSeed: { value: j.seed },
+            uVel: { value: new THREE.Vector3() },
+            uColor: { value: new THREE.Color(j.color) },
+            uHot: { value: new THREE.Color(j.hot) },
+            uLevel: { value: 0 },
+            uWave: { value: -5 },
+            uWaveAmp: { value: 0 },
+            uGlow: { value: 0 },
+            uStageDensity: water.uStageDensity,
+            uStageAbsorb: water.uStageAbsorb,
         };
-        const mat = new THREE.MeshStandardMaterial({ color: "#8c6a3c", metalness: 0.92, roughness: 0.34, envMap, envMapIntensity: 0.65 });
-        mat.onBeforeCompile = (shader) => {
-            Object.assign(shader.uniforms, uniforms);
-            injectWaterFog(shader, water);
-            shader.vertexShader = shader.vertexShader
-                .replace("#include <common>", "#include <common>\n" + VERT_HEAD)
-                .replace("#include <beginnormal_vertex>", VERT_NORMAL)
-                .replace("#include <begin_vertex>", VERT_POS);
-            shader.fragmentShader = shader.fragmentShader
-                .replace("#include <common>", "#include <common>\n" + FRAG_HEAD)
-                .replace("#include <map_fragment>", FRAG_COLOR)
-                .replace("#include <emissivemap_fragment>", FRAG_EMISSIVE);
-        };
-        mat.customProgramCacheKey = () => "v2-medal";
-        const mesh = new THREE.Mesh(geo, mat);
-        // The debris reaches well past the finished disc; placed by the shader.
-        mesh.frustumCulled = false;
+        const mat = (vertexShader: string, fragmentShader: string, side: THREE.Side = THREE.FrontSide) =>
+            new THREE.ShaderMaterial({ uniforms: u, vertexShader, fragmentShader, side, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+        const bellMat = mat(BELL_VERT, BELL_FRAG, THREE.DoubleSide);
+        const tentMat = mat(TENT_VERT, TENT_FRAG);
+        const armMat = mat(ARM_VERT, ARM_FRAG, THREE.DoubleSide);
         const holder = new THREE.Group();
-        holder.position.set(...m.at);
-        holder.add(mesh);
-        const fx = [exchangeFx, supportFx, reviewFx][MEDALS.indexOf(m)](m.r);
-        holder.add(fx.group);
+        holder.position.set(...j.at);
+        const parts = [new THREE.Mesh(bellGeo, bellMat), new THREE.LineSegments(tentGeo, tentMat), new THREE.Mesh(armGeo, armMat)];
+        for (const p of parts) {
+            p.frustumCulled = false;
+            holder.add(p);
+        }
+        // A soft halo round the bell, for the light it gives the water.
+        const haloMat = new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(j.color), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+        const halo = new THREE.Sprite(haloMat);
+        halo.scale.setScalar(j.r * 4.2);
+        halo.position.y = j.r * 0.25;
+        holder.add(halo);
         group.add(holder);
-        return { holder, uniforms, geo, mat, tex, tilt: new THREE.Vector2(), want: new THREE.Vector2(), fx, sel: 0, fxLevel: 0, shelf: 0, spun: 0 };
+        return {
+            j,
+            u,
+            holder,
+            mats: [bellMat, tentMat, armMat],
+            haloMat,
+            swimY: 0,
+            vel: 0,
+            lit: 0,
+            off: new THREE.Vector3(),
+            want: new THREE.Vector3(),
+            world: new THREE.Vector3(),
+        };
     });
 
-    // Picking: one medallion at a time; picking it again puts it back.
-    let active = -1;
-    let pickedAt = 0;
-    let clockNow = 0;
-    let forged = false;
-    let shown = false; // the newest has shown itself once, unasked
-    const choose = (i: number | null) => {
-        const next = i === null || i === active ? -1 : i;
-        if (next === active) return;
-        active = next;
-        pickedAt = clockNow;
-        if (active >= 0) live[active].spun = clockNow;
-        announce(active);
-    };
-
-    // The pointer: the medallion under it turns a little toward it.
+    // The pointer: they drift aside from it.
     const ray = new THREE.Ray();
     let ptr = 0;
     let hasRay = false;
+    const closest = new THREE.Vector3();
+    const away = new THREE.Vector3();
     const inv = new THREE.Matrix4();
-    const local = new THREE.Ray();
-    const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-    const hit = new THREE.Vector3();
-    let last = -1;
 
-    const center = new THREE.Vector3();
+    // Which is lit: the arrival's sequence, or the visitor's pick, which wins.
+    let picked = -1;
+    let pickedAt = 0;
+    let nowT = 0;
+    let announced = -2;
+    let last = -1;
+    const choose = (i: number | null) => {
+        if (i === null) {
+            picked = -1;
+            return;
+        }
+        picked = i;
+        pickedAt = nowT;
+    };
+
+    const center = new THREE.Vector3(1.0, 0.4, -1.5);
+    const tmp = new THREE.Vector3();
     return {
         group,
         pick(r) {
-            if (!forged) return false;
             let best = -1;
             let bestD = Infinity;
             live.forEach((m, i) => {
-                m.holder.updateWorldMatrix(true, false);
-                local.copy(r).applyMatrix4(inv.copy(m.holder.matrixWorld).invert());
-                if (!local.intersectPlane(plane, hit)) return;
-                if (Math.hypot(hit.x, hit.y) > MEDALS[i].r * 1.15) return;
-                const d = local.origin.distanceTo(hit);
-                if (d < bestD) {
-                    bestD = d;
-                    best = i;
+                if (m.u.uLevel.value < 0.5) return;
+                // The bell, and the reach of its tentacles below it.
+                for (const [dy, rr] of [
+                    [0.2, 1.7],
+                    [-m.j.len * 0.45, 1.3],
+                ] as const) {
+                    tmp.set(0, dy, 0);
+                    m.holder.localToWorld(tmp);
+                    const d = r.distanceSqToPoint(tmp);
+                    const reach = m.j.r * rr;
+                    if (d < reach * reach) {
+                        const along = tmp.sub(r.origin).dot(r.direction);
+                        if (along < bestD) {
+                            bestD = along;
+                            best = i;
+                        }
+                    }
                 }
             });
             if (best < 0) return false;
@@ -442,7 +412,7 @@ export function createCareer(
             return true;
         },
         select(i) {
-            if (forged) choose(i);
+            choose(i);
         },
         pointer(r, strength) {
             hasRay = !!r && strength > 0;
@@ -452,87 +422,103 @@ export function createCareer(
         update(progress, time) {
             const dt = last < 0 ? 0 : Math.min(0.1, Math.max(0, time - last));
             last = time;
+            nowT = time;
             const t = clock(progress);
-            clockNow = time;
-            // Forged once the last medallion's gold has run in; scrolling back before that
-            // puts any pick away.
-            const wasForged = forged;
-            forged = t >= CAREER.forge[2][1] + CAREER.fill * 0.6;
-            if (!forged && active >= 0) choose(null);
-            if (forged && !wasForged) pickedAt = time;
-            // The newest shows what it is once by itself, if nothing has been picked.
-            if (forged && !shown && active < 0 && time - pickedAt > 0.8) {
-                shown = true;
-                choose(MEDALS.length - 1);
+
+            // Scrolled away (or back to the start of the change): the pick is put away, so
+            // the sequence plays again next time.
+            if (t < 0.04) picked = -1;
+            let seq = -1;
+            for (let i = 0; i < CAREER.glow.length; i++) if (t >= CAREER.glow[i]) seq = i;
+            const shown = picked >= 0 ? picked : seq;
+            if (shown !== announced) {
+                announced = shown;
+                announce(shown);
             }
+            const settled = t >= CAREER.glow[CAREER.glow.length - 1];
+
+            group.updateWorldMatrix(true, false);
             live.forEach((m, i) => {
-                const [a, b] = CAREER.forge[i];
-                // Its own clock through its forging (even in time: each shard's flight is
-                // eased in the shader); then the gold fills, then the seams settle.
-                m.uniforms.uT.value = Math.min(1.05, Math.max(0, (t - a) / (b - a)));
-                m.uniforms.uTime.value = time;
-                const fill = ease(b - 0.02, b + CAREER.fill, t);
-                const now = i === MEDALS.length - 1 ? 0.78 + 0.22 * Math.sin(time * 1.8) : 1;
-                m.uniforms.uFill.value = fill * now;
-                m.uniforms.uSeams.value = fill * (0.55 + 0.45 * now) + 0.6 * bell(t, b - 0.02, b, b + 0.01, b + 0.12);
-                // It turns in the current, and toward the pointer when it's over it.
-                m.want.set(0, 0);
-                if (hasRay && ptr > 0) {
-                    m.holder.updateWorldMatrix(true, false);
-                    local.copy(ray).applyMatrix4(inv.copy(m.holder.matrixWorld).invert());
-                    if (local.intersectPlane(plane, hit)) {
-                        const R = MEDALS[i].r;
-                        const near = Math.max(0, 1 - Math.hypot(hit.x, hit.y) / (R * 1.6));
-                        m.want.set(THREE.MathUtils.clamp(hit.x / R, -1, 1), THREE.MathUtils.clamp(hit.y / R, -1, 1)).multiplyScalar(near * ptr);
+                const { j, u } = m;
+                // Rising into the light, oldest first.
+                const up = ease(CAREER.rise[i][0], CAREER.rise[i][1], t);
+                u.uLevel.value = up;
+                u.uTime.value = time;
+
+                // The stroke: a quick squeeze (a quarter of it), a long glide; the bell
+                // lifts on the squeeze and sinks a little through the glide.
+                const ph = (((time / j.period + j.phase) % 1) + 1) % 1;
+                const squeeze = ph < 0.25 ? smooth01(ph / 0.25) : 1 - smooth01((ph - 0.25) / 0.75);
+                u.uPulse.value = squeeze;
+                const swimY = j.r * 0.45 * (smooth01(ph / 0.45) - ph);
+                const v = dt > 0 ? (swimY - m.swimY) / dt : 0;
+                m.swimY = swimY;
+                // Wrapping round the stroke is a jump, not a speed.
+                if (Math.abs(v) < 4) m.vel += (v - m.vel) * (1 - Math.exp(-dt * 6));
+
+                // Shy of the pointer: if it passes near, drift aside.
+                m.want.set(0, 0, 0);
+                if (hasRay && up > 0.5) {
+                    m.holder.getWorldPosition(m.world);
+                    ray.closestPointToPoint(m.world, closest);
+                    away.copy(m.world).sub(closest);
+                    const d = away.length();
+                    const R = 2.4 * j.r + 0.6;
+                    if (d < R && d > 1e-4) {
+                        const push = (1 - d / R) * ptr;
+                        // Into the jelly's own space (its group's, near enough).
+                        inv.copy(group.matrixWorld).invert();
+                        away.transformDirection(inv).multiplyScalar(push * 0.9);
+                        m.want.copy(away);
                     }
                 }
-                m.tilt.lerp(m.want, 1 - Math.exp(-dt * 3));
-                // Picked: it comes forward and turns once round; the others step back and dim.
-                m.sel += ((active === i ? 1 : 0) - m.sel) * (1 - Math.exp(-dt * 3.2));
-                // Its cinematic comes in with it, and goes at once when another is picked.
-                const fxWant = active === i ? 1 : 0;
-                m.fxLevel += (fxWant - m.fxLevel) * (1 - Math.exp(-dt * (fxWant > m.fxLevel ? 3 : 10)));
-                const dim = active >= 0 && active !== i ? 0.45 : 1;
-                m.uniforms.uDim.value += (dim - m.uniforms.uDim.value) * (1 - Math.exp(-dt * 4));
-                const turnT = active === i ? Math.min(1, (time - m.spun) / 1.25) : 1;
-                const turn = active === i ? Math.PI * 2 * (1 - Math.pow(1 - turnT, 3)) : 0;
-                // Idle, a breath of gold runs round the seams, one medallion after another.
-                if (forged && active < 0) m.uniforms.uSeams.value += 0.5 * Math.max(0, Math.sin(time * 1.4 - i * 1.1)) ** 6;
-                const calm = 1 - m.sel;
-                m.holder.rotation.y = Math.sin(time * 0.29 + i * 1.7) * 0.16 * calm + m.tilt.x * 0.32 + turn;
-                m.holder.rotation.x = Math.sin(time * 0.23 + i * 2.3) * 0.07 * calm - m.tilt.y * 0.28;
-                // Picked, it glides to the stage (on an eased, arcing path, turning on the
-                // way); the other two glide up to the shelf, small and dim, and back again
-                // when nothing is picked.
-                const k = m.sel * m.sel * (3 - 2 * m.sel);
-                const away = active >= 0 && active !== i ? 1 : 0;
-                m.shelf += (away - m.shelf) * (1 - Math.exp(-dt * 3.2));
-                const q = m.shelf * m.shelf * (3 - 2 * m.shelf);
-                const slot = active < 0 ? 0 : [0, 1, 2].filter((j) => j !== active).indexOf(i);
-                const sh = SHELF[Math.max(0, slot)];
-                const base = MEDALS[i].at;
-                const bob = Math.sin(time * 0.41 + i) * 0.04;
+                m.off.lerp(m.want, 1 - Math.exp(-dt * 2.2));
+
+                const drift = Math.sin(time * 0.13 + j.seed) * 0.22;
                 m.holder.position.set(
-                    base[0] + (STAGE[0] - base[0]) * k + (sh[0] - base[0]) * q,
-                    base[1] + (STAGE[1] - base[1]) * k + (sh[1] - base[1]) * q + bob + Math.sin(Math.PI * k) * 0.25,
-                    base[2] + (STAGE[2] - base[2]) * k + (sh[2] - base[2]) * q,
+                    j.at[0] + drift + m.off.x,
+                    j.at[1] - 3.4 * (1 - up) + swimY + m.off.y,
+                    j.at[2] + Math.cos(time * 0.11 + j.seed) * 0.18 + m.off.z,
                 );
-                m.holder.scale.setScalar(1 - 0.5 * q);
-                m.fx.update(m.fxLevel, active === i ? time - pickedAt : 99, time);
+                m.holder.rotation.z = Math.sin(time * 0.3 + j.seed) * 0.12 - m.off.x * 0.25;
+                m.holder.rotation.x = Math.cos(time * 0.27 + j.seed) * 0.09 + m.off.z * 0.25;
+                // The tentacles trail the lift (and the rise in).
+                u.uVel.value.set(0, m.vel + (1 - up) * 1.2, 0);
+
+                // Its light: the run down it (the sequence's or the pick's), a slow twinkle
+                // otherwise, and a steadier glow while it's the one lit.
+                let since = -1;
+                let amp = 1;
+                if (picked === i) since = time - pickedAt;
+                else if (picked < 0 && t >= CAREER.glow[i]) since = (t - CAREER.glow[i]) * seconds;
+                if (since < 0 || since > RUN + 0.3) {
+                    // Idle: each its own rhythm, once all have shown.
+                    const P = 6.5 + i * 1.7;
+                    since = settled ? (time + j.seed * 3.1) % P : -1;
+                    amp = 0.45;
+                }
+                if (since >= 0 && since <= RUN + 0.3) {
+                    u.uWave.value = WAVE_FROM + ((WAVE_TO - WAVE_FROM) * since) / RUN;
+                    u.uWaveAmp.value = amp;
+                } else u.uWaveAmp.value = 0;
+                const litWant = shown === i ? 1 : 0;
+                m.lit += (litWant - m.lit) * (1 - Math.exp(-dt * 3));
+                u.uGlow.value = 0.18 + 0.82 * m.lit;
+                const onBell = u.uWaveAmp.value * Math.exp(-Math.pow((0.15 - u.uWave.value) / 0.25, 2));
+                m.haloMat.color.set(j.color).multiplyScalar(up * (0.1 + 0.2 * m.lit + 0.32 * onBell + 0.06 * squeeze));
             });
-            // The scene's warm-up draws everything once at time 0: the cinematics too, so the
-            // first pick never waits on its shaders.
-            if (time === 0) for (const m of live) m.fx.group.visible = true;
         },
         focus(out) {
-            return live[1].holder.getWorldPosition(out ?? center);
+            return group.localToWorld((out ?? tmp).copy(center));
         },
         dispose() {
+            bellGeo.dispose();
+            tentGeo.dispose();
+            armGeo.dispose();
+            glow.dispose();
             for (const m of live) {
-                m.fx.dispose();
-                m.geo.dispose();
-                m.mat.dispose();
-                m.tex.dispose();
+                for (const mm of m.mats) mm.dispose();
+                m.haloMat.dispose();
             }
         },
     };

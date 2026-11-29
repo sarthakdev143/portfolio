@@ -55,7 +55,7 @@ export const PRIVACY = {
 /** The opening's line and proof (the terminal's `about` prints them too). */
 export const OPENING_COPY = {
     headline: { lines: ["I build AI systems that"], accent: "run themselves", end: "." },
-    proof: ["Full-stack & AI engineer.", "Four startups in, still shipping."],
+    proof: ["Full-stack & AI engineer.", "Five startups in, still shipping."],
 } as const;
 
 // ── The record ────────────────────────────────────────────────────────────────

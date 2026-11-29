@@ -105,9 +105,10 @@ export const EXPERIENCE_INTRO = {
 } as const;
 
 export const JOBS: Job[] = [
+    { role: "Engineer", company: "Confidential", period: "Now", line: "Building for Cisco, through a startup I can't name yet." },
     { role: "AI Quality Analyst (GenAI)", company: "iMerit", period: "Sep 2026 – now", line: "Evaluating AI customer-support conversations for a Fortune 5 client: accuracy, safety and tone." },
     { role: "Software Engineer (contract)", company: "8x", period: "Oct – Nov 2026", line: "Owned the customer support platform: chat widget, help center and AI-drafted replies." },
-    { role: "Founding Engineer", company: "Augment Infotech", period: "Apr – Sep 2026", line: "Shipped for seven enterprise clients, including a real-time ad exchange and AI tools inside Outlook." },
+    { role: "Founding Engineer", company: "Augment Infotech", period: "Apr – Sep 2026", line: "Shipped for seven enterprise clients, Samsung SDS among them: live Korean–English translation inside Outlook, and a real-time ad exchange." },
     { role: "Frontend Developer Intern", company: "RavWolf", period: "Oct 2025 – Mar 2026", line: "Built the React interface and wired the Python APIs for an early-stage AI product." },
 ];
 

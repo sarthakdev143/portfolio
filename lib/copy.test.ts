@@ -41,7 +41,7 @@ describe("OPENING_COPY", () => {
     });
 
     it("carries the verbatim proof line, and keeps the 8x number out of the opening", () => {
-        expect(OPENING_COPY.proof).toEqual(["Full-stack & AI engineer.", "Four startups in, still shipping."]);
+        expect(OPENING_COPY.proof).toEqual(["Full-stack & AI engineer.", "Five startups in, still shipping."]);
         expect(JSON.stringify(OPENING_COPY)).not.toMatch(/273/);
     });
 });

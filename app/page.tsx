@@ -128,7 +128,7 @@ export default function Home() {
                 <section id="experience" className="v2-beat" data-beat="5" data-hold="0.04" data-play="" aria-labelledby="b7x">
                     <div className="v2-layer v2-layer-7x" data-state="out" data-dir="down">
                         <Label n="06">— Experience</Label>
-                        <Statement id="b7x" as="h2" lead="Where I've worked." line="iMerit, 8x and Augment Infotech." />
+                        <Statement id="b7x" as="h2" lead="Five startups." line="Built for Samsung and Cisco." />
                         <Jobs />
                     </div>
                 </section>

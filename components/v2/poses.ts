@@ -48,7 +48,7 @@ export const HOLDS: number[] = [0.3, 0.5, 0.55, 0.5, 0.5, 0.5, 0.5, 0.45];
  *  no faster than it did. The reel's card is whole by about 3.6 s (a visitor may move on
  *  after 1.9), then its picture develops and its playback line plays to the end. The
  *  arena's twelve join a beat apart, then the ring ignites under the trident's strike. */
-export const AUTO = [0, 4.3, 5.6, 7.0, 6.4, 6.4, 6.2, 3.8];
+export const AUTO = [0, 4.3, 5.6, 7.0, 6.4, 7.2, 6.2, 3.8];
 
 type V3 = [number, number, number];
 type Shot = { cam: V3; look: V3; pos: V3; roll: number };
@@ -369,16 +369,15 @@ export function actAt(k: number, t: number, out: Act): Act {
         out.glow = 0.8 * gather * (1 - drive) + 2.2 * flash;
         out.lamp = 8 * gather * (1 - drive) + 34 * flash;
     } else if (k === 5) {
-        // Where I've worked: it watches the medallions forge, its gold answering each as
-        // the last shard locks, and leans a touch toward the newest as it fills.
-        const [f0, f1, f2] = CAREER.forge.map((w) => w[1]);
-        const answer = bell(t, f0 - 0.03, f0 + 0.01, f0 + 0.02, f0 + 0.14) + bell(t, f1 - 0.03, f1 + 0.01, f1 + 0.02, f1 + 0.14) + bell(t, f2 - 0.03, f2 + 0.01, f2 + 0.03, f2 + 0.2);
-        const lean = bell(t, f2 - 0.2, f2, f2 + 0.06, 0.99);
+        // Where I've worked: it watches the jellyfish rise, and its gold answers the last
+        // one's light (now), leaning toward it a little.
+        const g = CAREER.glow[CAREER.glow.length - 1];
+        const answer = bell(t, g - 0.01, g + 0.04, g + 0.06, g + 0.17);
         out.hinge = -2;
-        out.lean = 0.05 * lean;
+        out.lean = 0.05 * rise(g - 0.1, 0.99, t);
         out.y = 0.06 * rise(0.02, 0.3, t) * (1 - rise(0.88, 1, t));
-        out.glow = 0.4 * rise(0.02, 0.3, t) + 1.2 * answer;
-        out.lamp = 5 * rise(0.02, 0.3, t) + 18 * answer;
+        out.glow = 0.4 * rise(0.02, 0.3, t) + 1.1 * answer;
+        out.lamp = 5 * rise(0.02, 0.3, t) + 16 * answer;
     } else if (k === 6) {
         // Proof: a breath in, then it bows its head toward the rock (away from the camera)
         // and lowers it down the names as they light, so its lamp passes over them; as the

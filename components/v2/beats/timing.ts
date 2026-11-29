@@ -110,16 +110,18 @@ export const WARD = {
     flee: [0.74, 0.96] as const,
 };
 
-/** The Experience beat: three medallions forge in turn, oldest first, each over its own
- *  window (its shards spiral home), overlapping the next; then gold runs into its
- *  engraving over `fill`. */
+/** The Experience beat: five jellyfish rise into the light, oldest first, each over its
+ *  own window, overlapping; then a wave of light runs down each in turn (`glow`, when it
+ *  sets off), the page's row for it lighting with it; the last is now. */
 export const CAREER = {
-    forge: [
-        [0.02, 0.36],
-        [0.2, 0.54],
-        [0.38, 0.72],
+    rise: [
+        [0.0, 0.4],
+        [0.05, 0.45],
+        [0.1, 0.5],
+        [0.15, 0.55],
+        [0.2, 0.6],
     ] as const,
-    fill: 0.08,
+    glow: [0.42, 0.52, 0.62, 0.72, 0.83] as const,
 };
 
 /** Beat 8, Proof: name k's gold runs from t0 + k * step, for dur (each eased: it pours in
