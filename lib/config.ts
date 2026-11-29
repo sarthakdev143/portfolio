@@ -341,6 +341,23 @@ export const PROJECTS: Project[] = [
 // lives here rather than in PROJECTS: the work index must not gain a card.
 // The chain is the delivery pipeline I ran there — a planner briefs coding agents
 // in isolated worktrees, and every merge passes three gates.
+/** Unkneel's case study (it isn't one of PROJECTS): one turn of its netcode. Your input is
+ *  predicted in the browser, the 60 Hz server steps it and checks hits against the rewound
+ *  past, a snapshot goes back 30 times a second, and the browser corrects any drift
+ *  (unkneel: client/src/game/prediction.js, shared/constants.js, server/history.js,
+ *  server/snapshot.js). */
+export const UNKNEEL_DIAGRAM: Diagram = {
+    kind: "loop",
+    caption: "server decides · 60 Hz · up to 12 players",
+    nodes: [
+        { label: "INPUT", sub: "predicted" },
+        { label: "SERVER", sub: "60 Hz tick" },
+        { label: "HIT CHECK", sub: "rewound" },
+        { label: "SNAPSHOT", sub: "30 a second" },
+        { label: "RECONCILE", sub: "fixes drift" },
+    ],
+};
+
 export const EIGHTX_DIAGRAM: Diagram = {
     kind: "graph",
     caption: "planner → worktree → three gates → merge",

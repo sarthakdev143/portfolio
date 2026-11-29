@@ -10,7 +10,7 @@ export const ROLES: readonly { id: Role; label: string }[] = [
     { id: "explorer", label: "Just exploring" },
 ];
 
-/** The four case studies: 8x (an experience entry) and the three flagship projects. */
-export type FlagshipId = "8x" | "downbeat" | "oss-scout" | "doomscroller";
+/** The case studies: 8x (an experience entry), the three flagship projects, and Unkneel. */
+export type FlagshipId = "8x" | "downbeat" | "oss-scout" | "doomscroller" | "unkneel";
 
-export const FLAGSHIP_IDS: readonly FlagshipId[] = ["oss-scout", "doomscroller", "downbeat", "8x"];
+export const FLAGSHIP_IDS: readonly FlagshipId[] = ["oss-scout", "doomscroller", "unkneel", "downbeat", "8x"];

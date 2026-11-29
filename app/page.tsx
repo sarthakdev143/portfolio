@@ -125,7 +125,7 @@ export default function Home() {
                         </p>
                     </div>
                 </section>
-                <section id="unkneel" className="v2-beat" data-beat="4" data-hold="0.04" data-href="https://unkneel.pages.dev" data-hit="Play Unkneel (opens a new tab)" aria-labelledby="b5">
+                <section id="unkneel" className="v2-beat" data-beat="4" data-hold="0.04" data-href="/work/unkneel" data-hit="Open the Unkneel case study" aria-labelledby="b5">
                     <div className="v2-layer" data-state="out" data-dir="down">
                         <Label n="05">— Browser game · up to 12 players</Label>
                         <Statement id="b5" as="h2" lead="Unkneel." line="A 12-player shooter you join from a link." />
@@ -133,6 +133,9 @@ export default function Home() {
                             <a className="v2-mono v2-link v2-go" href="https://unkneel.pages.dev" target="_blank" rel="noopener noreferrer">
                                 <span className="v2-u">Play it</span> <Arrow d="ne" />
                             </a>
+                            <PageLink className="v2-mono v2-link v2-go" href="/work/unkneel">
+                                <span className="v2-u">Case study</span> <Arrow d="e" />
+                            </PageLink>
                         </p>
                     </div>
                 </section>

@@ -4,7 +4,7 @@
 // a link someone shares) lands on, so they say plainly what each thing is and go one
 // level deeper. Every claim here comes from the verified facts behind the site copy:
 // no new numbers, dates or outcomes. Voice: Sarthak's, first person, as on the site.
-import { EIGHTX_DIAGRAM, EXPERIENCE_DATA, PROJECTS } from "./config";
+import { EIGHTX_DIAGRAM, EXPERIENCE_DATA, PROJECTS, UNKNEEL_DIAGRAM } from "./config";
 import { DOOMSCROLLER, DOOMSCROLLER_CTA } from "./dive";
 import { MERGED, MERGED_COUNT } from "./merged";
 import type { FlagshipId } from "./roles";
@@ -146,6 +146,58 @@ export const CASE_STUDIES: CaseStudy[] = [
         card: { line1: "DOOMSCROLLER:", line2: "videos into Shorts.", proof: "Shorts, Reels, TikTok. API and MCP." },
     },
     {
+        // Facts from the unkneel repo (main, 2026-11-29): shared/constants.js (12 players, 60 Hz,
+        // 300 ms lag compensation, the five modes), shared/maps/index.js (three selectable maps),
+        // shared/weapons.js (eight guns), server/downs.js (Rise), README.md (hosting, no sign-up);
+        // 2,700+ tests from its CI run on main.
+        slug: "unkneel",
+        name: "Unkneel",
+        seoTitle: "Unkneel: Multiplayer Browser Shooter · Sarthak Parulekar",
+        description:
+            "Unkneel is a multiplayer shooter that runs in the browser. Share a link and up to 12 players are in one match in seconds, on a server that runs at 60 Hz.",
+        kicker: "Case study · Personal project · Browser game",
+        headline: "Unkneel: a 12-player shooter you *join from a link.*",
+        lede: "Unkneel is a multiplayer first-person shooter that runs in the browser. One player creates a room and shares the link, and up to 12 players are in the same match a few seconds later: no download, no install. Bots can fill the empty seats, and they step aside when a friend joins.",
+        facts: [
+            { label: "What", value: "A browser shooter with its own game server" },
+            { label: "Players", value: "Up to 12 a room, bots included" },
+            { label: "Game", value: "3 maps, 8 guns and 5 modes" },
+            { label: "Code", value: "Public on GitHub" },
+        ],
+        sections: [
+            {
+                heading: "Rise: down, not out",
+                paragraphs: [
+                    "Rise is the game's own mode, and the one the Play button starts. A fatal body shot drops you to your knees with your sidearm instead of killing you. Take down an enemy from there and you're back on your feet.",
+                    "The other four modes are Team Deathmatch, Free-For-All, Gun Game and Kill Confirmed.",
+                ],
+            },
+            {
+                heading: "The server decides",
+                paragraphs: [
+                    "The server runs every match 60 times a second and decides every hit; the browser never does. Your browser runs the same simulation, so your own moves never wait for the server, and hits are judged where you saw the target, up to 300 ms back.",
+                ],
+            },
+            {
+                heading: "Host it yourself",
+                list: {
+                    items: [
+                        "One command builds the game and starts the server",
+                        "Runs on a home PC through a tunnel, on a small VPS or in Docker",
+                        "No sign-up: the server keeps each guest's progress",
+                        "2,700+ automated tests",
+                    ],
+                },
+            },
+        ],
+        stack: ["JavaScript", "three.js", "WebGL 2", "Node.js", "WebSockets", "SQLite", "Vite"],
+        links: [
+            { href: "https://unkneel.pages.dev", label: "Play it" },
+            { href: "https://github.com/sarthakdev143-lite/unkneel", label: "Read the source" },
+        ],
+        card: { line1: "UNKNEEL: A SHOOTER", line2: "you join by link.", proof: "Up to 12 players. A 60 Hz server. No install." },
+    },
+    {
         slug: "downbeat",
         name: "Downbeat",
         seoTitle: "Downbeat: In-Browser Music Video Editor · Sarthak Parulekar",
@@ -267,7 +319,9 @@ export function caseStudyFor(slug: string): CaseStudy | undefined {
 
 /** The 2D schematic that stands as a case study's still frame. */
 export function diagramFor(slug: string): Diagram {
-    return slug === "8x" ? EIGHTX_DIAGRAM : project(slug).diagram;
+    if (slug === "8x") return EIGHTX_DIAGRAM;
+    if (slug === "unkneel") return UNKNEEL_DIAGRAM;
+    return project(slug).diagram;
 }
 
 /** The case study after this one, wrapping round, for the "next" link. */

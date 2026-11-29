@@ -100,6 +100,7 @@ function projectNode(p: (typeof FEATURED)[number]) {
         ...(page ? { url: absolute(page) } : source ? { url: source } : {}),
     };
     if (p.id === "unkneel") return { "@type": "VideoGame", ...base, gamePlatform: "Web browser", playMode: "MultiPlayer", applicationCategory: "Game" };
+    if (p.id === "doomscroller") return { "@type": "WebApplication", ...base, applicationCategory: "MultimediaApplication", operatingSystem: "Web browser" };
     return { "@type": "SoftwareSourceCode", ...base, ...(source ? { codeRepository: source } : {}), programmingLanguage: p.tech[0] };
 }
 
@@ -153,6 +154,9 @@ export function serializeJsonLd(data: unknown): string {
  *  app, and the open-source projects their repositories. */
 function aboutOf(c: CaseStudy) {
     if (c.slug === "8x") return { "@type": "Organization", name: "8x" };
+    if (c.slug === "unkneel") {
+        return { "@type": "VideoGame", name: c.name, url: c.links[0]?.href, gamePlatform: "Web browser", playMode: "MultiPlayer" };
+    }
     const link = c.links[0]?.href;
     if (link && !link.includes("github.com")) {
         return { "@type": "WebApplication", name: c.name, url: link, applicationCategory: "MultimediaApplication", operatingSystem: "Web browser" };

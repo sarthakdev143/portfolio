@@ -1,7 +1,7 @@
 # Renders the link-preview cards' backgrounds from the live site (scripts/qa/frames.mjs:
 # each beat of the dive, no words, 1200x630 at 2x) and commits them to public/og/ on the
-# branch it was run on. Run it by hand after the dive's look changes: Actions → Preview
-# frames → Run workflow.
+# branch it was run on; with "covers", also those case studies' full-screen covers.
+# Run it by hand after the dive's look changes: Actions → Preview frames → Run workflow.
 name: Preview frames
 
 on:
@@ -11,6 +11,10 @@ on:
         description: The site to capture
         default: https://sarthakdev.vercel.app
         required: true
+      covers:
+        description: 'Also render case-study covers, as beat:slug pairs (e.g. "4:unkneel")'
+        default: ""
+        required: false
 
 permissions:
   contents: write
@@ -31,16 +35,18 @@ jobs:
       - name: Tools
         run: |
           mkdir -p "$RUNNER_TEMP/qa" && cp scripts/qa/frames.mjs "$RUNNER_TEMP/qa/"
-          cd "$RUNNER_TEMP/qa" && npm init -y >/dev/null && npm i --no-audit --no-fund playwright-core@1
+          cd "$RUNNER_TEMP/qa" && npm init -y >/dev/null && npm i --no-audit --no-fund playwright-core@1 sharp@0
       - name: Capture each beat
-        run: cd "$RUNNER_TEMP/qa" && BASE_URL="${{ inputs.url }}" OUT="$GITHUB_WORKSPACE/public/og" node frames.mjs
+        run: cd "$RUNNER_TEMP/qa" && BASE_URL="${{ inputs.url }}" COVERS="${{ inputs.covers }}" OUT="$GITHUB_WORKSPACE/public/og" WORK_DIR="$GITHUB_WORKSPACE/public/work" node frames.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: og-frames
-          path: public/og
+          path: |
+            public/og
+            public/work/*-cover.webp
       - name: Commit them
         run: |
-          git add public/og
+          git add public/og public/work
           if git diff --cached --quiet; then echo "No change."; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

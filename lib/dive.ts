@@ -87,9 +87,12 @@ export const FEATURED: Featured[] = [
         name: "Unkneel",
         kind: "Browser game",
         what: "A multiplayer shooter that runs in your browser. Share a link and up to 12 players are in the same match in seconds: no download, no install.",
-        problem: "Its own twist, Rise mode: a fatal hit drops you to your knees with a sidearm instead of killing you. Win that duel and you're back on your feet.",
-        proof: ["4 maps · 8 guns · 5 modes", "Up to 12 players", "Server-authoritative, 60 Hz"],
-        links: [{ label: "Play it", href: "https://unkneel.pages.dev" }],
+        problem: "Its own twist, Rise mode: a fatal body shot drops you to your knees with your sidearm instead of killing you. Take down an enemy from there and you're back on your feet.",
+        proof: ["3 maps · 8 guns · 5 modes", "Up to 12 players", "Server-authoritative, 60 Hz"],
+        links: [
+            { label: "Play it", href: "https://unkneel.pages.dev" },
+            { label: "Case study", href: "/work/unkneel" },
+        ],
         tech: ["three.js", "Node.js", "WebSockets", "SQLite"],
     },
 ];
