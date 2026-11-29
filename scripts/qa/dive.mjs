@@ -1,0 +1,98 @@
+// scripts/qa/dive.mjs (run by .github/workflows/qa.yml)
+// Walks the dive one beat at a time on a desktop and a phone viewport and screenshots each
+// beat once its change has played; records console errors; checks every link on the home
+// page, /about and the case studies. Writes screenshots and qa.json to $OUT and a summary
+// to the job's page. Exits non-zero only if the page errors or a link is broken.
+import fs from "node:fs";
+import path from "node:path";
+import { chromium } from "playwright-core";
+
+const BASE = (process.env.BASE_URL || "https://sarthakdev.vercel.app").replace(/\/$/, "");
+const OUT = process.env.OUT || "qa-out";
+fs.mkdirSync(OUT, { recursive: true });
+const report = { base: BASE, errors: [], beats: {}, links: { checked: 0, broken: [] } };
+
+const browser = await chromium.launch({
+    channel: "chrome",
+    headless: true,
+    // No GPU on the runner: WebGL through SwiftShader (slow, but it draws).
+    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+});
+
+async function dive(name, viewport, mobile) {
+    const ctx = await browser.newContext({ viewport, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile });
+    const page = await ctx.newPage();
+    page.on("pageerror", (e) => report.errors.push(`${name} pageerror: ${e.message.slice(0, 240)}`));
+    page.on("console", (m) => {
+        if (m.type() === "error") report.errors.push(`${name} console: ${m.text().slice(0, 240)}`);
+    });
+    // Never send the contact form or the visitor log.
+    await page.route(/formspree|\/api\/checkin/, (r) => r.abort());
+    await page.goto(`${BASE}/`, { waitUntil: "load", timeout: 90000 });
+    await page.evaluate(() => sessionStorage.setItem("v2-film", "1")); // past the opening film
+    await page.reload({ waitUntil: "load" });
+    await page.waitForFunction(() => document.documentElement.dataset.v2 === "live", null, { timeout: 240000 });
+    await page.waitForTimeout(4000);
+    const tops = await page.evaluate(() => [...document.querySelectorAll(".v2-beat")].map((s) => s.offsetTop));
+    const shots = [];
+    for (let k = 0; k < tops.length; k++) {
+        if (k > 0) {
+            // One beat on: a wheel notch on desktop, the next section on a phone.
+            if (mobile) await page.evaluate((y) => window.scrollTo(0, y + 10), tops[k]);
+            else {
+                await page.mouse.move(viewport.width / 2, viewport.height - 80);
+                await page.mouse.wheel(0, 100);
+            }
+            await page.waitForTimeout(9000); // the move, and the beat's change (slow without a GPU)
+        }
+        const file = `${name}-${k}.jpg`;
+        await page.screenshot({ path: path.join(OUT, file), type: "jpeg", quality: 82 });
+        const words = await page.evaluate((k) => document.querySelectorAll(".v2-layer")[k]?.getAttribute("data-state"), k);
+        shots.push({ beat: k, file, words });
+    }
+    report.beats[name] = shots;
+    await ctx.close();
+}
+
+await dive("desktop", { width: 1280, height: 720 }, false);
+await dive("phone", { width: 390, height: 844 }, true);
+
+// Links: every href on the pages, once each.
+const pages = ["/", "/about", "/work/oss-scout", "/work/doomscroller"];
+const hrefs = new Set();
+{
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    for (const p of pages) {
+        await page.goto(`${BASE}${p}`, { waitUntil: "domcontentloaded", timeout: 90000 });
+        for (const h of await page.$$eval("a[href]", (as) => as.map((a) => a.href))) hrefs.add(h);
+    }
+    await ctx.close();
+}
+await browser.close();
+for (const h of hrefs) {
+    if (!/^https?:/.test(h) || h.includes("#") && new URL(h).origin === new URL(BASE).origin && new URL(h).pathname === "/") continue;
+    let status = 0;
+    try {
+        const r = await fetch(h, { redirect: "follow", headers: { "User-Agent": "Mozilla/5.0 (portfolio QA)" } });
+        status = r.status;
+    } catch {
+        status = -1;
+    }
+    report.links.checked++;
+    // LinkedIn answers bots with 999; that's not a broken link.
+    if ((status < 200 || status >= 400) && !(status === 999 && h.includes("linkedin.com"))) report.links.broken.push({ href: h, status });
+}
+
+fs.writeFileSync(path.join(OUT, "qa.json"), JSON.stringify(report, null, 2));
+const summary = [
+    `## QA · ${BASE}`,
+    "",
+    `- Console / page errors: **${report.errors.length}**${report.errors.length ? "\n" + report.errors.map((e) => `  - ${e}`).join("\n") : ""}`,
+    `- Links checked: ${report.links.checked}, broken: **${report.links.broken.length}**${report.links.broken.map((b) => `\n  - ${b.status} ${b.href}`).join("")}`,
+    `- Beats captured: desktop ${report.beats.desktop?.length ?? 0}, phone ${report.beats.phone?.length ?? 0} (screenshots in the \`qa\` artifact)`,
+    "",
+];
+if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary.join("\n"));
+console.log(summary.join("\n"));
+process.exit(report.errors.length || report.links.broken.length ? 1 : 0);

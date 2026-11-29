@@ -1,0 +1,57 @@
+# Looks at the live site the way a visitor would, on GitHub's machines: every beat of the
+# dive on desktop and on a phone (screenshots), any console errors, every link on the
+# pages, and Lighthouse for the home page and /about. Runs after each production deploy
+# (Vercel reports it to GitHub), or by hand for any URL (Actions → QA → Run workflow).
+# Preview deploys sit behind Vercel's login, so they're checked by hand only if public.
+# The runners have no GPU (WebGL is software), so judge looks here, not frame times.
+name: QA
+
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: The site to check
+        default: https://sarthakdev.vercel.app
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa
+  cancel-in-progress: true
+
+jobs:
+  qa:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BASE_URL: ${{ inputs.url || 'https://sarthakdev.vercel.app' }}
+      OUT: ${{ github.workspace }}/qa-out
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tools (Playwright's driver and Lighthouse; the runner's own Chrome)
+        run: |
+          mkdir -p "$RUNNER_TEMP/qa" "$OUT"
+          cp scripts/qa/*.mjs "$RUNNER_TEMP/qa/"
+          cd "$RUNNER_TEMP/qa"
+          npm init -y >/dev/null
+          npm i --no-audit --no-fund playwright-core@1 lighthouse@12
+      - name: The dive, beat by beat; errors; links
+        run: cd "$RUNNER_TEMP/qa" && node dive.mjs
+      - name: Lighthouse
+        if: always()
+        run: cd "$RUNNER_TEMP/qa" && CHROME_PATH="$(which google-chrome)" node lighthouse.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa
+          path: qa-out
+          retention-days: 14

@@ -29,3 +29,16 @@ workflow*). It runs `scripts/merged-prs.mjs`, which writes `data/merged-prs.json
 new org logos to `public/orgs/`, and rebuilds the résumé PDF; it commits to master only
 when something changed. To hide a repository, add it to `EXCLUDE` in the script; to give a
 PR a plainer title, a quote or the case study's line, add it to `EXTRA` in `lib/merged.ts`.
+
+## Checks run on GitHub, not a laptop
+
+- **CI** (`.github/workflows/ci.yml`): lint, types, tests and a production build on every
+  push and pull request.
+- **QA** (`.github/workflows/qa.yml`): after every production deploy (or by hand from the
+  Actions tab, for any URL), screenshots of each beat of the dive on desktop and phone,
+  console errors, every link on the pages, and Lighthouse for the home page and /about.
+  Scores land on the run's page; screenshots and reports in its `qa` artifact
+  (`gh run download <id> -n qa`). The runners have no GPU: judge looks there, frame times
+  on a real machine.
+- **Blender** renders (`render-intro.yml`, `render-plates.yml`) and the **merged PRs and
+  résumé** (`update-merged.yml`) also run there.
