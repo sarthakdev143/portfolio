@@ -6,6 +6,7 @@
 // pages are full loads, so the browser's view transition carries the frame across
 // (components/v2/ui/crossing.ts).
 import Image from "next/image";
+import { MERGED_COUNT } from "@/lib/merged";
 import { SITE_CONFIG } from "@/lib/config";
 import { IBM_Plex_Mono, Instrument_Sans } from "next/font/google";
 import Stage from "@/components/v2/Stage";
@@ -88,7 +89,7 @@ export default function Home() {
                 </section>
                 <section id="oss-scout" className="v2-beat" data-beat="2" data-hold="0.04" data-href="/work/oss-scout" data-hit="Open the OSS-Scout case study" aria-labelledby="b3">
                     <div className="v2-layer v2-layer-3" data-state="out" data-dir="down">
-                        <Label n="03">— AI agent · 6 PRs merged</Label>
+                        <Label n="03">— AI agent · {MERGED_COUNT} PRs merged</Label>
                         <Statement id="b3" as="h2" lead="OSS-Scout." line="Finds a bug in open source, fixes it, sends the PR." />
                         <p className="v2-links">
                             <PageLink className="v2-mono v2-link v2-go" href="/work/oss-scout">
@@ -128,7 +129,7 @@ export default function Home() {
                 <section id="experience" className="v2-beat" data-beat="5" data-hold="0.04" data-play="" aria-labelledby="b7x">
                     <div className="v2-layer v2-layer-7x" data-state="out" data-dir="down">
                         <Label n="06">— Experience</Label>
-                        <Statement id="b7x" as="h2" lead="Where I've worked." line="Five startups, newest first." />
+                        <Statement id="b7x" as="h2" lead="Where I've worked." line="Four startups and iMerit." />
                         <Jobs />
                     </div>
                 </section>

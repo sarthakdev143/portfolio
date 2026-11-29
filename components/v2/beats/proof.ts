@@ -20,10 +20,12 @@ import * as THREE from "three";
 import { injectAt, injectWaterFog, type WaterUniforms } from "@/components/stage/water";
 import type { BeatObject } from "./tablet";
 import { clock, NAMES as NAME_CUES } from "./timing";
+import { ROCK_NAMES } from "@/lib/merged";
 
 // ── Tunables ─────────────────────────────────────────────────────────────────────────
 
-const NAMES = ["APACHE AMORO", "OWASP", "KORNIA", "TABULARIS", "CAREER-OPS"] as const;
+/** From GitHub's data (lib/merged): Apache and OWASP, then the biggest of the rest. */
+const NAMES = ROCK_NAMES;
 const FONT = "Georgia, 'Times New Roman', serif";
 
 /** The face's half size (5 × 2.8 units), before its ragged outline. */

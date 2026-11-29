@@ -5,6 +5,7 @@
 // level deeper. Every claim here comes from the verified facts behind the site copy:
 // no new numbers, dates or outcomes. Voice: Sarthak's, first person, as on the site.
 import { EIGHTX_DIAGRAM, EXPERIENCE_DATA, PROJECTS } from "./config";
+import { MERGED, MERGED_COUNT } from "./merged";
 import type { FlagshipId } from "./roles";
 import type { Diagram } from "./schematic";
 
@@ -56,7 +57,7 @@ export const CASE_STUDIES: CaseStudy[] = [
         facts: [
             { label: "What", value: "An AI agent that orchestrates opencode" },
             { label: "Modes", value: "Draft (waits for approval) or autopilot" },
-            { label: "Merged", value: "6 PRs: Apache, OWASP, Kornia and more" },
+            { label: "Merged", value: `${MERGED_COUNT} PRs: Apache, OWASP, Kornia and more` },
             { label: "Code", value: "Open source on GitHub" },
         ],
         sections: [
@@ -82,20 +83,13 @@ export const CASE_STUDIES: CaseStudy[] = [
             {
                 heading: "Merged by maintainers",
                 list: {
-                    items: [
-                        "Kornia: the default histogram bandwidth with explicit centers",
-                        "Apache Amoro: projection and watermark kept when a Flink log source is copied",
-                        "career-ops: each company's rows checked against its own title filter",
-                        "Tabularis: the right plugin builds for Windows ARM64",
-                        "OWASP cve-lite-cli: a flag-like value rejected for --ca-cert",
-                        "OWASP-Hunting: payloads that start with # indexed",
-                    ],
+                    items: MERGED.map((m) => m.caseLine),
                 },
             },
         ],
         stack: ["TypeScript", "Bun", "opencode", "Docker", "GitHub API", "GitHub Actions"],
         links: [{ href: project("oss-scout").link, label: "Read the source" }],
-        card: { line1: "OSS-SCOUT: AN AGENT", line2: "that fixes bugs.", proof: "6 PRs merged: Apache, OWASP, Kornia." },
+        card: { line1: "OSS-SCOUT: AN AGENT", line2: "that fixes bugs.", proof: `${MERGED_COUNT} PRs merged: Apache, OWASP, Kornia.` },
     },
     {
         slug: "doomscroller",

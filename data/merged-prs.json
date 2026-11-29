@@ -1,0 +1,79 @@
+[
+  {
+    "owner": "career-ops-hq",
+    "repo": "career-ops-hq/career-ops",
+    "number": 7607,
+    "title": "fix(filter-audit): replay a company's rows against its own title_filter (#7581)",
+    "href": "https://github.com/career-ops-hq/career-ops/pull/7607",
+    "merged": "2026-11-23",
+    "mergedBy": "santifer",
+    "stars": 85500,
+    "logo": "/orgs/career-ops-hq.png"
+  },
+  {
+    "owner": "kornia",
+    "repo": "kornia/kornia",
+    "number": 6809,
+    "title": "fix(enhance): take image_histogram2d's default bandwidth from explicit centers",
+    "href": "https://github.com/kornia/kornia/pull/6809",
+    "merged": "2026-11-25",
+    "mergedBy": "ducha-aiki",
+    "stars": 12500,
+    "logo": "/orgs/kornia.png"
+  },
+  {
+    "owner": "TabularisDB",
+    "repo": "TabularisDB/tabularis",
+    "number": 1597,
+    "title": "fix(plugins): resolve native Windows ARM64 assets as win-arm64",
+    "href": "https://github.com/TabularisDB/tabularis/pull/1597",
+    "merged": "2026-11-17",
+    "mergedBy": "debba",
+    "stars": 5600,
+    "logo": "/orgs/tabularisdb.png"
+  },
+  {
+    "owner": "neomjs",
+    "repo": "neomjs/neo",
+    "number": 22569,
+    "title": "fix(calendar): week numbers follow the local calendar day and the row's own ISO week (#22387)",
+    "href": "https://github.com/neomjs/neo/pull/22569",
+    "merged": "2026-11-28",
+    "mergedBy": "tobiu",
+    "stars": 3300,
+    "logo": "/orgs/neomjs.png"
+  },
+  {
+    "owner": "apache",
+    "repo": "apache/amoro",
+    "number": 4507,
+    "title": "[AMORO-4455][flink] Preserve projection and watermark in LogDynamicSource#copy",
+    "href": "https://github.com/apache/amoro/pull/4507",
+    "merged": "2026-11-24",
+    "mergedBy": "czy006",
+    "stars": 1200,
+    "logo": "/orgs/apache.png"
+  },
+  {
+    "owner": "OWASP",
+    "repo": "OWASP/cve-lite-cli",
+    "number": 1534,
+    "title": "fix(cli): reject flag-like --ca-cert value on advisories sync",
+    "href": "https://github.com/OWASP/cve-lite-cli/pull/1534",
+    "merged": "2026-11-06",
+    "mergedBy": "sonukapoor",
+    "stars": 808,
+    "logo": "/orgs/owasp.png"
+  },
+  {
+    "owner": "OWASP",
+    "repo": "OWASP/OWASP-Hunting",
+    "number": 98,
+    "title": "fix(duplicate-check): index payloads that start with #",
+    "href": "https://github.com/OWASP/OWASP-Hunting/pull/98",
+    "merged": "2026-11-13",
+    "mergedBy": "0x5t4l1n",
+    "stars": 46,
+    "logo": "/orgs/owasp.png"
+  }
+]

@@ -1,0 +1,45 @@
+# Keeps the site's merged pull requests current: once a day it asks GitHub which PRs
+# Sarthak has had merged into other people's repositories (scripts/merged-prs.mjs) and,
+# if the list, a star count or a logo changed, commits data/merged-prs.json (and any new
+# org logo) to master. Vercel deploys that commit like any other.
+name: Update merged PRs
+
+on:
+  schedule:
+    - cron: "23 4 * * *" # 09:53 in India, daily
+  workflow_dispatch:
+
+# It commits the data file back to master.
+permissions:
+  contents: write
+
+concurrency:
+  group: update-merged
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch merged PRs from GitHub
+        run: node scripts/merged-prs.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Commit if anything changed
+        run: |
+          git add data/merged-prs.json public/orgs
+          if git diff --cached --quiet; then
+            echo "No change."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Merged PRs: update from GitHub"
+          git push

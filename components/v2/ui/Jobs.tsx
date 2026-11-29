@@ -1,6 +1,6 @@
 "use client";
 // components/v2/ui/Jobs.tsx
-// The Experience beat's list: the five startups, newest first, each a row (when, where,
+// The Experience beat's list: where I've worked, newest first (four startups and iMerit), each a row (when, where,
 // as what) that lights as the sun breaks through its hole in the tunnel's roof, and opens
 // to its line. The scene says which is lit with "v2:job" ({ i }: chronological, 0 the
 // oldest … 4 the newest; -1 none); a row asks for its own with "v2:job-select" (Stage hands

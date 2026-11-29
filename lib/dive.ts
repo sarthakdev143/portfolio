@@ -3,6 +3,7 @@
 // Facts only, each checked against its source (repos, CI runs, the PRs themselves).
 
 import { SITE_CONFIG } from "./config";
+import { MERGED_COUNT, MERGED_STARS } from "./merged";
 
 export const HERO = {
     name: "Sarthak Parulekar",
@@ -13,7 +14,7 @@ export const HERO = {
 export const ABOUT = {
     title: "Hi, I'm Sarthak.",
     lines: [
-        "I'm an engineer from Indore, India. I've worked at five startups, on everything from a real-time ad exchange to AI support tools, and I'm studying for a B.Tech in IoT & Cybersecurity.",
+        "I'm an engineer from Indore, India. I've worked at four startups and iMerit, on everything from a real-time ad exchange to AI support tools, and I'm studying for a B.Tech in IoT & Cybersecurity.",
         "I like building things that keep working without me: an agent that fixes bugs in other people's open-source code, a studio that runs YouTube channels, a game you can play from a link.",
     ],
     /** Small facts carved into the stone, revealed by the visitor's light. */
@@ -52,7 +53,7 @@ export const FEATURED: Featured[] = [
         kind: "AI agent",
         what: "An AI agent that contributes to open source. It finds a real issue in a project, writes a test that proves the bug, fixes it, checks its own work and opens the pull request.",
         problem: "Making a good open-source contribution takes hours of searching, setup and testing. OSS-Scout does that legwork end to end, in a draft mode that waits for approval or on autopilot.",
-        proof: ["6 PRs merged", "Apache · OWASP · Kornia", "105k★ across merged repos"],
+        proof: [`${MERGED_COUNT} PRs merged`, "Apache · OWASP · Kornia", `${MERGED_STARS} across merged repos`],
         links: [
             { label: "Case study", href: "/work/oss-scout" },
             { label: "Source", href: "https://github.com/sarthakdev143-lite/oss-scout" },
@@ -123,91 +124,12 @@ export const SKILLS: { group: string; items: string[] }[] = [
     { group: "Security", items: ["Web security (SSRF, CSP)", "AES-GCM · HMAC", "Penetration testing"] },
 ];
 
-export type MergedPR = {
-    org: string;
-    logo: string;
-    repo: string;
-    stars: string;
-    title: string;
-    href: string;
-    merged: string;
-    /** The maintainer who merged it. */
-    mergedBy: string;
-    quote?: { text: string; by: string };
-};
+export { MERGED, type MergedPR } from "./merged";
 
 export const PROOF_INTRO = {
     title: "Code merged into",
     line: "Pull requests accepted by the maintainers of these open-source projects.",
 } as const;
-
-export const MERGED: MergedPR[] = [
-    {
-        org: "career-ops",
-        logo: "/orgs/career-ops-hq.png",
-        repo: "career-ops-hq/career-ops",
-        stars: "84.8k",
-        title: "Fix the filter audit so each company is checked against its own title filter",
-        href: "https://github.com/career-ops-hq/career-ops/pull/7607",
-        merged: "2026-11-23",
-        mergedBy: "santifer",
-    },
-    {
-        org: "Kornia",
-        logo: "/orgs/kornia.png",
-        repo: "kornia/kornia",
-        stars: "12.4k",
-        title: "Fix the default histogram bandwidth when explicit centers are given",
-        href: "https://github.com/kornia/kornia/pull/6809",
-        merged: "2026-11-25",
-        mergedBy: "ducha-aiki",
-        quote: { text: "Thanks, both points are addressed.", by: "ducha-aiki, approving the PR" },
-    },
-    {
-        org: "Tabularis",
-        logo: "/orgs/tabularisdb.png",
-        repo: "TabularisDB/tabularis",
-        stars: "5.5k",
-        title: "Resolve native Windows ARM64 plugin downloads",
-        href: "https://github.com/TabularisDB/tabularis/pull/1597",
-        merged: "2026-11-17",
-        mergedBy: "debba",
-        quote: { text: "That's a nice touch for something none of us can easily run natively.", by: "debba, maintainer" },
-    },
-    {
-        org: "Apache",
-        logo: "/orgs/apache.png",
-        repo: "apache/amoro",
-        stars: "1.2k",
-        title: "Preserve projection and watermark when a Flink log source is copied",
-        href: "https://github.com/apache/amoro/pull/4507",
-        merged: "2026-11-24",
-        mergedBy: "czy006",
-        quote: { text: "LGTM", by: "czy006, maintainer" },
-    },
-    {
-        org: "OWASP",
-        logo: "/orgs/owasp.png",
-        repo: "OWASP/cve-lite-cli",
-        stars: "805",
-        title: "Reject a flag-like value passed to --ca-cert",
-        href: "https://github.com/OWASP/cve-lite-cli/pull/1534",
-        merged: "2026-11-06",
-        mergedBy: "sonukapoor",
-        quote: { text: "Checked it on the built CLI and every bad input exits with the error. Approved.", by: "sonukapoor, maintainer" },
-    },
-    {
-        org: "OWASP",
-        logo: "/orgs/owasp.png",
-        repo: "OWASP/OWASP-Hunting",
-        stars: "44",
-        title: "Index payloads that start with #",
-        href: "https://github.com/OWASP/OWASP-Hunting/pull/98",
-        merged: "2026-11-13",
-        mergedBy: "0x5t4l1n",
-        quote: { text: "LGTM", by: "0x5t4l1n, maintainer" },
-    },
-];
 
 export const CONTACT = {
     title: "Let's work together.",
