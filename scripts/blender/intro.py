@@ -46,6 +46,9 @@ LOOK = {
 }
 LOOK.update(json.loads(args.look or "{}"))
 print("look:", json.dumps(LOOK), flush=True)
+# The trident's crafted surface, baked by scripts/blender/film_detail.py into this folder;
+# unset, the film renders with the plain bronze it was first made with.
+DETAIL = os.environ.get("FILM_DETAIL", "")
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FPS, LAST = 30, 210
@@ -285,6 +288,57 @@ def bronze_mat():
     bump.inputs["Strength"].default_value = 0.15
     t_.links.new(bn.outputs["Fac"], bump.inputs["Height"])
     t_.links.new(bump.outputs["Normal"], pb.inputs["Normal"])
+    if DETAIL:
+        # The crafted surface (scripts/blender/film_detail.py, the same relief as the live
+        # site's trident): its normals replace the fine noise bump, and its masks do what
+        # components/stage/bronze.ts does with them on the web: verdigris and grime in the
+        # cuts (darker, rougher), polish on the exposed edges.
+        uvn = t_.nodes.new("ShaderNodeUVMap")
+        uvn.uv_map = "Detail"
+
+        def detail_tex(name):
+            img = bpy.data.images.load(os.path.join(DETAIL, name))
+            img.colorspace_settings.name = "Non-Color"
+            tex = t_.nodes.new("ShaderNodeTexImage")
+            tex.image = img
+            tex.interpolation = "Linear"
+            t_.links.new(uvn.outputs["UV"], tex.inputs["Vector"])
+            return tex.outputs["Color"]
+
+        nmap = t_.nodes.new("ShaderNodeNormalMap")
+        nmap.space = "OBJECT"  # the trident's own axes: right on every shard, however it turns
+        t_.links.new(detail_tex("film-normal.png"), nmap.inputs["Color"])
+        # Faces the map was not made for keep take three's surface: the shards' inner shells
+        # (their solidified backs face away from the outer skin the map describes) and the
+        # tubes' end caps (slivers in the unwrap). There the map's normal turns away from
+        # the face's own.
+        geo = t_.nodes.new("ShaderNodeNewGeometry")
+        agree = t_.nodes.new("ShaderNodeVectorMath")
+        agree.operation = "DOT_PRODUCT"
+        t_.links.new(nmap.outputs["Normal"], agree.inputs[0])
+        t_.links.new(geo.outputs["True Normal"], agree.inputs[1])
+        ok = math_("GREATER_THAN", agree.outputs["Value"], 0.2).outputs[0]
+        pick = t_.nodes.new("ShaderNodeMix")
+        pick.data_type = "VECTOR"
+        t_.links.new(ok, pick.inputs[0])
+        t_.links.new(bump.outputs["Normal"], pick.inputs[4])
+        t_.links.new(nmap.outputs["Normal"], pick.inputs[5])
+        t_.links.new(pick.outputs[1], pb.inputs["Normal"])
+        msep = t_.nodes.new("ShaderNodeSeparateColor")
+        t_.links.new(detail_tex("film-masks.png"), msep.inputs["Color"])
+        rec = math_("MULTIPLY", msep.outputs["Green"], ok).outputs[0]
+        edg = math_("MULTIPLY", msep.outputs["Blue"], ok).outputs[0]
+        fac = math_("ADD", nz.outputs["Fac"], math_("MULTIPLY", rec, 0.12).outputs[0]).outputs[0]
+        for n_ in (col, met, rough):
+            t_.links.new(fac, n_.inputs["Fac"] if n_ is col else n_.inputs["Value"])
+        shade = math_("MULTIPLY", math_("SUBTRACT", 1.0, math_("MULTIPLY", rec, 0.5).outputs[0]).outputs[0], math_("ADD", 1.0, math_("MULTIPLY", edg, 0.25).outputs[0]).outputs[0])
+        tint = t_.nodes.new("ShaderNodeVectorMath")
+        tint.operation = "SCALE"
+        t_.links.new(col.outputs["Color"], tint.inputs[0])
+        t_.links.new(shade.outputs[0], tint.inputs["Scale"])
+        t_.links.new(tint.outputs[0], pb.inputs["Base Color"])
+        rgh = math_("ADD", math_("ADD", rough.outputs["Result"], math_("MULTIPLY", rec, 0.22).outputs[0]).outputs[0], math_("MULTIPLY", edg, -0.1).outputs[0])
+        t_.links.new(rgh.outputs[0], pb.inputs["Roughness"])
     # A soft glow along the edges once it is whole.
     lw = t_.nodes.new("ShaderNodeLayerWeight")
     lw.inputs["Blend"].default_value = 0.35
@@ -330,6 +384,15 @@ statue = build_trident(sc.collection)
 rest = statue.data.attributes.new("rest", "FLOAT_VECTOR", "POINT")
 for i, v in enumerate(statue.data.vertices):
     rest.data[i].vector = v.co
+if DETAIL:
+    # The crafted surface's unwrap, laid on before the shards are cut, so they carry it.
+    import numpy as np
+    fp = json.load(open(os.path.join(DETAIL, "film-mesh.json")))
+    co_sum = round(sum(c for v in statue.data.vertices for c in v.co), 3)
+    assert fp["loops"] == len(statue.data.loops) and abs(fp["sum"] - co_sum) < 0.05, f"film-detail was baked for another mesh ({fp} vs {len(statue.data.loops)} loops, sum {co_sum})"
+    detail_uv = statue.data.uv_layers.new(name="Detail")
+    detail_uv.data.foreach_set("uv", np.load(os.path.join(DETAIL, "film-uv.npy")).ravel())
+    print(f"engraved surface from {DETAIL}", flush=True)
 co = [v.co for v in statue.data.vertices]
 H = max(c.z for c in co) - min(c.z for c in co)
 print(f"trident: {len(statue.data.polygons)} faces, {round(H, 1)} tall", flush=True)

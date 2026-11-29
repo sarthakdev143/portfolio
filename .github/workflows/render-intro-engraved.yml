@@ -1,0 +1,140 @@
+# The opening film (scripts/blender/intro.py) with the trident's crafted surface: a copy
+# of render-intro.yml for the film/engraved branch. One job bakes the engraving for the
+# film's full model (scripts/blender/film_detail.py); every render job takes that bake.
+# scripts/blender/render.json says what to render, as for render-intro.yml (stills here
+# are numbered on the film's own 24 fps frames, so a still is exactly that film frame).
+# Same encode settings as take three's full run.
+name: Render intro (engraved)
+
+on:
+  push:
+    branches: [film/engraved]
+    paths:
+      - scripts/blender/**
+      - scripts/trident_model.py
+      - .github/workflows/render-intro-engraved.yml
+  workflow_dispatch:
+
+concurrency:
+  group: render-intro-engraved
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      parts: ${{ steps.p.outputs.parts }}
+      mode: ${{ steps.p.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/blender
+      - id: p
+        run: |
+          mode=$(jq -r .mode scripts/blender/render.json)
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          if [ "$mode" = "full" ]; then echo "parts=$(jq -c '[range(0; ((.frames + .chunk - 1) / .chunk | floor))]' scripts/blender/render.json)" >> "$GITHUB_OUTPUT"
+          else echo "parts=$(jq -c '[range(0; ((.variants // [{}]) | length))]' scripts/blender/render.json)" >> "$GITHUB_OUTPUT"; fi
+
+  bake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries Blender needs, even headless
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 libegl1 > /dev/null
+      - uses: actions/cache@v4
+        with:
+          path: blender
+          key: blender-4.2.3-linux-x64
+      - name: Blender 4.2 LTS
+        run: |
+          if [ ! -x blender/blender ]; then
+            curl -sL https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz | tar -xJ
+            mv blender-4.2.3-linux-x64 blender
+          fi
+      - name: Bake the engraving
+        run: ./blender/blender -b --python-exit-code 1 -P scripts/blender/film_detail.py -- --out film-detail
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film-detail
+          path: film-detail
+          retention-days: 14
+
+  render:
+    needs: [plan, bake]
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: true
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: film-detail
+          path: film-detail
+      - name: Libraries Blender needs, even headless
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 libegl1 > /dev/null
+      - uses: actions/cache@v4
+        with:
+          path: blender
+          key: blender-4.2.3-linux-x64
+      - name: Blender 4.2 LTS
+        run: |
+          if [ ! -x blender/blender ]; then
+            curl -sL https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz | tar -xJ
+            mv blender-4.2.3-linux-x64 blender
+          fi
+      - name: Render
+        env:
+          FILM_DETAIL: film-detail
+        run: |
+          cfg=scripts/blender/render.json
+          res=$(jq -r .res $cfg); samples=$(jq -r .samples $cfg); stills=$(jq -r '.stills // ""' $cfg); fps=$(jq -r '.fps // 30' $cfg)
+          if [ "${{ needs.plan.outputs.mode }}" = "full" ]; then
+            look=$(jq -c '.look // {}' $cfg)
+            frames=$(jq -r .frames $cfg); chunk=$(jq -r .chunk $cfg)
+            start=$(( ${{ matrix.part }} * chunk + 1 )); end=$(( start + chunk - 1 )); [ $end -gt $frames ] && end=$frames
+            ./blender/blender -b --python-exit-code 1 -P scripts/blender/intro.py -- --start $start --end $end --fps $fps --res $res --samples $samples --look "$look" --out frames
+          else
+            look=$(jq -c "(.look // {}) + ((.variants // [{}])[${{ matrix.part }}])" $cfg)
+            ./blender/blender -b --python-exit-code 1 -P scripts/blender/intro.py -- --stills "$stills" --fps $fps --res $res --samples $samples --look "$look" --out frames
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.part }}
+          path: frames
+          retention-days: 7
+
+  encode:
+    needs: [plan, render]
+    if: needs.plan.outputs.mode == 'full'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/blender
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: frames
+      - name: ffmpeg (no longer on the runner image)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+      - name: Encode
+        run: |
+          fps=$(jq -r '.fps // 30' scripts/blender/render.json)
+          ffmpeg -hide_banner -loglevel error -framerate $fps -i frames/f%04d.png -c:v libvpx-vp9 -b:v 0 -crf 33 -row-mt 1 -pix_fmt yuv420p intro.webm
+          ffmpeg -hide_banner -loglevel error -framerate $fps -i frames/f%04d.png -c:v libx264 -preset slow -crf 22 -pix_fmt yuv420p -movflags +faststart intro.mp4
+          ffmpeg -hide_banner -loglevel error -i frames/f0001.png -q:v 4 intro-poster.jpg
+          ls -la intro.*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: intro-video
+          path: |
+            intro.webm
+            intro.mp4
+            intro-poster.jpg
+          retention-days: 14
