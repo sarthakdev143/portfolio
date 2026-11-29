@@ -15,6 +15,10 @@ concurrency:
   group: render-plates
   cancel-in-progress: true
 
+# It only builds and uploads artifacts: the token needs to read the repo, nothing more.
+permissions:
+  contents: read
+
 jobs:
   plan:
     runs-on: ubuntu-latest
