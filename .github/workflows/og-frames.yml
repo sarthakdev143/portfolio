@@ -1,0 +1,48 @@
+# Renders the link-preview cards' backgrounds from the live site (scripts/qa/frames.mjs:
+# each beat of the dive, no words, 1200x630 at 2x) and commits them to public/og/ on the
+# branch it was run on. Run it by hand after the dive's look changes: Actions → Preview
+# frames → Run workflow.
+name: Preview frames
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: The site to capture
+        default: https://sarthakdev.vercel.app
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: og-frames
+  cancel-in-progress: true
+
+jobs:
+  frames:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tools
+        run: |
+          mkdir -p "$RUNNER_TEMP/qa" && cp scripts/qa/frames.mjs "$RUNNER_TEMP/qa/"
+          cd "$RUNNER_TEMP/qa" && npm init -y >/dev/null && npm i --no-audit --no-fund playwright-core@1
+      - name: Capture each beat
+        run: cd "$RUNNER_TEMP/qa" && BASE_URL="${{ inputs.url }}" OUT="$GITHUB_WORKSPACE/public/og" node frames.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: og-frames
+          path: public/og
+      - name: Commit them
+        run: |
+          git add public/og
+          if git diff --cached --quiet; then echo "No change."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Preview cards: frames from the live dive"
+          git push
