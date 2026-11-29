@@ -103,8 +103,7 @@ const summary = [
     `- Beats captured: desktop ${report.beats.desktop?.length ?? 0}, phone ${report.beats.phone?.length ?? 0} (screenshots in the \`qa\` artifact)`,
     "",
 ];
-if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, scrub(summary.join("
-")));
-console.log(scrub(summary.join("
-")));
+const text = scrub(summary.join("\n"));
+if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
+console.log(text);
 process.exit(report.errors.length || report.links.broken.length ? 1 : 0);
