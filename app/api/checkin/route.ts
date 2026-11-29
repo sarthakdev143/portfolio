@@ -1,5 +1,6 @@
 import { validateCheckin, isLikelyBot } from "@/lib/checkin/schema";
 import { buildSheetRow, forwardToSheet } from "@/lib/checkin/sheet";
+import { allow, clientAddress } from "@/lib/checkin/limit";
 
 /**
  * Whether the post came from this site's own page. A browser says so in Sec-Fetch-Site
@@ -39,6 +40,8 @@ export async function POST(request: Request) {
   if (!result.ok) return Response.json({ ok: false, errors: result.errors }, { status: 400 });
 
   if (isLikelyBot(result.value)) return Response.json({ ok: true });
+  // Too many from one address: the visitor is still let in, the row isn't saved.
+  if (!allow(clientAddress(request.headers))) return Response.json({ ok: true });
 
   const row = buildSheetRow(result.value, {
     at: new Date(),

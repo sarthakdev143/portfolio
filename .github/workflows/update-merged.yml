@@ -1,13 +1,25 @@
 # Keeps the site's merged pull requests current: once a day it asks GitHub which PRs
 # Sarthak has had merged into other people's repositories (scripts/merged-prs.mjs) and,
-# if the list, a star count or a logo changed, commits data/merged-prs.json (and any new
-# org logo) to master. Vercel deploys that commit like any other.
+# if the list, a star count or a logo changed, rebuilds the résumé PDF (its OSS-Scout line
+# is written from the same list: resume/build.py) and commits the lot to master. Vercel
+# deploys that commit like any other.
 name: Update merged PRs
 
 on:
   schedule:
     - cron: "23 4 * * *" # 09:53 in India, daily
   workflow_dispatch:
+    inputs:
+      resume:
+        description: Rebuild the résumé PDF even if the list didn't change
+        type: boolean
+        default: false
+  # An edit to the résumé's source (or the orgs' names) rebuilds its PDF.
+  push:
+    branches: [master]
+    paths:
+      - resume/**
+      - data/orgs.json
 
 # It commits the data file back to master.
 permissions:
@@ -28,13 +40,24 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Fetch merged PRs from GitHub
         run: node scripts/merged-prs.mjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Rebuild the résumé if the list changed
+        run: |
+          if git diff --quiet -- data/merged-prs.json && [ "${{ github.event_name }}" != "push" ] && [ "${{ inputs.resume }}" != "true" ]; then
+            echo "List unchanged: the résumé stands."
+            exit 0
+          fi
+          python -m pip install --quiet lxml
+          python resume/build.py
       - name: Commit if anything changed
         run: |
-          git add data/merged-prs.json public/orgs
+          git add data/merged-prs.json public/orgs public/Sarthak_Parulekar_Resume.pdf
           if git diff --cached --quiet; then
             echo "No change."
             exit 0

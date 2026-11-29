@@ -6,6 +6,7 @@
 // short name, a plainer title than the commit-style one, a maintainer's words, the line
 // the case study uses. Anything new from GitHub works without it.
 import fetched from "@/data/merged-prs.json";
+import orgNames from "@/data/orgs.json";
 
 export type MergedPR = {
     org: string;
@@ -34,15 +35,9 @@ type Fetched = {
     logo: string;
 };
 
-/** Orgs' short names, by GitHub owner (anything else shows its owner's login). */
-const ORG: Record<string, string> = {
-    apache: "Apache",
-    OWASP: "OWASP",
-    kornia: "Kornia",
-    TabularisDB: "Tabularis",
-    "career-ops-hq": "career-ops",
-    neomjs: "Neo.mjs",
-};
+/** Orgs' short names, by GitHub owner (data/orgs.json, shared with the résumé's build);
+ *  anything else shows its owner's login. */
+const ORG: Record<string, string> = orgNames;
 
 /** Per PR, by its URL: a plain title, the maintainer's words, the case study's line. */
 const EXTRA: Record<string, { title?: string; quote?: { text: string; by: string }; caseLine?: string }> = {
