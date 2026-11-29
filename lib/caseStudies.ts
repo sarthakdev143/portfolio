@@ -95,7 +95,7 @@ export const CASE_STUDIES: CaseStudy[] = [
     {
         slug: "doomscroller",
         name: "Doomscroller",
-        seoTitle: "Doomscroller: long videos into Shorts with AI · Sarthak Parulekar",
+        seoTitle: "Doomscroller: long videos into Shorts · Sarthak Parulekar",
         description:
             "Doomscroller is an AI video SaaS: it turns long videos into YouTube Shorts, Reels and TikToks, cut on the sentence, captioned and ready to post. It began as the pipeline behind two channels with 100k+ views.",
         kicker: "Case study · SaaS · Python",
@@ -143,7 +143,7 @@ export const CASE_STUDIES: CaseStudy[] = [
             { href: project("doomscroller").link, label: "Read the source" },
         ],
         // Wide capitals: "DOOMSCROLLER" alone already fills most of the line.
-        card: { line1: "DOOMSCROLLER:", line2: "long video in, Shorts out.", proof: "Shorts, Reels, TikTok. API and MCP." },
+        card: { line1: "DOOMSCROLLER:", line2: "videos into Shorts.", proof: "Shorts, Reels, TikTok. API and MCP." },
     },
     {
         slug: "downbeat",
