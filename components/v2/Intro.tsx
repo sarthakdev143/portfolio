@@ -1,9 +1,10 @@
 "use client";
 // components/v2/Intro.tsx
 // The opening, once per visit. First the loader: in the server's HTML, so it's there from
-// the first paint; a counter 000→100 driven by the film's real progress (ui/loader.ts), a
-// gold hairline, the name. At 100 it leaves (the digits slide out of their masks, the
-// rule draws closed, the frame fades) into the film; the film plays over the live world,
+// the first paint; the film's first frame, alive (light, marine snow, glints), with a
+// counter 000→100 driven by the real progress (ui/loader.ts), a gold hairline, the name.
+// At 100 the words leave as a beat's words do, the light and snow settle, and the film
+// fades in over the same frame (one shot); the film plays over the live world,
 // and as it washes into light the white lifts away to reveal the same trident, live,
 // under the surface. The world's own opening (Stage) waits for the "v2:handoff" event.
 // Skipped (straight to the world) for repeat visits in a session, reduced motion and
@@ -135,6 +136,23 @@ export default function Intro() {
     if (phase === "gone") return null;
     return (
         <div ref={rootRef} className="v2-intro" data-phase={phase} aria-hidden="true">
+            {/* The loader stands in the film's first frame (its poster: the same picture), alive
+                while the world is built: light sways down from the surface, marine snow drifts,
+                shards catch the light. Transform and opacity only (app/home.css), so it keeps
+                moving while the page is busy. The film then fades in over the identical frame. */}
+            <div className="v2-intro-scene" style={{ backgroundImage: `url(${FILM.poster})` }}>
+                <div className="v2-intro-frame">
+                    <i className="v2-intro-shaft" />
+                    <i className="v2-intro-shaft" />
+                    <i className="v2-intro-shaft" />
+                    <i className="v2-intro-shaft" />
+                    <i className="v2-intro-glint" />
+                    <i className="v2-intro-glint" />
+                    <i className="v2-intro-glint" />
+                </div>
+                <i className="v2-intro-snow v2-intro-snow-far" />
+                <i className="v2-intro-snow v2-intro-snow-near" />
+            </div>
             {/* preload="none": nothing downloads until the loader decides this visit plays it. */}
             <video ref={video} muted playsInline preload="none" poster={FILM.poster} className="v2-intro-film" suppressHydrationWarning>
                 {/* H.264 first: decoded in hardware almost everywhere (VP9 isn't on older GPUs,

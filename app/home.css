@@ -1191,19 +1191,23 @@ html[data-sheet] .v2-chrome {
 /* ── The opening: the loader, then the film ── */
 
 /* In the server's HTML for everyone, shown only when the boot script (ui/loader) has
-   stamped <html>: no flash for repeat visits, and no loader at all without JavaScript. */
+   stamped <html>: no flash for repeat visits, and no loader at all without JavaScript.
+   Its ground is the film's own water (never black), even before the frame arrives. */
 .v2-intro {
   display: none;
   position: fixed;
   inset: 0;
   z-index: 80;
-  background: #02080b;
+  container-type: size;
+  background: radial-gradient(130% 90% at 42% 0%, rgb(0 32 40) 0%, rgb(0 21 27) 48%, rgb(0 11 16) 100%);
 }
 
 html[data-v2-load] .v2-intro {
   display: block;
 }
 
+/* The film comes in over its own first frame (the scene below), so it needs no long fade:
+   a short one takes over while it's still on its opening frames, with no ghosting. */
 .v2-intro-film {
   position: absolute;
   inset: 0;
@@ -1211,17 +1215,209 @@ html[data-v2-load] .v2-intro {
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  transition: opacity 500ms var(--soft);
+  transition: opacity 160ms linear;
 }
 
 .v2-intro[data-phase="film"] .v2-intro-film {
   opacity: 1;
 }
 
-/* The loader, on a strict grid at the foot of the frame:
+/* The scene: the film's first frame (its poster, cropped as the film is: centred, cover),
+   and on it slow life in the film's own kind: light swaying down from the surface, marine
+   snow sinking at two depths, three shards now and then turning into the light. Only
+   transform and opacity move, so it runs on the compositor and keeps moving while the
+   world is built on the main thread. It sits under the film: when the words leave, the
+   light and snow settle back into the bare frame, and the film fades in over it. */
+.v2-intro-scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  /* The picture itself is set from the markup (Intro: FILM.poster), one source for both. */
+  background-position: 50% 50%;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+/* A box with the film's proportions, covering the screen as the film does, so what's
+   placed in it (the glints on their shards) stays on the frame at any screen shape. */
+.v2-intro-frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100cqw, 177.78cqh);
+  aspect-ratio: 16 / 9;
+  translate: -50% -50%;
+}
+
+/* Light from the surface: soft beams fanning down from above the frame, each swaying on
+   its own slow clock and breathing brighter and dimmer. */
+.v2-intro-shaft {
+  position: absolute;
+  top: -14%;
+  height: 132%;
+  background: radial-gradient(ellipse 50% 100% at 50% 0%, rgb(120 200 205 / 0.15) 0%, rgb(120 200 205 / 0.05) 46%, rgb(120 200 205 / 0) 78%);
+  transform-origin: 50% 0;
+  animation: v2-shaft 12s ease-in-out infinite alternate;
+}
+
+.v2-intro-shaft:nth-child(1) {
+  left: 11%;
+  width: 16%;
+  rotate: -9deg;
+  animation-duration: 13s;
+  animation-delay: -4s;
+}
+
+.v2-intro-shaft:nth-child(2) {
+  left: 26%;
+  width: 25%;
+  rotate: -3deg;
+  animation-duration: 10s;
+  animation-delay: -7s;
+}
+
+.v2-intro-shaft:nth-child(3) {
+  left: 46%;
+  width: 14%;
+  rotate: 3deg;
+  animation-duration: 11.5s;
+  animation-delay: -2s;
+}
+
+.v2-intro-shaft:nth-child(4) {
+  left: 58%;
+  width: 21%;
+  rotate: 8deg;
+  animation-duration: 15s;
+  animation-delay: -9s;
+}
+
+@keyframes v2-shaft {
+  from {
+    transform: rotate(-2.4deg);
+    opacity: 0.5;
+  }
+  to {
+    transform: rotate(2.4deg);
+    opacity: 1;
+  }
+}
+
+/* A shard turning into the light: a warm bloom on it that swells and fades. */
+.v2-intro-glint {
+  position: absolute;
+  width: 4.4%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: radial-gradient(closest-side, rgb(255 226 178 / 0.7), rgb(255 196 118 / 0.2) 46%, rgb(255 196 118 / 0));
+  opacity: 0;
+  animation: v2-glint 7s ease-in-out infinite;
+}
+
+.v2-intro-glint:nth-child(5) {
+  left: 45.4%;
+  top: 47.6%;
+  animation-delay: 1.4s;
+}
+
+.v2-intro-glint:nth-child(6) {
+  left: 72.4%;
+  top: 60.6%;
+  width: 3.6%;
+  animation-duration: 9s;
+  animation-delay: 3.6s;
+}
+
+.v2-intro-glint:nth-child(7) {
+  left: 9.4%;
+  top: 67.6%;
+  width: 3.2%;
+  animation-duration: 8s;
+  animation-delay: 5.4s;
+}
+
+@keyframes v2-glint {
+  0%,
+  60%,
+  100% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  73% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Marine snow at two depths, sinking: each layer is a tile of motes drawn once and slid
+   down by exactly one tile per loop, so it never jumps. */
+.v2-intro-snow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: calc(100% + 340px);
+  top: -340px;
+}
+
+.v2-intro-snow-far {
+  background-image:
+    radial-gradient(circle at 18% 22%, rgb(190 220 220 / 0.42) 0 0.8px, rgb(190 220 220 / 0) 1.5px),
+    radial-gradient(circle at 63% 9%, rgb(190 220 220 / 0.3) 0 0.7px, rgb(190 220 220 / 0) 1.3px),
+    radial-gradient(circle at 82% 58%, rgb(190 220 220 / 0.38) 0 0.8px, rgb(190 220 220 / 0) 1.5px),
+    radial-gradient(circle at 36% 71%, rgb(190 220 220 / 0.28) 0 0.6px, rgb(190 220 220 / 0) 1.2px),
+    radial-gradient(circle at 7% 93%, rgb(190 220 220 / 0.34) 0 0.7px, rgb(190 220 220 / 0) 1.4px),
+    radial-gradient(circle at 52% 44%, rgb(190 220 220 / 0.22) 0 0.6px, rgb(190 220 220 / 0) 1.2px);
+  background-size: 230px 270px;
+  animation: v2-snow-far 44s linear infinite;
+}
+
+.v2-intro-snow-near {
+  background-image:
+    radial-gradient(circle at 24% 31%, rgb(210 232 230 / 0.5) 0 1.2px, rgb(210 232 230 / 0) 2.4px),
+    radial-gradient(circle at 71% 12%, rgb(210 232 230 / 0.36) 0 1px, rgb(210 232 230 / 0) 2.2px),
+    radial-gradient(circle at 88% 74%, rgb(210 232 230 / 0.42) 0 1.3px, rgb(210 232 230 / 0) 2.6px),
+    radial-gradient(circle at 43% 86%, rgb(210 232 230 / 0.3) 0 0.9px, rgb(210 232 230 / 0) 2px),
+    radial-gradient(circle at 9% 63%, rgb(210 232 230 / 0.26) 0 1.1px, rgb(210 232 230 / 0) 2.4px),
+    radial-gradient(circle at 58% 52%, rgb(200 225 225 / 0.07) 0 9px, rgb(200 225 225 / 0) 14px);
+  background-size: 380px 340px;
+  animation: v2-snow-near 30s linear infinite;
+}
+
+@keyframes v2-snow-far {
+  to {
+    transform: translate3d(0, 270px, 0);
+  }
+}
+
+@keyframes v2-snow-near {
+  to {
+    transform: translate3d(0, 340px, 0);
+  }
+}
+
+/* Leaving: the light and snow settle back into the bare frame while the words go (before
+   the film starts, 640 ms in), so the film comes in over exactly what's there; once it
+   covers the frame, the scene is put away. */
+.v2-intro:not([data-phase="wait"]) :is(.v2-intro-frame, .v2-intro-snow) {
+  opacity: 0;
+  transition: opacity 560ms var(--soft);
+}
+
+.v2-intro[data-phase="film"] .v2-intro-scene {
+  visibility: hidden;
+  transition: visibility 0s linear 400ms;
+}
+
+.v2-intro[data-phase="white"] .v2-intro-scene {
+  display: none;
+}
+
+/* The loader's words, on a strict grid at the foot of the frame:
      Sarthak Parulekar ··························· 000
-     ─────────────────────────────────────────────── (gold as the film arrives)
-     FULL-STACK & AI ENGINEER ················· SKIP ↘ */
+     ─────────────────────────────────────────────── (gold as the world and film arrive)
+     FULL-STACK & AI ENGINEER ················· SKIP ↘
+   The counter is the quiet part (a busy page can pause it and it then steps on); the gold
+   line carries the motion, gliding to each new value with a light running along it. */
 .v2-load {
   position: absolute;
   left: var(--m);
@@ -1252,13 +1448,13 @@ html[data-v2-load] .v2-intro {
 
 .v2-load-n {
   margin: 0;
-  font-size: clamp(4.5rem, 2rem + 8vw, 9.5rem);
-  font-weight: 500;
+  font-size: clamp(3rem, 1.5rem + 4.4vw, 6.25rem);
+  font-weight: 400;
   line-height: 0.9;
-  letter-spacing: 0;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  color: var(--ink);
+  color: rgb(234 242 239 / 0.88);
 }
 
 /* Masks: clip-path (not overflow) so each keeps its text baseline for the grid. */
@@ -1287,22 +1483,48 @@ html[data-v2-load] .v2-intro {
 .v2-load-m > span,
 .v2-load-d > span {
   display: inline-block;
+  transform-origin: 0 60%;
 }
 
 .v2-load-rule {
   position: relative;
   display: block;
   height: 1px;
-  background: rgb(234 242 239 / 0.14);
+  background: rgb(234 242 239 / 0.16);
   transform-origin: 0 50%;
 }
 
+/* The driver sets the fill every frame it gets; a busy page can hold it and then jump, so
+   the fill glides to each new value (on the compositor) instead of stepping. */
 .v2-load-rule > i {
   position: absolute;
   inset: 0;
+  overflow: hidden;
   background: var(--gold);
-  transform: scaleX(0); /* the driver sets it as the film arrives */
+  box-shadow: 0 0 10px rgb(255 196 118 / 0.35);
+  transform: scaleX(0);
   transform-origin: 0 50%;
+  transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* A light running along the gold, start to end, again and again: it never stops, even
+   when the counter does. */
+.v2-load-rule > i::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 34%;
+  background: linear-gradient(90deg, rgb(255 240 214 / 0), rgb(255 244 224 / 0.95), rgb(255 240 214 / 0));
+  transform: translate3d(-100%, 0, 0);
+  animation: v2-load-sheen 2600ms var(--io) 900ms infinite;
+}
+
+@keyframes v2-load-sheen {
+  to {
+    transform: translate3d(300%, 0, 0);
+  }
 }
 
 .v2-load-line {
@@ -1312,29 +1534,31 @@ html[data-v2-load] .v2-intro {
   padding: 12px 0; /* the Skip link's, so the two share a baseline */
 }
 
-/* In, from the first paint: the rule draws, the digits and words rise into their masks. */
+/* In, from the first paint: the rule draws, the digits and words rise into their masks
+   with the beats' soft overshoot. */
 html[data-v2-load] .v2-load-m > span,
 html[data-v2-load] .v2-load-d > span {
-  animation: v2-load-in 1000ms var(--out) var(--at, 0ms) both;
+  animation: v2-load-in 1150ms var(--rise) var(--at, 0ms) both;
 }
 
 html[data-v2-load] .v2-load-rule {
   animation: v2-load-draw 1200ms var(--io) 60ms both;
 }
 
-/* Out (any phase after loading, so nothing snaps back): the digits slide up out of their
-   masks one after another, the words with them, the rule draws closed to the right... */
+/* Out (any phase after loading, so nothing snaps back): the digits and words leave as a
+   beat's words do, rising out of their masks one after another, accelerating away; the
+   rule draws closed to the right... */
 .v2-intro:not([data-phase="wait"]) .v2-load-m > span,
 .v2-intro:not([data-phase="wait"]) .v2-load-d > span {
-  animation: v2-load-out 560ms var(--glide) var(--out-at, 0ms) both;
+  animation: v2-load-out 560ms var(--leave) var(--out-at, 0ms) both;
 }
 
 .v2-intro:not([data-phase="wait"]) .v2-load-rule {
   transform-origin: 100% 50%;
-  animation: v2-load-close 640ms var(--glide) 150ms both;
+  animation: v2-load-close 600ms var(--leave) 120ms both;
 }
 
-/* ...and the frame fades into the film, */
+/* ...and the film fades in over the same frame, */
 .v2-intro[data-phase="film"] .v2-load,
 .v2-intro[data-phase="white"] .v2-load {
   opacity: 0;
@@ -1349,13 +1573,13 @@ html[data-v2-load] .v2-load-rule {
 
 @keyframes v2-load-in {
   from {
-    transform: translate3d(0, 130%, 0);
+    transform: translate3d(0, 118%, 0) rotate(2deg);
   }
 }
 
 @keyframes v2-load-out {
   to {
-    transform: translate3d(0, -130%, 0);
+    transform: translate3d(0, -118%, 0) rotate(-2deg);
   }
 }
 
@@ -1482,7 +1706,7 @@ html[data-v2-load] .v2-load-rule {
   }
 
   .v2-load-n {
-    font-size: min(4.5rem, 17vw);
+    font-size: min(3rem, 13vw);
   }
 
   /* No band below the layer to sit in: the colophon follows the links. */
@@ -1523,6 +1747,11 @@ html[data-v2-load] .v2-load-rule {
 @media (prefers-reduced-motion: reduce) {
   html[data-v2-load] .v2-intro {
     display: none;
+  }
+
+  .v2-intro-scene *,
+  .v2-load-rule > i::after {
+    animation: none;
   }
 
   .v2-w > span,
