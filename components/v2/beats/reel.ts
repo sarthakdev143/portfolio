@@ -1,32 +1,37 @@
 // components/v2/beats/reel.ts
 // Beat 4, Doomscroller: "A Shorts channel that edits and posts itself."
 //
-// A stream of small luminous fish flows through the dark along a lazy curve. Through the
-// beat's hold the stream swings round into the corner of a tall 9:16 frame (the shape of
-// a vertical video). Its leaders run round the edges and the light they leave traces all
-// four; then the rest leave the stream in order and take their places row by row from the top,
-// like an image loading, until the frame holds a picture: a gold sun over a dark sea, its
-// glitter path made of fish catching the light. Last, a slim gold bar runs along the
-// bottom edge, a video's playback line: it posts itself.
+// A tall 9:16 frame (the shape of a vertical video) holding a picture made of small
+// luminous fish: a gold sun over a dark sea, its glitter path made of fish catching the
+// light, with a fine stream of fish running round its edges and a slim gold bar along the
+// bottom, a video's playback line: it posts itself.
+//
+// How it forms (the card comes first, then lives). On the way in, a loose school is
+// already milling round the spot: every fish swims a small loop about its own place in
+// it, and the loops' phases run as a slow wave through the school, so neighbours swim
+// together and waves of turning pass through it. On arrival, light draws the frame (two
+// lights leave the top's middle and run down either side to meet at the bottom's) while
+// the school gathers into it: each picture fish leaves the school in its turn and glides
+// into its slot on a short eased curve of its own, rising a hair past it and settling
+// back, the brightest first, so the picture comes up like a photograph developing rather
+// than row by row. The stream on the edges condenses out of the school just behind the
+// light. Then the picture's contrast keeps coming up and the playback line plays. The
+// phases are on the beat's own clock (timing.ts REEL: even in time, 7 s).
 //
 // Two draws:
 //  - every fish is one instance of a five-quad ribbon, shaped in the fragment shader and
-//    bent by its tail beat in the vertex shader;
+//    bent by its tail beat in the vertex shader; the school, the glides and the stream
+//    are all worked out there, per vertex;
 //  - the frame's hairline and the gold bar, one strip.
-// The way the stream goes (the approach, the lap of the frame, the plume where the fish
-// peel off and dissolve) is rebuilt on the CPU only when the progress changes, resampled
-// to even arc length into a 256-texel float texture that the fish read with texelFetch.
-// Everything else is uniforms; nothing is allocated per frame.
+// The stream's way (in from the upper left, round three sides of the frame, the plume
+// where it peels off and dissolves) is built once, resampled to even arc length into a
+// 256-texel float texture that the fish read with texelFetch. Everything else is
+// uniforms; nothing is built or allocated per frame.
 //
-// Progress decides the shape of everything (where the stream bends, how far round the
-// frame the light has run, which fish have settled, how far the bar has played), so
-// scrolling back plays it backwards exactly. Time only keeps it alive: the river's flow,
-// tails beating, glints, the sea moving in the picture.
-//
-// The phases are placed on the beat's own clock (timing.ts: even in time, 8 s), and
-// overlap: the fish start down the stream while the light is still lapping the frame, and
-// each swims for three and a half to four seconds, so they pour in together at a fish's
-// pace (3 units a second at most, a quarter of what it was) instead of darting in one by one.
+// Progress decides where everything is in its formation (how far the light has run,
+// which fish have left the school, how far each has glided, how far the bar has played),
+// so scrolling back plays it backwards exactly. Time only keeps it alive: the school's
+// milling, the stream's flow, tails beating, glints, the sea moving in the picture.
 import * as THREE from "three";
 import { WATER_GLSL, type WaterUniforms } from "@/components/stage/water";
 import type { BeatObject } from "./tablet";
@@ -49,6 +54,9 @@ const PERIM = 2 * SX + 2 * SY + 4 * ARC;
  *  top-left corner. */
 const LAP_MAX = 2 * SX + SY + 2.5 * ARC;
 const ENTRY: readonly [number, number, number] = [-FW / 2 + FR, -FH / 2, 0];
+/** The top's middle, along the edge from the entry corner: where the light that draws the
+ *  frame starts (two lights, one down either side, meeting at the bottom's middle). */
+const S_TOP = SX + ARC + SY + ARC + SX / 2;
 
 /** The picture: a staggered grid of slots (odd rows shifted half a step, so it reads as
  *  a school holding station, not a spreadsheet), every fish heading up. */
@@ -101,33 +109,61 @@ const SWEEP_FULL = 0.25;
 
 // ── Timeline (the beat's own clock, 0-1: timing.ts REEL) ─────────────────────────────
 
-const BEND = REEL.bend; // the stream swings round to the corner
-const TRACE = REEL.trace; // its leaders run once round the edges, at a steady pace
-const ARRIVE = REEL.arrive; // the first and the last fish settle
+const TRACE = REEL.trace; // the light draws the frame
+const GATHER = REEL.gather; // the first picture fish leaves the school; the last is in place
+const GLIDE = REEL.glide; // how long a picture fish's glide takes (a little more for a longer way)
 const DEVELOP = REEL.develop; // the picture's contrast comes up
+const QUIET = REEL.quiet; // the stream on the edges quietens
 const BAR = REEL.bar; // the playback line
-/** How long a picture fish swims, from leaving its place in the stream to settling: a
- *  base, and more for a longer way (clock per unit of path), so all swim at about the
- *  same unhurried pace. */
-const SWIM = 0.3;
-const SWIM_PER_UNIT = 0.025;
 
-// ── The stream's approach: a lazy curve at the start, bent into the corner by the end ──
-// Catmull-Rom control points (group space; the frame is centred on the origin, facing +z).
-// Both sets have the same count so the bend is a plain blend between them; the last point
-// of the bent set is the corner, with a phantom beyond it so the stream arrives level,
-// heading along the bottom edge (the lap carries on from there with the same heading).
+// ── The school ───────────────────────────────────────────────────────────────────────
 
 type V3 = readonly [number, number, number];
-const LAZY: readonly V3[] = [
-    [-5.6, 2.7, -3.4],
-    [-3.9, 2.2, -2.0],
-    [-2.4, 1.2, -0.9],
-    [-1.0, 0.1, -0.2],
-    [0.35, -0.85, 0.25],
-    [1.55, -1.35, 0.5],
+const normalize3 = (v: V3): V3 => {
+    const l = Math.hypot(v[0], v[1], v[2]);
+    return [v[0] / l, v[1] / l, v[2] / l];
+};
+/** Where each picture fish swims in the school, from its slot: a loose cloud about the
+ *  frame, reaching out more to the right, up and back than down and left (toward the
+ *  words). Per axis [low, high], denser in the middle. */
+const SPREAD: readonly (readonly [number, number])[] = [
+    [-0.35, 0.7],
+    [-0.25, 0.5],
+    [-0.8, 0.5],
 ];
-const LAZY_END: V3 = [2.75, -1.85, 0.75]; // phantom: carries on as it was going
+/** River fish wait this much as loosely about their places in the stream. */
+const RIVER_SCATTER = 0.85;
+/** Each fish mills on a loop up to this wide (units), going round at SCHOOL_W radians a
+ *  second (a third of a unit a second at most: unhurried); the loops' phases change across
+ *  the school along SCHOOL_K, so waves of turning run through it. */
+const SCHOOL_LOOP = 0.38;
+const SCHOOL_W = 0.8;
+const SCHOOL_K: V3 = [0.9, 0.55, 0.4];
+/** The loops' plane: mostly in depth and up, little across (they never sweep out toward
+ *  the words). */
+const LOOP_A = normalize3([0.45, 0.1, 1.0]);
+const LOOP_B = normalize3([-0.3, 0.8, 0.25]);
+/** Glints run through the school as waves along this. */
+const GLINT_K: V3 = [1.4, 0.8, 0.5];
+/** How bright a fish in the school is, against one in its place. */
+const SCHOOL_ALPHA = 0.85;
+/** A picture fish's glide: how far it carries on the way it was swimming before it turns,
+ *  how far below its slot it turns up into it, and its overshoot (6.5: it rises about 3%
+ *  of its way past its place, then settles back). */
+const GLIDE_OUT = 0.35;
+const GLIDE_IN = 0.3;
+const OVERSHOOT = 6.5;
+/** River fish: how much earlier or later each joins the stream than the light says. */
+const JOIN_JITTER = 0.05;
+/** How long a picture fish's colour takes to come up once it is in its place (clock):
+ *  each develops on its own, so the brightest, which settle first, develop first. */
+const DEV_LEN = 0.22;
+
+// ── The stream's way in: down from the upper left into the frame's corner ──────────
+// Catmull-Rom control points (group space; the frame is centred on the origin, facing +z).
+// The last point is the corner, with a phantom beyond it so the stream arrives level,
+// heading along the bottom edge (the lap carries on from there with the same heading).
+
 const BENT: readonly V3[] = [
     [-5.2, 3.1, -3.2],
     [-3.7, 2.5, -2.0],
@@ -163,6 +199,7 @@ const glslColor = (hex: string) => {
     return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
 };
 const f = (x: number) => x.toFixed(5);
+const v3 = (v: V3) => `vec3(${f(v[0])}, ${f(v[1])}, ${f(v[2])})`;
 
 /** The frame's edge as eight pieces, anticlockwise from the entry corner. A straight is
  *  [start x, start y, dir x, dir y]; a corner arc is [centre x, centre y, start angle, 0]. */
@@ -200,6 +237,23 @@ function edgeAt(s: number, out: Float64Array) {
         out[3] = Math.cos(a);
     }
     return out;
+}
+
+/** How bright the picture is at a slot (a CPU copy of picture()'s still parts, below):
+ *  the fish glide in brightest first, so the picture comes up like a photograph. */
+function brightness(x: number, y: number) {
+    const HY = -0.25;
+    const sd = Math.hypot(x, y - 0.62);
+    const above = y >= HY ? 1 : 0;
+    const up = Math.max(y - HY, 0), down = Math.max(HY - y, 0);
+    let c = above * (0.8 * (0.16 + 0.3 * Math.exp(-up * 1.4)) + 0.85 * Math.exp(-Math.max(sd - 0.3, 0) * 3.4));
+    c += 3.4 * (1 - smooth(0.29, 0.36, sd));
+    const hz = (y - HY) / 0.04;
+    c += 1.3 * Math.exp(-hz * hz);
+    const pw = 0.06 + down * 0.24;
+    const path = 1 - smooth(pw * 0.55, pw, Math.abs(x));
+    c += (1 - above) * (0.1 * (1 - 0.45 * down) + 1.4 * path * Math.exp(-down * 0.55));
+    return c;
 }
 
 // ── Shaders ──────────────────────────────────────────────────────────────────────────
@@ -246,14 +300,13 @@ const FISH_VERT = /* glsl */ `
 ${WATER_GLSL}
 uniform sampler2D uRoute;   // RES x 1: xyz the stream's centre, w its half-width
 uniform float uRouteLen;
-uniform float uApproachLen; // where the approach meets the frame (arc length)
-uniform float uLapLen;      // how far round the frame the stream runs before it peels off
+uniform float uApproachLen; // where the way in meets the frame (arc length)
 uniform float uFlow;        // the river's offset along the route, 0-1 (wrapped on the CPU)
 uniform float uTime;
-uniform float uProgress;
+uniform float uProgress;    // the beat's own clock
 uniform float uDevelop;
 uniform float uEndDim;
-uniform vec3 uEntry;
+uniform vec4 uJoin;         // x, y: the light's run round the frame; z: how long a river fish takes to join the stream; w: how much later the far end of the way in joins
 // The visitor's cursor, as rays in this group's space: one following it closely (the fish
 // part round it) and one trailing it (its wake, where they swirl). x: strength, y: how
 // fast the cursor is sweeping (the swirl only stirs when it moves).
@@ -262,9 +315,10 @@ uniform vec3 uCurD;
 uniform vec3 uWakeO;
 uniform vec3 uWakeD;
 uniform vec2 uCur;
-attribute vec4 aFishA;     // x: kind (0 river, 1 picture), y: seed, z: size, w: river phase / picture fish's home along the approach (0-1)
+attribute vec4 aFishA;      // x: kind (0 river, 1 picture), y: seed, z: size, w: a river fish's phase along the route (0-1)
 attribute vec4 aFishB;      // xy: lane across the stream (about -1..1), zw: picture slot
-attribute vec2 aFishC;      // picture fish: the progress it leaves the stream at, and settles at
+attribute vec2 aFishC;      // picture fish: when it leaves the school, and when it is in its place; river fish: x, a lateness of its own (0-1)
+attribute vec3 aFishD;      // where it swims in the school, from its place (its slot, or its place in the stream)
 varying vec2 vUv;
 varying vec3 vCol;
 varying vec3 vGlint;
@@ -281,6 +335,22 @@ const float CUR_PUSH = ${f(CUR_PUSH)};
 const float WAKE_R = ${f(WAKE_R)};
 const float WAKE_SWIRL = ${f(WAKE_SWIRL)};
 const float CUR_GLOW = ${f(CUR_GLOW)};
+const float PERIM = ${f(PERIM)};
+const float LAP_LEN = ${f(LAP_MAX)};
+const float S_TOP = ${f(S_TOP)};
+const float SCHOOL_LOOP = ${f(SCHOOL_LOOP)};
+const float SCHOOL_W = ${f(SCHOOL_W)};
+const vec3 SCHOOL_K = ${v3(SCHOOL_K)};
+const vec3 LOOP_A = ${v3(LOOP_A)};
+const vec3 LOOP_B = ${v3(LOOP_B)};
+const vec3 GLINT_K = ${v3(GLINT_K)};
+const float SCHOOL_ALPHA = ${f(SCHOOL_ALPHA)};
+const float GLIDE_OUT = ${f(GLIDE_OUT)};
+const float GLIDE_IN = ${f(GLIDE_IN)};
+const float OVERSHOOT = ${f(OVERSHOOT)};
+const float JOIN_JITTER = ${f(JOIN_JITTER)};
+const float DEV_LEN = ${f(DEV_LEN)};
+const vec3 UP = vec3(0.0, 1.0, 0.0);
 
 ${PICTURE_GLSL}
 
@@ -318,6 +388,45 @@ vec3 bezierAt(vec3 a, vec3 b, vec3 c, vec3 d, float t, out vec3 dir) {
   return s * s * s * a + 3.0 * s * s * t * b + 3.0 * s * t * t * c + t * t * t * d;
 }
 
+// A river fish's lane: spread across the stream and a little in depth, weaving slowly.
+vec3 laned(vec3 p, vec3 t, float w, float seed, float arc) {
+  vec3 N = cross(vec3(0.0, 0.0, 1.0), t);
+  float nl = length(N);
+  N = nl > 1e-4 ? N / nl : vec3(0.0, 1.0, 0.0);
+  vec3 B = cross(t, N);
+  vec2 off = aFishB.xy + 0.18 * vec2(sin(uTime * 0.37 + seed * 21.0 + arc * 0.6), cos(uTime * 0.29 + seed * 13.0));
+  return p + (N * off.x + B * (off.y * 0.6)) * w;
+}
+
+// The school: a fish mills on a small loop about its place in it (home). The loops'
+// phases run as a slow wave through the school (along SCHOOL_K), so neighbours swim
+// together and waves of turning pass through it, and the whole school breathes a little
+// about the frame. Returns the nose, and the heading in tng.
+vec3 schoolAt(vec3 home, float seed, out vec3 tng) {
+  float r = SCHOOL_LOOP * (0.5 + 0.5 * fract(seed * 7.31));
+  float ph = uTime * SCHOOL_W + dot(home, SCHOOL_K) + seed * 2.1;
+  float c = cos(ph), s = sin(ph);
+  tng = normalize(LOOP_B * c - LOOP_A * s);
+  return home + r * (LOOP_A * c + LOOP_B * s) + home * (0.04 * sin(uTime * 0.23 + 0.4 * home.y));
+}
+
+// How far round the frame's edge two points are, the shorter way.
+float circ(float a, float b) {
+  float d = abs(a - b);
+  return min(d, PERIM - d);
+}
+
+// When the river fish at arc length a starts to join the stream (the beat's clock): on
+// the frame's edge just behind the light drawing it; on the way in, from the corner
+// upstream; in the plume (it peels off at the top-left corner, which the light reaches
+// early) just after that corner. own: a lateness of its own (0-1).
+float joinStart(float a, float own) {
+  float s = a - uApproachLen;
+  float d = circ(clamp(s, 0.0, LAP_LEN), S_TOP) / (0.5 * PERIM);
+  float late = s < 0.0 ? uJoin.w * clamp(-s / uApproachLen, 0.0, 1.0) : 0.0;
+  return mix(uJoin.x, uJoin.y, d) + 0.02 + late + (own - 0.5) * 2.0 * JOIN_JITTER;
+}
+
 void main() {
   float u = position.x;           // 0 at the nose, 1 at the tail's tip
   float side = position.y;        // -1..1 across the ribbon
@@ -326,68 +435,66 @@ void main() {
   float back = u * len;           // how far behind the nose this vertex is
   vec3 P;
   vec3 T;
-  float width = 0.0;              // the stream's half-width here (lanes spread across it)
-  float lane = 1.0;               // 1 in the stream, 0 once a fish has left it
   float alpha;
-  float arcHead;                  // the nose's distance along its way (the glints run on it)
+  float arcHead;                  // a phase for the glints (along the stream, or across the school)
   float settle = 0.0;             // 1 once settled in the picture
   float flare = 0.0;
   if (aFishA.x < 0.5) {
-    // A river fish: carried round the route by the flow, with a little surge of its own.
+    // A river fish: once it has joined, carried round the route by the flow with a
+    // little surge of its own; before that, loose in the school about the place in the
+    // stream it will take, drifting on with it.
     float a = fract(aFishA.w + uFlow) * uRouteLen + 0.06 * sin(uTime * (0.6 + 0.5 * seed) + seed * 40.0);
-    arcHead = a;
-    vec4 r = routeAt(a - back, T);
-    P = r.xyz;
-    width = r.w;
-    float lapEnd = uApproachLen + uLapLen;
+    vec3 Tr;
+    vec4 rr = routeAt(a - back, Tr);
+    vec3 Pr = laned(rr.xyz, Tr, rr.w, seed, a);
+    vec3 Tn;
+    vec3 home = routeAt(a, Tn).xyz + aFishD;
+    vec3 Ts;
+    vec3 Sn = schoolAt(home, seed, Ts);
+    float j = clamp((uProgress - joinStart(a, aFishC.x)) / uJoin.z, 0.0, 1.0);
+    j = j * j * (3.0 - 2.0 * j);
+    P = mix(Sn - Ts * back, Pr, j);
+    vec3 tm = mix(Ts, Tr, j);
+    T = length(tm) > 1e-4 ? normalize(tm) : Tr;
+    arcHead = mix(dot(home, GLINT_K), a, j);
+    float lapEnd = uApproachLen + LAP_LEN;
     float exitLen = max(uRouteLen - lapEnd, 0.01);
     // Out of the dark upstream; dissolving in the plume where the stream peels away.
     alpha = smoothstep(0.0, 1.6, a) * (1.0 - smoothstep(0.0, 0.9, (a - lapEnd) / exitLen));
     // Once the picture has formed, the fish on the frame's edge quieten.
     float onEdge = smoothstep(uApproachLen - 0.4, uApproachLen + 0.2, a) * (1.0 - smoothstep(lapEnd - 0.2, lapEnd + 0.3, a));
-    alpha *= 1.0 - 0.55 * uEndDim * onEdge;
+    alpha *= mix(SCHOOL_ALPHA, 1.0, j) * (1.0 - 0.55 * uEndDim * onEdge);
   } else {
-    // A picture fish: holds station in the stream until its turn, then runs down the
-    // approach to the corner and swims up into its slot.
-    float hd = aFishA.w * uApproachLen;
-    float e = clamp((uProgress - aFishC.x) / max(aFishC.y - aFishC.x, 1e-3), 0.0, 1.0);
-    float ee = e * e * (3.0 - 2.0 * e);
+    // A picture fish: mills in the school until its turn, then glides into its slot on
+    // a short curve of its own (on the way it was swimming, then turning up into its
+    // place), eased in and out, rising a hair past its place and settling back.
     vec3 S = vec3(aFishB.zw, 0.0);
-    // From the corner: along the bottom a little, then up its column, arriving heading up.
-    vec3 b1 = uEntry + vec3(0.42, 0.0, 0.0);
-    vec3 b2 = vec3(S.x, S.y - max(0.3, 0.45 * (S.y - uEntry.y)), 0.0);
-    float LA = max(uApproachLen - hd, 0.0);
-    float LB = 0.5 * (distance(uEntry, b1) + distance(b1, b2) + distance(b2, S) + distance(uEntry, S));
-    float head = ee * (LA + LB);
-    float waiting = 1.0 - smoothstep(0.0, 0.12, e);
-    float surge = waiting * 0.13 * sin(uTime * (0.4 + 0.35 * seed) + seed * 50.0);
-    float d = head + surge - back;
-    arcHead = hd + head + surge;
-    if (d < LA) {
-      vec4 r = routeAt(hd + d, T);
-      P = r.xyz;
-      width = r.w;
-      lane = 1.0 - smoothstep(0.0, max(LA, 0.6), head);
+    vec3 Ts;
+    vec3 A = schoolAt(S + aFishD, seed, Ts);
+    float e = clamp((uProgress - aFishC.x) / max(aFishC.y - aFishC.x, 1e-3), 0.0, 1.0);
+    float ee = e * e * (3.0 - 2.0 * e) + OVERSHOOT * e * e * e * (1.0 - e) * (1.0 - e);
+    vec3 b1 = A + Ts * GLIDE_OUT;
+    vec3 b2 = S - UP * GLIDE_IN;
+    float LB = 0.5 * (distance(A, b1) + distance(b1, b2) + distance(b2, S) + distance(A, S));
+    float d = ee * LB - back;
+    if (d < 0.0) {
+      P = A + Ts * d;
+      T = Ts;
+    } else if (d < LB) {
+      P = bezierAt(A, b1, b2, S, d / LB, T);
     } else {
-      P = bezierAt(uEntry, b1, b2, S, clamp((d - LA) / LB, 0.0, 1.0), T);
-      lane = 0.0;
+      P = S + UP * (d - LB);
+      T = UP;
     }
-    alpha = smoothstep(0.0, 1.6, hd + head);
+    arcHead = dot(S + aFishD, GLINT_K) + ee * LB;
     settle = smoothstep(0.8, 1.0, e);
+    alpha = mix(SCHOOL_ALPHA, 1.0, settle);
     // Settled: holding in the picture, drifting a little about the slot.
     P += vec3(0.007 * sin(uTime * 0.9 + seed * 17.0), 0.01 * sin(uTime * 1.3 + seed * 23.0), 0.02 * sin(uTime * 0.7 + seed * 5.0)) * settle;
-    // A flash of gold as it locks in: down the rows, a scanline of arrivals.
-    float g = (uProgress - aFishC.y) / 0.025;
+    // A glint of gold as it comes to rest.
+    float g = (uProgress - aFishC.y) / 0.02;
     flare = exp(-g * g);
   }
-
-  // Lanes: spread across the stream and a little in depth, weaving slowly.
-  vec3 N = cross(vec3(0.0, 0.0, 1.0), T);
-  float nl = length(N);
-  N = nl > 1e-4 ? N / nl : vec3(0.0, 1.0, 0.0);
-  vec3 B = cross(T, N);
-  vec2 off = aFishB.xy + 0.18 * vec2(sin(uTime * 0.37 + seed * 21.0 + arcHead * 0.6), cos(uTime * 0.29 + seed * 13.0));
-  P += (N * off.x + B * (off.y * 0.6)) * (width * lane);
 
   // The visitor: fish near the cursor's ray dart aside, and swirl in its wake as it moves
   // on. Both are displacement fields that vanish on the ray itself and never fold (a fish
@@ -424,8 +531,11 @@ void main() {
   // Seen through the water (additive light: it only dims, the backdrop is already there).
   vec3 fog = exp(-dist * uStageDensity * uStageAbsorb) * stageTransmittance(dist);
   float k = alpha * smoothstep(0.1, 0.35, edgeOn); // nose-on, a ribbon has no width: fade
-  vec3 col = mix(STREAM, mix(PALE * 0.3, picture(aFishB.zw, seed), uDevelop), settle);
-  col += GOLD * (flare * 2.2);
+  // Its colour in the picture comes up from just before it settles (its own develop),
+  // under the picture's contrast as a whole (uDevelop).
+  float dev = smoothstep(aFishC.y - 0.06, aFishC.y + DEV_LEN, uProgress) * mix(0.55, 1.0, uDevelop);
+  vec3 col = mix(STREAM, mix(PALE * 0.3, picture(aFishB.zw, seed), dev), settle);
+  col += GOLD * (flare * 1.8);
   // A faint brightening round the cursor, as if they caught its light.
   col *= 1.0 + CUR_GLOW * curNear;
   vCol = col * fog * k;
@@ -478,8 +588,8 @@ void main() {
 }`;
 
 const LINE_FRAG = /* glsl */ `
-uniform float uHead;    // how far round the frame the light has run
-uniform float uHeadOn;  // the running head's heat (only while it runs)
+uniform float uHead;    // how far each of the two lights has run from the top's middle
+uniform float uHeadOn;  // the running heads' heat (only while they run)
 uniform float uBar;     // the playback line, 0-1
 varying vec3 vLine;
 varying vec3 vFog;
@@ -487,13 +597,17 @@ const vec3 GOLD = ${GOLD};
 const vec3 PALE = ${PALE};
 const float HW = ${f(LINE_HW)};
 const float BAR_LEN = ${f(BAR_LEN)};
+const float PERIM = ${f(PERIM)};
+const float S_TOP = ${f(S_TOP)};
 void main() {
   float d = abs(vLine.y) * HW;
   vec3 c;
   if (vLine.z < 0.5) {
-    // The frame's hairline: drawn on behind the running head, gold where it is fresh,
-    // settling to a fine pale line.
-    float s = vLine.x;
+    // The frame's hairline: drawn on by two lights that leave the top's middle and run
+    // down either side to meet at the bottom's; gold where it is fresh, settling to a
+    // fine pale line. s: how far round from the top's middle, either way.
+    float s = abs(vLine.x - S_TOP);
+    s = min(s, PERIM - s);
     float drawn = (1.0 - smoothstep(uHead - 0.015, uHead + 0.015, s)) * smoothstep(0.0, 0.03, uHead);
     float cd = d / 0.0062;
     float hd = d / 0.022;
@@ -590,14 +704,14 @@ export function createReel(
     const inner = new THREE.Group();
     group.add(inner);
 
-    // ── The route: rebuilt whenever the progress changes ──
+    // ── The route, built once: the way in, round three sides of the frame, the plume ──
     const routeData = new Float32Array(RES * 4);
     const routeTex = new THREE.DataTexture(routeData, RES, 1, THREE.RGBAFormat, THREE.FloatType);
     routeTex.magFilter = THREE.NearestFilter;
     routeTex.minFilter = THREE.NearestFilter;
     routeTex.generateMipmaps = false;
     routeTex.needsUpdate = true;
-    // Scratch, sized once: the raw polyline (approach, lap, plume) before resampling.
+    // Scratch: the raw polyline (approach, lap, plume) before resampling.
     const rx = new Float64Array(MAXRAW), ry = new Float64Array(MAXRAW), rz = new Float64Array(MAXRAW);
     const rw = new Float64Array(MAXRAW), rs = new Float64Array(MAXRAW);
     const ctrl = new Float64Array(8 * 3); // phantom, six points, phantom
@@ -617,19 +731,17 @@ export function createReel(
         const t2 = t * t;
         return p1 + 0.5 * ((p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (3 * (p1 - p2) + p3 - p0) * t2 * t);
     };
-    let approachLen = 1;
 
     const fishU = {
         uRoute: { value: routeTex },
         uRouteLen: { value: 1 },
         uApproachLen: { value: 1 },
-        uLapLen: { value: 0 },
         uFlow: { value: 0 },
         uTime: { value: 0 },
         uProgress: { value: 0 },
         uDevelop: { value: 0 },
         uEndDim: { value: 0 },
-        uEntry: { value: new THREE.Vector3(...ENTRY) },
+        uJoin: { value: new THREE.Vector4(TRACE[0], TRACE[1], REEL.join, REEL.upstream) },
         uCurO: { value: new THREE.Vector3() },
         uCurD: { value: new THREE.Vector3(0, 0, -1) },
         uWakeO: { value: new THREE.Vector3() },
@@ -637,18 +749,16 @@ export function createReel(
         uCur: { value: new THREE.Vector2() },
     };
 
-    /** The stream's width along the approach: a loose school, swelling and narrowing. */
+    /** The stream's width along the way in: a loose school, swelling and narrowing. */
     const approachWidth = (s: number) => 0.44 + 0.1 * Math.sin(s * 0.85 + 0.5);
 
-    function build(p: number) {
-        const bend = smooth(BEND[0], BEND[1], p);
-        for (let k = 0; k < 6; k++) for (let c = 0; c < 3; c++) ctrl[(k + 1) * 3 + c] = lerp(LAZY[k][c], BENT[k][c], bend);
+    {
+        for (let k = 0; k < 6; k++) for (let c = 0; c < 3; c++) ctrl[(k + 1) * 3 + c] = BENT[k][c];
         for (let c = 0; c < 3; c++) {
-            ctrl[21 + c] = lerp(LAZY_END[c], BENT_END[c], bend);
+            ctrl[21 + c] = BENT_END[c];
             ctrl[c] = 2 * ctrl[3 + c] - ctrl[6 + c];
         }
-        n = 0;
-        // The approach: Catmull-Rom through the blended control points.
+        // The way in: Catmull-Rom through the control points.
         for (let k = 0; k < 5; k++) {
             for (let m = k === 0 ? 0 : 1; m <= APPROACH_SUB; m++) {
                 const t = m / APPROACH_SUB;
@@ -657,57 +767,38 @@ export function createReel(
         }
         const nApp = n;
         const sE = rs[n - 1];
-        // Wide upstream; once bent, it funnels into a fine line as it comes down beside
-        // the frame (so it stays a slim line next to the edge, clear of the words).
-        for (let i = 0; i < nApp; i++) rw[i] = lerp(approachWidth(rs[i]), LANE_EDGE, bend * smooth(sE - 2.4, sE - 0.2, rs[i]));
-        // The lap: as far round the frame as the light has run, but the river itself
-        // stops three sides round, half way round the top-left corner, and peels off up
-        // and away from there; the light alone runs down the last edge (beside the
-        // approach, which comes down that side). A plume at the bottom-left corner would
-        // drift down behind the beat's words.
-        const lap = Math.min(PERIM * cruise(TRACE[0], TRACE[1], p), LAP_MAX);
-        let tx = 0, ty = 0, tz = 0;
-        if (lap > 1e-4) {
-            const steps = Math.max(1, Math.ceil(lap / 0.04));
-            for (let m = 1; m <= steps; m++) {
-                edgeAt((lap * m) / steps, edge);
-                push(edge[0], edge[1], 0, LANE_EDGE);
-            }
-            // The plume's heading: the edge's, averaged over the last stretch of the lap,
-            // so it swings round a corner over a few frames instead of whipping round in
-            // one (before the frame's start the edge runs straight on, the way the
-            // approach arrives, so this is continuous as the lap begins).
-            for (let m = 0; m < 4; m++) {
-                edgeAt(lap - (PLUME_TURN * m) / 3, edge);
-                tx += edge[2];
-                ty += edge[3];
-            }
-            const l = Math.hypot(tx, ty) || 1;
-            tx /= l;
-            ty /= l;
-        } else {
-            // Not at the frame yet: carry on the way the approach ends.
-            tx = (ctrl[21] - ctrl[15]) * 0.5;
-            ty = (ctrl[22] - ctrl[16]) * 0.5;
-            tz = (ctrl[23] - ctrl[17]) * 0.5;
-            const l = Math.hypot(tx, ty, tz) || 1;
-            tx /= l;
-            ty /= l;
-            tz /= l;
+        // Wide upstream, funnelling into a fine line as it comes down beside the frame
+        // (so it stays a slim line next to the edge, clear of the words).
+        for (let i = 0; i < nApp; i++) rw[i] = lerp(approachWidth(rs[i]), LANE_EDGE, smooth(sE - 2.4, sE - 0.2, rs[i]));
+        // The lap: three sides round, half way round the top-left corner, where it peels
+        // off up and away (a plume at the bottom-left corner would drift down behind the
+        // beat's words).
+        const lap = LAP_MAX;
+        const steps = Math.ceil(lap / 0.04);
+        for (let m = 1; m <= steps; m++) {
+            edgeAt((lap * m) / steps, edge);
+            push(edge[0], edge[1], 0, LANE_EDGE);
         }
+        // The plume's heading: the edge's, averaged over the last stretch of the lap.
+        let tx = 0, ty = 0;
+        for (let m = 0; m < 4; m++) {
+            edgeAt(lap - (PLUME_TURN * m) / 3, edge);
+            tx += edge[2];
+            ty += edge[3];
+        }
+        const tl = Math.hypot(tx, ty) || 1;
+        tx /= tl;
+        ty /= tl;
         // The plume: from the head, the fish peel off outward (away from the frame) and
         // toward the eye, spreading and dissolving.
-        let ox = ty, oy = -tx;
-        const ol = Math.hypot(ox, oy) || 1;
-        ox /= ol;
-        oy /= ol;
+        const ox = ty, oy = -tx;
         const hx = rx[n - 1], hy = ry[n - 1], hz = rz[n - 1], w0 = rw[n - 1];
-        const e1x = hx + tx * 0.7, e1y = hy + ty * 0.7, e1z = hz + tz * 0.7;
-        const e2x = hx + tx * 1.1 + ox * 0.8, e2y = hy + ty * 1.1 + oy * 0.8, e2z = hz + tz * 1.1 + 0.4;
-        const e3x = hx + tx * 1.25 + ox * 1.9, e3y = hy + ty * 1.25 + oy * 1.9 - 0.15, e3z = hz + tz * 1.25 + 1.0;
+        const e1x = hx + tx * 0.7, e1y = hy + ty * 0.7, e1z = hz;
+        const e2x = hx + tx * 1.1 + ox * 0.8, e2y = hy + ty * 1.1 + oy * 0.8, e2z = hz + 0.4;
+        const e3x = hx + tx * 1.25 + ox * 1.9, e3y = hy + ty * 1.25 + oy * 1.9 - 0.15, e3z = hz + 1.0;
         for (let m = 1; m <= EXIT_SUB; m++) {
-            const t = m / EXIT_SUB, s = 1 - t;
-            const a = s * s * s, b = 3 * s * s * t, c = 3 * s * t * t, d = t * t * t;
+            const t = m / EXIT_SUB, u = 1 - t;
+            const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
             push(a * hx + b * e1x + c * e2x + d * e3x, a * hy + b * e1y + c * e2y + d * e3y, a * hz + b * e1z + c * e2z + d * e3z, w0 + (0.85 - w0) * smooth(0, 1, t));
         }
         // Resample to even arc length.
@@ -724,16 +815,9 @@ export function createReel(
             routeData[m * 4 + 3] = lerp(rw[q], rw[q + 1], t);
         }
         routeTex.needsUpdate = true;
-        approachLen = sE;
         fishU.uRouteLen.value = L;
         fishU.uApproachLen.value = sE;
-        fishU.uLapLen.value = lap;
     }
-
-    // The approach's length once bent (it no longer changes after the bend), to pace
-    // each picture fish's run.
-    build(1);
-    const approachBent = approachLen;
 
     // ── The fish ──
     const r = rng(41);
@@ -745,8 +829,14 @@ export function createReel(
     const A = new Float32Array(NF * 4);
     const Bv = new Float32Array(NF * 4);
     const C = new Float32Array(NF * 2);
-    // Picture fish, in the order they settle: the top row first (right to left), down to
-    // the bottom. The fish nearest the corner go first, so the stream drains from its head.
+    const D = new Float32Array(NF * 3);
+    /** A fish's place in the school, about its own place (denser toward the middle). */
+    const scatter = (o: number, scale: number) => {
+        for (let c = 0; c < 3; c++) D[o * 3 + c] = lerp(SPREAD[c][0], SPREAD[c][1], (r() + r()) / 2) * scale;
+    };
+    // Picture fish: their slots (a staggered grid), their places in the school, and how
+    // bright the picture is at each (to order their glides).
+    const keys = new Float64Array(NH);
     let o = 0;
     for (let row = ROWS - 1; row >= 0; row--) {
         const odd = row % 2 === 1;
@@ -754,33 +844,35 @@ export function createReel(
         for (let c = cols - 1; c >= 0; c--) {
             const sx = SLOT_X0 + (c + (odd ? 0.5 : 0)) * SLOT_DX + (r() - 0.5) * 0.024;
             const sy = SLOT_Y0 + row * SLOT_DY + (r() - 0.5) * 0.03;
-            const order = o / (NH - 1);
-            // Waiting places in the wide part of the stream (the last stretch, where it
-            // funnels down beside the frame, is left to the river's single file: a school
-            // packed into it would be one hot line).
-            const home = 0.78 - 0.64 * order + (r() - 0.5) * 0.006;
-            A.set([1, r(), 0.85 + 0.3 * r(), home], o * 4);
+            A.set([1, r(), 0.85 + 0.3 * r(), 0], o * 4);
             lanePair(Bv, o * 4);
             Bv[o * 4 + 2] = sx;
             Bv[o * 4 + 3] = sy;
-            // The same path length the shader walks: down the rest of the approach, then
-            // the curve up into the slot. A longer way gets a longer window, so every fish
-            // swims at much the same pace.
-            const b1x = ENTRY[0] + 0.42, b1y = ENTRY[1];
-            const b2x = sx, b2y = sy - Math.max(0.3, 0.45 * (sy - ENTRY[1]));
-            const lb = 0.5 * (0.42 + Math.hypot(b2x - b1x, b2y - b1y) + Math.hypot(sx - b2x, sy - b2y) + Math.hypot(sx - ENTRY[0], sy - ENTRY[1]));
-            const lt = (1 - home) * approachBent + lb;
-            const p1 = lerp(ARRIVE[0], ARRIVE[1], order);
-            C[o * 2] = p1 - (SWIM + SWIM_PER_UNIT * lt);
-            C[o * 2 + 1] = p1;
+            scatter(o, 1);
+            keys[o] = -Math.log(brightness(sx, sy) + 0.03) + (r() - 0.5) * 1.2;
             o++;
         }
     }
-    // River fish: evenly spread along the route, a little jitter.
+    // When each glides in: brightest first, with some chance in it (the sun and its path
+    // on the sea, the horizon, then the sky, last the dark water), so the picture comes up
+    // like a photograph developing, everywhere at once, not row by row. Starts are spread
+    // evenly over the gathering; a fish further out in the school takes a little longer.
+    const order = Array.from({ length: NH }, (_, i) => i).sort((a, b) => keys[a] - keys[b]);
+    order.forEach((i, rank) => {
+        const far = Math.min(1, Math.hypot(D[i * 3], D[i * 3 + 1], D[i * 3 + 2]) / 0.9);
+        const glide = GLIDE * (0.8 + 0.4 * far);
+        const start = GATHER[0] + (GATHER[1] - GLIDE * 1.2 - GATHER[0]) * (rank / (NH - 1));
+        C[i * 2] = start;
+        C[i * 2 + 1] = start + glide;
+    });
+    // River fish: evenly spread along the route, a little jitter; each joins a little
+    // earlier or later than the light says, and waits loosely about its place.
     for (let i = 0; i < NR; i++) {
         const k = NH + i;
         A.set([0, r(), 0.8 + 0.4 * r(), (i + (r() - 0.5) * 0.6) / NR], k * 4);
         lanePair(Bv, k * 4);
+        C[k * 2] = r();
+        scatter(k, RIVER_SCATTER);
     }
     const strip = fishStrip();
     const fishGeo = new THREE.InstancedBufferGeometry();
@@ -789,6 +881,7 @@ export function createReel(
     fishGeo.setAttribute("aFishA", new THREE.InstancedBufferAttribute(A, 4));
     fishGeo.setAttribute("aFishB", new THREE.InstancedBufferAttribute(Bv, 4));
     fishGeo.setAttribute("aFishC", new THREE.InstancedBufferAttribute(C, 2));
+    fishGeo.setAttribute("aFishD", new THREE.InstancedBufferAttribute(D, 3));
     fishGeo.instanceCount = NF;
     const fishMat = new THREE.ShaderMaterial({
         uniforms: { ...water, ...fishU },
@@ -824,10 +917,6 @@ export function createReel(
     const lines = new THREE.Mesh(lineGeo, lineMat);
     lines.name = "v2-reel-frame";
     inner.add(lines);
-
-    let builtAt = -1;
-    build(0);
-    builtAt = 0;
 
     // ── The visitor's cursor: the latest ray, and two damped copies in this group's space ──
     const rayWorld = new THREE.Ray();
@@ -883,22 +972,21 @@ export function createReel(
             wanted = clamp01(s);
         },
         update(progress, time) {
-            // Everything below runs on the beat's own clock.
+            // The formation runs on the beat's own clock; the school's milling, the flow
+            // and the picture's sea run on time.
             const p = clock(clamp01(progress));
-            // The route only changes with the progress: rebuild it then, never otherwise.
-            if (p !== builtAt) {
-                build(p);
-                builtAt = p;
-            }
             fishU.uProgress.value = p;
             fishU.uTime.value = time;
             // Wrapped here in double precision, so the river never loses float precision.
             fishU.uFlow.value = (time * FLOW) % 1;
             fishU.uDevelop.value = smooth(DEVELOP[0], DEVELOP[1], p);
-            fishU.uEndDim.value = smooth(0.8, 0.96, p);
-            lineU.uHead.value = PERIM * cruise(TRACE[0], TRACE[1], p);
+            fishU.uEndDim.value = smooth(QUIET[0], QUIET[1], p);
+            // The two lights drawing the frame each run half way round, at a steady pace
+            // (a hair past, so where they meet is drawn whole).
+            lineU.uHead.value = (0.5 * PERIM + 0.03) * cruise(TRACE[0], TRACE[1], p);
             lineU.uHeadOn.value = smooth(TRACE[0] - 0.01, TRACE[0] + 0.03, p) * (1 - smooth(TRACE[1], TRACE[1] + 0.1, p));
-            lineU.uBar.value = cruise(BAR[0], BAR[1], p, 0.3);
+            // The playback line plays steadily, like a video.
+            lineU.uBar.value = cruise(BAR[0], BAR[1], p, 0.15);
             // It hangs in the water, turning very slowly.
             inner.rotation.y = Math.sin(time * 0.19) * 0.05;
             inner.rotation.x = Math.sin(time * 0.15) * 0.015;

@@ -27,7 +27,8 @@ describe("site JSON-LD", () => {
         const lists = nodes.filter((n) => n["@type"] === "ItemList") as (Node & { itemListElement: { item: Node }[] })[];
         expect(lists).toHaveLength(2);
         const projects = lists[0].itemListElement.map((e) => e.item.name);
-        expect(projects.slice(0, 4)).toEqual(["OSS-Scout", "Doomscroller", "Unkneel", "Toolwarden"]);
+        expect(projects.slice(0, 3)).toEqual(["OSS-Scout", "Doomscroller", "Unkneel"]);
+        expect(projects).toContain("Toolwarden");
         expect(projects).not.toContain("YT Automation Factory");
         expect(lists[1].itemListElement.every((e) => String(e.item.url).startsWith("https://github.com/"))).toBe(true);
     });

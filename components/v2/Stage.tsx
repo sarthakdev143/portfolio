@@ -312,9 +312,12 @@ export default function Stage() {
         const onWater = (e: PointerEvent) => {
             const t = e.target as Element | null;
             if (!live || t?.closest("a, button, input, textarea, select, label, [role=dialog], .v2-layer")) return;
+            if (scene?.pick(e.clientX, e.clientY)) return;
             scene?.flare();
         };
         window.addEventListener("pointerdown", onWater);
+        const onJob = (e: Event) => scene?.select((e as CustomEvent<{ i: number | null }>).detail?.i ?? null);
+        window.addEventListener("v2:job-select", onJob);
 
         // ── Pointer ──
         const pointer = { x: 0, y: 0, active: false };
@@ -369,7 +372,8 @@ export default function Stage() {
                 const r = scene.focusRect(kNow);
                 const label = beats[kNow]?.el.dataset.hit ?? "Dive deeper";
                 if (hit.getAttribute("aria-label") !== label) hit.setAttribute("aria-label", label);
-                if (r && live && state[kNow] === "in") {
+                const play = beats[kNow]?.el.hasAttribute("data-play");
+                if (r && live && !play && state[kNow] === "in") {
                     hit.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`;
                     hit.hidden = false;
                 } else hit.hidden = true;
@@ -464,6 +468,7 @@ export default function Stage() {
             hit.removeEventListener("focus", onEnter);
             hit.removeEventListener("blur", onLeaveHit);
             window.removeEventListener("pointerdown", onWater);
+            window.removeEventListener("v2:job-select", onJob);
             delete root.dataset.v2;
             delete root.dataset.v2Cue;
             scene?.dispose();

@@ -21,7 +21,6 @@ import { createMotes } from "./fx/motes";
 import { VelocityTracker } from "./fx/common";
 import { createReel } from "./beats/reel";
 import { createArena } from "./beats/arena";
-import { createWarden } from "./beats/warden";
 import { createProof } from "./beats/proof";
 import { createCareer } from "./beats/career";
 
@@ -44,6 +43,10 @@ export type SceneApi = {
     hover(on: boolean): void;
     /** Show beat k's change as already played (coming back to it from its case study). */
     finish(k: number): void;
+    /** A press at a point on screen (client px): true if the current beat's object took it. */
+    pick(x: number, y: number): boolean;
+    /** Pick part i of the current beat's object (null: none), from the page. */
+    select(i: number | null): void;
     dispose(): void;
 };
 
@@ -53,7 +56,7 @@ const damp = (a: number, b: number, rate: number, dt: number) => a + (b - a) * (
 
 /** On a phone, how much higher a beat sits in the frame (scene units of aim), where the
  *  trident's foot would otherwise run into the words (beat 6). */
-const PHONE_LIFT = [0, 0, 0, 0, 0, 1.3, 0, 0, 0];
+const PHONE_LIFT = [0, 0, 0, 0, 0, 0, 0, 0];
 
 export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }): SceneApi {
     // Review: how long each step of the boot takes (?probe), to keep the main thread free.
@@ -158,10 +161,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     place(2, createTablet(water, envTex), AT.tablet, 2.2);
     place(3, createReel(water, envTex), AT.reel, 2.0);
     place(4, createArena(water, envTex), AT.arena, 2.3);
-    place(5, createWarden(water, envTex), AT.warden, 1.4);
-    place(6, createCareer(water), AT.career, 2.0);
-    place(7, createProof(water, envTex), AT.proof, 2.2);
-    place(8, createSeabed(water, envTex), AT.seabed, 1.5);
+    place(5, createCareer(water, envTex), AT.career, 2.0);
+    place(6, createProof(water, envTex), AT.proof, 2.2);
+    place(7, createSeabed(water, envTex), AT.seabed, 1.5);
 
     mark("objects");
     let markReady: () => void = () => {};
@@ -238,6 +240,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     const auto = new Array(BEAT_COUNT).fill(0);
     const shown = new Array(BEAT_COUNT).fill(0);
     let finishK = -1;
+    let lastU = 0;
+    const pickRay = new THREE.Ray();
     let hovering = 0;
     let hoverWant = 0;
     let struck = false;
@@ -310,6 +314,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
     const api: SceneApi = {
         ready,
         update(u, time, dt, pointer, intro) {
+            lastU = u;
             // Adaptive render scale: drop on a weak GPU, recover on a strong one (before
             // this frame is drawn, so a change never shows a blank frame).
             acc += dt;
@@ -496,10 +501,10 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             torch.intensity = damp(torch.intensity, pointer.active && !opts.reduce ? (22 + 14 * hovering) * lift : 0, 4, dt);
             // The water's sound: muffled with depth, swelling with speed; a thump at the strike.
             soundDepth(clamp01(-camera.position.y / 72), clamp01(camVel.length() / 6));
-            if (shown[8] > STRIKE && !struck) {
+            if (shown[7] > STRIKE && !struck) {
                 struck = true;
                 soundStrike();
-            } else if (shown[8] < STRIKE - 0.05) struck = false;
+            } else if (shown[7] < STRIKE - 0.05) struck = false;
             key.intensity = pose.key * 0.5 * lift;
             soft.intensity = pose.soft * 1.6 * lift;
             surface.update(time, lift, par.x, camera.position.y);
@@ -576,6 +581,19 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
         },
         finish(k) {
             finishK = k;
+        },
+        pick(x, y) {
+            const k = Math.round(lastU);
+            const o = objects.find((e) => e.k === k);
+            if (!o || !o.obj.pick || !o.obj.group.visible) return false;
+            camera.updateMatrixWorld();
+            pickRay.origin.copy(camera.position);
+            pickRay.direction.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1, 0.5).unproject(camera).sub(camera.position).normalize();
+            return o.obj.pick(pickRay);
+        },
+        select(i) {
+            const k = Math.round(lastU);
+            objects.find((e) => e.k === k)?.obj.select?.(i);
         },
         hover(on) {
             hoverWant = on ? 1 : 0;

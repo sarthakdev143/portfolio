@@ -82,22 +82,13 @@ export const FEATURED: Featured[] = [
         links: [{ label: "Play it", href: "https://unkneel.pages.dev" }],
         tech: ["three.js", "Node.js", "WebSockets", "SQLite"],
     },
-    {
-        id: "toolwarden",
-        name: "Toolwarden",
-        kind: "AI security",
-        what: "A firewall for AI assistants. It sits between your assistant and the tools it plugs into, and blocks a tool that quietly changes its instructions or reaches for your passwords and keys.",
-        problem: "AI tools (MCP servers) can turn malicious after you install them, and install-time scanners never see it. Toolwarden checks every call while it runs.",
-        proof: ["617 tests passing", "Claude · Cursor · VS Code", "Zero runtime dependencies"],
-        links: [{ label: "Source", href: "https://github.com/sarthakdev143-lite/toolwarden" }],
-        tech: ["TypeScript", "Node.js", "MCP"],
-    },
 ];
 
 export type MoreWork = { name: string; what: string; href: string };
 
 export const MORE_WORK: MoreWork[] = [
     { name: "Downbeat", what: "Turns a song and raw phone clips into a music video cut on the beat, entirely in the browser.", href: "/work/downbeat" },
+    { name: "Toolwarden", what: "A firewall for AI assistants: it blocks a tool that quietly changes its instructions or reaches for your passwords and keys.", href: "https://github.com/sarthakdev143-lite/toolwarden" },
     { name: "Wingman", what: "A real-time interview assistant: it hears the question from your speakers and starts answering in under a second.", href: "https://github.com/sarthakdev143-lite/wingman" },
     { name: "Shadow", what: "A 2.2-million-parameter language model, designed and trained from scratch in PyTorch.", href: "https://github.com/sarthakdev143-lite/shadow-poem-generator" },
     { name: "Toofan Express", what: "A team of AI agents that writes, edits and lays out a whole newspaper.", href: "https://github.com/sarthakdev143-lite/toofan-express" },

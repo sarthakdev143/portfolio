@@ -20,6 +20,10 @@ export type BeatObject = {
      *  much to answer it (0-1, eased; 0 under reduced motion). Called every frame before
      *  update(); allocation-free. */
     pointer?(ray: THREE.Ray | null, strength: number): void;
+    /** A press on the world (a click or a tap) as a ray: true if the object took it. */
+    pick?(ray: THREE.Ray): boolean;
+    /** Choose one of the object's parts from outside (its buttons in the page); null: none. */
+    select?(i: number | null): void;
     dispose(): void;
 };
 

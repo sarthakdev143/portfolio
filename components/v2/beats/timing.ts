@@ -69,16 +69,25 @@ export function bell(t: number, a: number, b: number, c: number, d: number): num
  *  to it, at no more than its old top speed, and the seal is held for the last part). */
 export const HEAL: readonly [number, number] = [0.12, 0.86];
 
-/** Beat 4, Doomscroller (8 s): the stream swings round to the corner; its leaders run once
- *  round the edges; the first and the last fish settle (each swims for nearly half the
- *  clock, so they pour in together rather than dart in turn); the picture's contrast comes
- *  up; the playback line plays. */
+/** Beat 4, Doomscroller (7 s). The card comes first and then lives: light draws the frame
+ *  (two lights from the top's middle, meeting at the bottom's: `trace`), while the school
+ *  that is already milling round the spot gathers into it: each picture fish leaves the
+ *  school between gather[0] and about gather[1] - glide and glides into its place over
+ *  about `glide`, brightest first, so the picture comes up like a photograph developing
+ *  (the frame is drawn by about 1.7 s, the card reads by 2 s and is whole by about 3.5 s).
+ *  The stream condenses out of the school onto the frame's edge just behind the light
+ *  (each fish over `join`, the far end of the way in up to `upstream` later). Then the
+ *  picture's contrast keeps coming up, the fish on the edge quieten, and the playback
+ *  line plays, steadily, to the end. */
 export const REEL = {
-    bend: [0.04, 0.26] as const,
-    trace: [0.15, 0.58] as const,
-    arrive: [0.58, 0.88] as const,
-    develop: [0.6, 0.94] as const,
-    bar: [0.84, 0.98] as const,
+    trace: [0.03, 0.21] as const,
+    gather: [0.05, 0.46] as const,
+    glide: 0.2,
+    join: 0.14,
+    upstream: 0.08,
+    develop: [0.18, 0.72] as const,
+    quiet: [0.45, 0.75] as const,
+    bar: [0.5, 0.94] as const,
 };
 
 /** Beat 5, Unkneel: the twelve join a beat apart from `join` (every `step`), the ring
@@ -101,9 +110,17 @@ export const WARD = {
     flee: [0.74, 0.96] as const,
 };
 
-/** Beat 7, where I've worked: a bead of light runs the thread from its far end to past
- *  the newest mark, lighting each mark as it passes. */
-export const CAREER = { run: [0.1, 0.78] as const };
+/** The Experience beat: three medallions forge in turn, oldest first, each over its own
+ *  window (its shards spiral home), overlapping the next; then gold runs into its
+ *  engraving over `fill`. */
+export const CAREER = {
+    forge: [
+        [0.02, 0.36],
+        [0.2, 0.54],
+        [0.38, 0.72],
+    ] as const,
+    fill: 0.08,
+};
 
 /** Beat 8, Proof: name k's gold runs from t0 + k * step, for dur (each eased: it pours in
  *  and settles), the next starting as the last finishes; the fifth is done by 0.92. */

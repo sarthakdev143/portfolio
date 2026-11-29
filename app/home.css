@@ -76,12 +76,11 @@ html:has(.v2) .grain {
 .v2-beat[data-beat="3"],
 .v2-beat[data-beat="4"],
 .v2-beat[data-beat="5"],
-.v2-beat[data-beat="6"],
-.v2-beat[data-beat="7"] {
+.v2-beat[data-beat="6"] {
   height: 240vh; /* 120vh hold (its change) + 120vh travel */
 }
 
-.v2-beat[data-beat="8"] {
+.v2-beat[data-beat="7"] {
   height: 320vh; /* the seabed (144vh: the strike, the words) + the rise back to the surface */
 }
 
@@ -1728,12 +1727,11 @@ html[data-v2-load] .v2-load-rule {
   .v2-beat[data-beat="3"],
   .v2-beat[data-beat="4"],
   .v2-beat[data-beat="5"],
-  .v2-beat[data-beat="6"],
-  .v2-beat[data-beat="7"] {
+  .v2-beat[data-beat="6"] {
     height: 220svh;
   }
 
-  .v2-beat[data-beat="8"] {
+  .v2-beat[data-beat="7"] {
     height: 300svh;
   }
 
@@ -1847,5 +1845,99 @@ html[data-v2-load] .v2-load-rule {
 
   html[data-v2="live"] .v2-plate[data-on] {
     transition-duration: 400ms;
+  }
+}
+
+/* ── The Experience beat: the companies (the medallions' buttons) and the picked one's
+   role, dates and line. They come in after the statement, like the beats' links. ── */
+.v2-jobs {
+  display: grid;
+  gap: 14px;
+  max-width: 34em;
+  margin-top: 26px;
+  opacity: 0;
+  translate: 0 10px;
+  transition: opacity 240ms var(--in), translate 300ms var(--in);
+}
+
+.v2-layer[data-state="in"] .v2-jobs {
+  opacity: 1;
+  translate: none;
+  transition: opacity 700ms var(--out) 900ms, translate 900ms var(--out) 900ms;
+}
+
+.v2-jobs-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v2-jobs-list button {
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--ink-dim);
+}
+
+.v2-jobs-list button[aria-pressed="true"] {
+  color: var(--gold);
+}
+
+.v2-job-card {
+  min-height: 4.6em;
+}
+
+.v2-job-in {
+  animation: v2-job-in 640ms var(--out) both;
+}
+
+.v2-job-role {
+  margin: 0 0 8px;
+  color: var(--gold);
+}
+
+.v2-job-line {
+  margin: 0;
+  max-width: 30em;
+  font-size: clamp(1rem, 0.92rem + 0.3vw, 1.18rem);
+  line-height: 1.5;
+  color: rgb(234 242 239 / 0.9);
+}
+
+.v2-job-hint {
+  margin: 0;
+}
+
+@keyframes v2-job-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+    filter: blur(4px);
+  }
+}
+
+@media (max-width: 760px) {
+  .v2-jobs {
+    margin-top: 16px;
+  }
+
+  .v2-job-card {
+    min-height: 6.2em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v2-jobs,
+  .v2-layer[data-state="in"] .v2-jobs {
+    translate: none;
+    transition: opacity 200ms linear;
+  }
+
+  .v2-job-in {
+    animation: none;
   }
 }
