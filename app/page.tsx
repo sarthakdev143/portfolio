@@ -6,6 +6,7 @@
 // pages are full loads, so the browser's view transition carries the frame across
 // (components/v2/ui/crossing.ts).
 import Image from "next/image";
+import { DOOMSCROLLER, DOOMSCROLLER_CTA } from "@/lib/dive";
 import { MERGED_COUNT } from "@/lib/merged";
 import { SITE_CONFIG } from "@/lib/config";
 import { IBM_Plex_Mono, Instrument_Sans } from "next/font/google";
@@ -109,9 +110,12 @@ export default function Home() {
                 </section>
                 <section id="doomscroller" className="v2-beat" data-beat="3" data-hold="0.04" data-href="/work/doomscroller" data-hit="Open the Doomscroller case study" aria-labelledby="b4">
                     <div className="v2-layer" data-state="out" data-dir="down">
-                        <Label n="04">— Automation pipeline · 2 channels, 100k+ views</Label>
-                        <Statement id="b4" as="h2" lead="Doomscroller." line="A Shorts channel that edits and posts itself." />
+                        <Label n="04">— AI video SaaS · Shorts, Reels, TikTok</Label>
+                        <Statement id="b4" as="h2" lead="Doomscroller." line="Long videos in, Shorts ready to post out." />
                         <p className="v2-links">
+                            <a className="v2-mono v2-link v2-go" href={DOOMSCROLLER.site} target="_blank" rel="noopener noreferrer">
+                                <span className="v2-u">{DOOMSCROLLER_CTA}</span> <Arrow d="ne" />
+                            </a>
                             <PageLink className="v2-mono v2-link v2-go" href="/work/doomscroller">
                                 <span className="v2-u">Case study</span> <Arrow d="e" />
                             </PageLink>

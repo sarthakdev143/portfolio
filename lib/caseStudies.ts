@@ -5,6 +5,7 @@
 // level deeper. Every claim here comes from the verified facts behind the site copy:
 // no new numbers, dates or outcomes. Voice: Sarthak's, first person, as on the site.
 import { EIGHTX_DIAGRAM, EXPERIENCE_DATA, PROJECTS } from "./config";
+import { DOOMSCROLLER, DOOMSCROLLER_CTA } from "./dive";
 import { MERGED, MERGED_COUNT } from "./merged";
 import type { FlagshipId } from "./roles";
 import type { Diagram } from "./schematic";
@@ -94,29 +95,35 @@ export const CASE_STUDIES: CaseStudy[] = [
     {
         slug: "doomscroller",
         name: "Doomscroller",
-        seoTitle: "Doomscroller: Autonomous YouTube Shorts · Sarthak Parulekar",
+        seoTitle: "Doomscroller: long videos into Shorts with AI · Sarthak Parulekar",
         description:
-            "Doomscroller turns videos into captioned YouTube Shorts and runs two channels with 100k+ views. I approve the clips; it does the rest and learns what to post.",
-        kicker: "Case study · Personal project · Python",
-        headline: "Doomscroller: a Shorts studio that *runs itself.*",
-        lede: "Doomscroller watches a video, picks the moments worth keeping, captions them word by word and publishes them on two YouTube channels. I approve each clip from my phone; everything else is automatic, and it reads the analytics to decide what to try next.",
+            "Doomscroller is an AI video SaaS: it turns long videos into YouTube Shorts, Reels and TikToks, cut on the sentence, captioned and ready to post. It began as the pipeline behind two channels with 100k+ views.",
+        kicker: "Case study · SaaS · Python",
+        headline: "Doomscroller: long videos in, *Shorts out.*",
+        lede: "Send Doomscroller a podcast, interview, lecture or stream, as a link or a file. It finds the moments worth posting, cuts each one on the sentence, captions it word by word and keeps the speaker in frame, then hands back every Short with its title, description, hashtags, thumbnail and the best times to post it.",
         facts: [
-            { label: "What", value: "A Python service and a phone-installable control panel" },
-            { label: "Runs", value: "2 YouTube channels, 100k+ views" },
+            { label: "What", value: "An AI video SaaS: Shorts, Reels and TikToks from long videos" },
+            { label: "Status", value: DOOMSCROLLER.status === "live" ? "Live" : "Waitlist open" },
+            { label: "Began as", value: "The pipeline behind my 2 channels, 100k+ views" },
             { label: "Tests", value: "1,700+" },
-            { label: "Code", value: "Open source on GitHub" },
         ],
         sections: [
             {
                 heading: "From a long video to a Short",
                 paragraphs: [
-                    "AI picks the best moments, the pauses get tightened, and word-level captions are burned in, from Deepgram, with Hindi via Sarvam.",
+                    "AI picks the moments worth posting and cuts each on the sentence; the pauses get tightened and word-level captions are burned in, with English and Hindi videos both supported. It keeps the speaker in frame for a vertical screen.",
                 ],
             },
             {
-                heading: "A growth loop that learns",
+                heading: "Ready to post, by a person or a program",
                 paragraphs: [
-                    "It posts on a paced schedule and keeps A/B-testing the posting window, title style, length and format, with a Bayesian model fed by YouTube Analytics deciding what to try next.",
+                    "Every Short comes with its title, description, hashtags, thumbnail and suggested times to post. Paid plans add a REST API and an MCP server, so Claude, Cursor and other assistants can send it work too.",
+                ],
+            },
+            {
+                heading: "It started on my own channels",
+                paragraphs: [
+                    "Before it was a product, it ran two YouTube channels on its own: posting on a paced schedule and A/B-testing the posting window, title style, length and format, with a Bayesian model fed by YouTube Analytics deciding what to try next.",
                 ],
             },
             {
@@ -131,9 +138,12 @@ export const CASE_STUDIES: CaseStudy[] = [
             },
         ],
         stack: ["Python", "FastAPI", "APScheduler", "FFmpeg", "Deepgram", "YouTube Data & Analytics APIs", "SQLite"],
-        links: [{ href: project("doomscroller").link, label: "Read the source" }],
+        links: [
+            { href: DOOMSCROLLER.site, label: DOOMSCROLLER_CTA },
+            { href: project("doomscroller").link, label: "Read the source" },
+        ],
         // Wide capitals: "DOOMSCROLLER" alone already fills most of the line.
-        card: { line1: "DOOMSCROLLER:", line2: "posts, then learns.", proof: "1,700+ tests. 2 channels, 100k+ views." },
+        card: { line1: "DOOMSCROLLER:", line2: "long video in, Shorts out.", proof: "Shorts, Reels, TikTok. API and MCP." },
     },
     {
         slug: "downbeat",

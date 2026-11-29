@@ -40,6 +40,14 @@ export type Featured = {
     tech: string[];
 };
 
+/** Doomscroller is a product now: its own site, and whether it's open yet. At launch, set
+ *  status to "live": every "Join the waitlist" on this site becomes "Try it". */
+export const DOOMSCROLLER = {
+    site: "https://doomscroller-studio.pages.dev",
+    status: "waitlist" as "waitlist" | "live",
+};
+export const DOOMSCROLLER_CTA = DOOMSCROLLER.status === "live" ? "Try it" : "Join the waitlist";
+
 export const PROJECTS_INTRO = {
     title: "Projects",
     line: "Things I've built, what they do, and the problem each one solves.",
@@ -63,15 +71,16 @@ export const FEATURED: Featured[] = [
     {
         id: "doomscroller",
         name: "Doomscroller",
-        kind: "Automation pipeline",
-        what: "A YouTube Shorts studio that runs itself. It finds clips, cuts them to vertical with captions, writes the titles and publishes on a schedule. I only approve.",
-        problem: "Running a Shorts channel means hours of editing every day. Doomscroller turns that into a few taps on a phone, and learns what to post from its own analytics.",
-        proof: ["Runs 2 channels", "100k+ views", "1,700+ tests"],
+        kind: "AI video SaaS",
+        what: "Turns long videos into YouTube Shorts, Instagram Reels and TikToks. Send a podcast, interview or stream: it finds the moments worth posting, cuts each on the sentence, captions it word by word and keeps the speaker in frame.",
+        problem: "Clipping a long video for short-form means hours of scrubbing and editing. Doomscroller hands back each Short ready to post, with its title, description, hashtags, thumbnail and the best times to post it.",
+        proof: ["Shorts · Reels · TikTok", "REST API and MCP server", "Began on my 2 channels, 100k+ views"],
         links: [
+            { label: DOOMSCROLLER_CTA, href: DOOMSCROLLER.site },
             { label: "Case study", href: "/work/doomscroller" },
             { label: "Source", href: "https://github.com/sarthakdev143-lite/doomscroller" },
         ],
-        tech: ["Python", "FastAPI", "FFmpeg", "Deepgram", "YouTube APIs"],
+        tech: ["Python", "FastAPI", "FFmpeg", "Deepgram", "Cloudflare", "YouTube APIs"],
     },
     {
         id: "unkneel",
