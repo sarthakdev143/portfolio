@@ -20,7 +20,8 @@ export function generateStaticParams() {
 export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
     const c = caseStudyFor((await params).slug) ?? CASE_STUDIES[0];
     // "Unkneel: a 12-player shooter you *join from a link.*" → "A 12-player shooter you join from a link."
-    const headline = splitAccent(c.headline).join("").replace(new RegExp(`^${c.name}:\s*`), "");
+    const full = splitAccent(c.headline).join("");
+    const headline = full.startsWith(`${c.name}: `) ? full.slice(c.name.length + 2) : full;
     const line = headline.charAt(0).toUpperCase() + headline.slice(1);
     return seaCard({ beat: BEAT[c.slug] ?? 1, lead: `${c.name}.`, line, proof: c.card.proof });
 }

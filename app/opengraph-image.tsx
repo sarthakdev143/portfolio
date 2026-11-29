@@ -15,6 +15,6 @@ export default function Image() {
         beat: 1,
         lead: `${SITE_CONFIG.name}.`,
         line: HERO.line,
-        proof: `${MERGED_COUNT} PRs merged upstream · an AI video SaaS · a browser game`,
+        proof: `${MERGED_COUNT} PRs merged · an AI video SaaS · a browser game`,
     });
 }
