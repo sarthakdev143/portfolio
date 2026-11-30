@@ -471,9 +471,14 @@ export default function Stage() {
         if (document.readyState === "complete") prefetch();
         else window.addEventListener("load", prefetch, { once: true });
 
-        // The world is built straight away, under the loader (which counts its progress and
-        // starts the film only once it's ready), so nothing heavy runs while the film plays.
-        void import("./scene")
+        // The world is built under the loader (which counts its progress and starts the film
+        // only once it's ready), so nothing heavy runs while the film plays. It starts once the
+        // page has loaded and its first frame is on the screen, not during hydration: building
+        // it is a long stretch of main-thread work (seconds on a slow machine), and begun before
+        // the first frame was shown it held that frame and everything else up behind it.
+        const startWorld = () => {
+            if (disposed) return;
+            void import("./scene")
             .then(({ createScene }) => {
             if (disposed) return;
             let made: SceneApi;
@@ -503,6 +508,10 @@ export default function Stage() {
             });
         })
             .catch(() => flat());
+        };
+        const afterFirstFrame = () => requestAnimationFrame(() => window.setTimeout(startWorld, 0));
+        if (document.readyState === "complete") afterFirstFrame();
+        else window.addEventListener("load", afterFirstFrame, { once: true });
 
         return () => {
             disposed = true;
@@ -527,6 +536,7 @@ export default function Stage() {
             window.removeEventListener("pointerdown", onWater);
             window.removeEventListener("v2:job-select", onJob);
             window.removeEventListener("load", prefetch);
+            window.removeEventListener("load", afterFirstFrame);
             delete root.dataset.v2;
             delete root.dataset.v2Cue;
             scene?.dispose();
