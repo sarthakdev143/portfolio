@@ -22,7 +22,7 @@ import { injectAt, injectWaterFog, type WaterUniforms } from "@/components/stage
 import type { BeatObject } from "./tablet";
 import { clock, NAMES as NAME_CUES } from "./timing";
 import { ROCK_NAMES } from "@/lib/merged";
-import { bakeProof, clamp01, CH, CW, DH, DW, ROW_PITCH, rowY, smooth, UVH, UVW, valueNoise, type ProofBake } from "./proof-bake";
+import { bakeProof, clamp01, CH, CW, DH, DW, fbm, ROW_PITCH, rowY, smooth, UVH, UVW, valueNoise, type ProofBake } from "./proof-bake";
 
 // ── Tunables ─────────────────────────────────────────────────────────────────────────
 

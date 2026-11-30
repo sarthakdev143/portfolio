@@ -54,7 +54,7 @@ export function valueNoise(seed: number): Noise {
     };
 }
 
-function fbm(n: Noise, x: number, y: number, octaves: number) {
+export function fbm(n: Noise, x: number, y: number, octaves: number) {
     let s = 0, a = 0.5, f = 1, norm = 0;
     for (let o = 0; o < octaves; o++) {
         s += a * n(x * f + o * 17.3, y * f - o * 9.1);

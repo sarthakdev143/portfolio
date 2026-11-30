@@ -113,8 +113,8 @@ for (const h of hrefs) {
         status = -1;
     }
     report.links.checked++;
-    // LinkedIn answers bots with 999; that's not a broken link.
-    if ((status < 200 || status >= 400) && !(status === 999 && h.includes("linkedin.com"))) report.links.broken.push({ href: h, status });
+    // LinkedIn answers bots with 999, or 429 when they ask again: neither is a broken link.
+    if ((status < 200 || status >= 400) && !((status === 999 || status === 429) && h.includes("linkedin.com"))) report.links.broken.push({ href: h, status });
 }
 
 // Never let the bypass secret into the artifact or the summary (both public on this repo).
