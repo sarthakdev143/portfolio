@@ -10,8 +10,12 @@ import { serializeJsonLd, siteJsonLd } from "@/lib/seo";
 
 // Display and body from one variable file: the width axis takes the standing words and
 // titles down to 62% (extra-condensed) while body copy stays at 100%. Geist Mono sets the HUD.
-const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-display" });
-const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
+// Not preloaded: every page now sets its words in its own faces (the .v2 pages' Instrument
+// Sans and IBM Plex Mono), so these are only the body's fallback (the error page); preloaded,
+// they were two font files on every page's critical path that nothing drew with. Still
+// declared, so whatever does use them gets them on demand.
+const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-display", preload: false });
+const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono", preload: false });
 
 export const metadata: Metadata = {
   // Required so relative OG/Twitter image URLs resolve to the real origin.
