@@ -1,0 +1,62 @@
+# Site switches: change what the site says without touching code.
+# Actions → Site switches → Run workflow: pick a value for each switch ("keep" leaves it as it
+# is) and Run. It commits data/switches.json to master and Vercel redeploys (about two
+# minutes). Works from the GitHub app on a phone too. The history of every flip is the
+# commit log of data/switches.json.
+name: Site switches
+
+on:
+  workflow_dispatch:
+    inputs:
+      doomscroller:
+        description: "Doomscroller: waitlist shows 'Join the waitlist', live shows 'Try it'"
+        type: choice
+        options: [keep, waitlist, live]
+        default: keep
+
+permissions:
+  contents: write
+
+concurrency:
+  group: site-switches
+  cancel-in-progress: false
+
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+      - name: Set the switches
+        env:
+          DOOMSCROLLER: ${{ inputs.doomscroller }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const file = "data/switches.json";
+            const s = JSON.parse(fs.readFileSync(file, "utf8"));
+            const pick = (key, value, allowed) => {
+              if (value === "keep") return;
+              if (!allowed.includes(value)) throw new Error(`${key}: ${value} is not one of ${allowed}`);
+              s[key] = value;
+            };
+            pick("doomscroller", process.env.DOOMSCROLLER, ["waitlist", "live"]);
+            fs.writeFileSync(file, JSON.stringify(s, null, 2) + "\n");
+          '
+          { echo "## Site switches"; echo; echo '```json'; cat data/switches.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit and push
+        run: |
+          if git diff --quiet -- data/switches.json; then
+            echo "Nothing changed: the site already says that." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/switches.json
+          git commit -m "Site switch: Doomscroller is ${DOOMSCROLLER}"
+          git pull --rebase --quiet origin master
+          git push origin HEAD:master
+          echo "Pushed: Vercel is deploying it now." >> "$GITHUB_STEP_SUMMARY"
+        env:
+          DOOMSCROLLER: ${{ inputs.doomscroller }}

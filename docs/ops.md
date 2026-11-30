@@ -65,5 +65,7 @@ on.
 
 ## When Doomscroller launches
 
-`lib/dive.ts` → `DOOMSCROLLER.status`: change `"waitlist"` to `"live"`. Every "Join the
-waitlist" on the site (the beat, About, the case study) becomes "Try it".
+**Actions → Site switches → Run workflow**, set "doomscroller" to `live`, Run. It commits
+`data/switches.json` to master and Vercel redeploys in about two minutes: every "Join the
+waitlist" on the site (the beat, About, the case study) becomes "Try it". Set it back to
+`waitlist` the same way.

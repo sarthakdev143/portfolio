@@ -4,6 +4,7 @@
 
 import { SITE_CONFIG } from "./config";
 import { MERGED_COUNT, MERGED_STARS } from "./merged";
+import switches from "@/data/switches.json";
 
 export const HERO = {
     name: "Sarthak Parulekar",
@@ -42,9 +43,11 @@ export type Featured = {
 
 /** Doomscroller is a product now: its own site, and whether it's open yet. At launch, set
  *  status to "live": every "Join the waitlist" on this site becomes "Try it". */
+/** Doomscroller's state comes from data/switches.json, which the "Site switches" workflow
+ *  (Actions → Site switches → Run workflow) sets: "waitlist" or "live". */
 export const DOOMSCROLLER = {
     site: "https://doomscroller-studio.pages.dev",
-    status: "waitlist" as "waitlist" | "live",
+    status: (switches.doomscroller === "live" ? "live" : "waitlist") as "waitlist" | "live",
 };
 export const DOOMSCROLLER_CTA = DOOMSCROLLER.status === "live" ? "Try it" : "Join the waitlist";
 
