@@ -62,10 +62,13 @@ async function dive(name, viewport, mobile) {
 await dive("desktop", { width: 1280, height: 720 }, false);
 await dive("phone", { width: 390, height: 844 }, true);
 
-// The other pages, whole: /about and every case study, on desktop and phone.
+// The other pages, whole: /about and every case study, on desktop and phone. With reduced
+// motion: the case studies' parts rise in on a scroll-driven timeline (view()), so in a
+// whole-page capture taken from the top everything below the first screen would still be
+// at its start, invisible. Reduced motion shows each page at rest.
 const PAGES = ["/about", "/work/oss-scout", "/work/doomscroller", "/work/unkneel", "/work/downbeat", "/work/8x", "/nope-404"];
 for (const [name, viewport, mobile] of [["desktop", { width: 1280, height: 720 }, false], ["phone", { width: 390, height: 844 }, true]]) {
-    const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile });
+    const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile, reducedMotion: "reduce" });
     const page = await ctx.newPage();
     page.on("pageerror", (e) => report.errors.push(`${name} ${page.url()} pageerror: ${e.message.slice(0, 200)}`));
     if (BYPASS) await page.goto(`${BASE}/?x-vercel-protection-bypass=${BYPASS}&x-vercel-set-bypass-cookie=true`, { waitUntil: "domcontentloaded", timeout: 90000 });
