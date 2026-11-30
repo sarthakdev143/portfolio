@@ -90,6 +90,36 @@ for (const [name, viewport, mobile] of [["desktop", { width: 1280, height: 720 }
     await ctx.close();
 }
 
+// Without WebGL (a policy, a privacy setting, a broken driver): the dive must still go live,
+// flat, with the hero's words in, not hang on the loader or come up empty.
+{
+    const flatBrowser = await chromium.launch({ channel: "chrome", headless: true, args: ["--disable-3d-apis"] });
+    const ctx = await flatBrowser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    page.on("pageerror", (e) => report.errors.push(`no-webgl pageerror: ${e.message.slice(0, 200)}`));
+    await page.route(/formspree|\/api\/checkin/, (r) => r.abort());
+    if (BYPASS) await page.goto(`${BASE}/robots.txt?x-vercel-protection-bypass=${BYPASS}&x-vercel-set-bypass-cookie=true`, { waitUntil: "load", timeout: 90000 });
+    await page.goto(`${BASE}/`, { waitUntil: "load", timeout: 90000 });
+    const t = Date.now();
+    try {
+        await page.waitForFunction(
+            () => {
+                const d = document.documentElement.dataset;
+                return d.v2 === "live" && "v2Flat" in d && document.querySelector(".v2-layer")?.getAttribute("data-state") === "in";
+            },
+            null,
+            { timeout: 60000 },
+        );
+        report.noWebgl = { live: true, seconds: Math.round((Date.now() - t) / 1000) };
+        await page.waitForTimeout(2500);
+    } catch {
+        report.noWebgl = { live: false };
+        report.errors.push("no-webgl: the dive didn't go live, flat, within 60 s");
+    }
+    await page.screenshot({ path: path.join(OUT, "no-webgl-0.jpg"), type: "jpeg", quality: 80 });
+    await flatBrowser.close();
+}
+
 // Links: every href on the pages, once each.
 const pages = ["/", "/about", "/work/oss-scout", "/work/doomscroller"];
 const hrefs = new Set();
@@ -129,6 +159,7 @@ const summary = [
     `- Console / page errors: **${report.errors.length}**${report.errors.length ? "\n" + report.errors.map((e) => `  - ${e}`).join("\n") : ""}`,
     `- Links checked: ${report.links.checked}, broken: **${report.links.broken.length}**${report.links.broken.map((b) => `\n  - ${b.status} ${b.href}`).join("")}`,
     `- Beats captured: desktop ${report.beats.desktop?.length ?? 0}, phone ${report.beats.phone?.length ?? 0} (screenshots in the \`qa\` artifact)`,
+    `- Without WebGL: ${report.noWebgl?.live ? `live, flat, in ${report.noWebgl.seconds} s` : "**did not go live**"}`,
     "",
 ];
 const text = scrub(summary.join("\n"));

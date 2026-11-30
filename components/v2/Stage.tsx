@@ -318,7 +318,14 @@ export default function Stage() {
             scene?.flare();
         };
         window.addEventListener("pointerdown", onWater);
-        const onJob = (e: Event) => scene?.select((e as CustomEvent<{ i: number | null }>).detail?.i ?? null);
+        // Without a world (flat, below) a row lights itself: there's no beam to flare.
+        let flatLit = -1;
+        const onJob = (e: Event) => {
+            const i = (e as CustomEvent<{ i: number | null }>).detail?.i ?? null;
+            if (scene) return scene.select(i);
+            flatLit = i === null || i === flatLit ? -1 : i;
+            window.dispatchEvent(new CustomEvent("v2:job", { detail: { i: flatLit } }));
+        };
         window.addEventListener("v2:job-select", onJob);
 
         // ── Pointer ──
@@ -427,26 +434,51 @@ export default function Stage() {
             }
         };
 
+        // Resolves once the film (if one is playing) has handed over to the world.
+        const filmDone = () =>
+            new Promise<void>((res) => {
+                if (root.dataset.v2Film !== "playing") return res();
+                window.addEventListener("v2:handoff", () => res(), { once: true });
+            });
+        // No world: WebGL is missing or blocked (a policy, a privacy setting, a broken driver),
+        // or the scene's code didn't load. The dive still works, as words over the water's
+        // colour (html[data-v2-flat], home.css); the loader isn't kept waiting for a world that
+        // won't come, and the words go live as soon as the film (if any) hands over.
+        const flat = () => {
+            if (disposed || "v2Flat" in root.dataset) return;
+            root.dataset.v2Flat = "";
+            scene = null;
+            root.dataset.v2Ready = "";
+            window.dispatchEvent(new Event("v2:ready"));
+            if (!raf) raf = requestAnimationFrame(frame);
+            void filmDone().then(() => {
+                if (!disposed) t0 = performance.now() - 2600; // no world to open: straight to live
+            });
+        };
+
         // The world is built straight away, under the loader (which counts its progress and
         // starts the film only once it's ready), so nothing heavy runs while the film plays.
         void import("./scene")
             .then(({ createScene }) => {
             if (disposed) return;
-            scene = createScene(canvas, { reduce });
+            let made: SceneApi;
+            try {
+                made = createScene(canvas, { reduce });
+            } catch {
+                return flat();
+            }
+            scene = made;
             scene.resize(window.innerWidth, window.innerHeight);
             raf = requestAnimationFrame(frame);
             // The world's opening starts when it's ready and (if the film is playing) once
             // the film hands over.
-            const filmDone = new Promise<void>((res) => {
-                if (root.dataset.v2Film !== "playing") return res();
-                window.addEventListener("v2:handoff", () => res(), { once: true });
-            });
+            const handedOver = filmDone();
             // The film holds its last frame until the world is ready (Intro listens).
             void scene.ready.then(() => {
                 root.dataset.v2Ready = "";
                 window.dispatchEvent(new Event("v2:ready"));
             });
-            void Promise.all([scene.ready, filmDone]).then(() => {
+            void Promise.all([scene.ready, handedOver]).then(() => {
                 if (disposed) return;
                 // Back from a case study (ui/crossing.ts sets data-v2-return): the world is
                 // already open, so skip its opening and go live at once on the beat we left.
@@ -454,7 +486,8 @@ export default function Stage() {
                 t0 = back ? performance.now() - 2600 : performance.now();
                 if (back) scene?.finish(nearest(window.scrollY));
             });
-        });
+        })
+            .catch(() => flat());
 
         return () => {
             disposed = true;

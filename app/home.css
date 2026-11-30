@@ -2131,3 +2131,11 @@ html[data-v2-load] .v2-load-rule {
     animation: none;
   }
 }
+
+/* ── No world (Stage: WebGL missing or blocked): the water's colour behind the words ── */
+
+html[data-v2-flat] .v2-canvas {
+  background:
+    radial-gradient(120% 80% at 50% -10%, rgb(56 150 160 / 0.42), transparent 60%),
+    linear-gradient(180deg, #0f3a42 0%, #0a2a31 38%, #061a1f 72%, var(--abyss) 100%);
+}

@@ -61,6 +61,15 @@ jobs:
       - name: Lighthouse
         if: always() && (env.PROD == 'true' || env.VERCEL_BYPASS != '')
         run: cd "$RUNNER_TEMP/qa" && CHROME_PATH="$(which google-chrome)" node lighthouse.mjs
+      # The artifact is public: the preview's bypass secret must not be in it anywhere.
+      - name: No secret in the report
+        if: always() && env.VERCEL_BYPASS != ''
+        run: |
+          if grep -rqF -- "$VERCEL_BYPASS" "$OUT"; then
+            echo "::error::The bypass secret was found in the QA output: it is deleted, not uploaded."
+            rm -rf "$OUT"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
