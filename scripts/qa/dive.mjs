@@ -62,6 +62,31 @@ async function dive(name, viewport, mobile) {
 await dive("desktop", { width: 1280, height: 720 }, false);
 await dive("phone", { width: 390, height: 844 }, true);
 
+// The other pages, whole: /about and every case study, on desktop and phone.
+const PAGES = ["/about", "/work/oss-scout", "/work/doomscroller", "/work/unkneel", "/work/downbeat", "/work/8x", "/nope-404"];
+for (const [name, viewport, mobile] of [["desktop", { width: 1280, height: 720 }, false], ["phone", { width: 390, height: 844 }, true]]) {
+    const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile });
+    const page = await ctx.newPage();
+    page.on("pageerror", (e) => report.errors.push(`${name} ${page.url()} pageerror: ${e.message.slice(0, 200)}`));
+    if (BYPASS) await page.goto(`${BASE}/?x-vercel-protection-bypass=${BYPASS}&x-vercel-set-bypass-cookie=true`, { waitUntil: "domcontentloaded", timeout: 90000 });
+    for (const p of PAGES) {
+        const res = await page.goto(`${BASE}${p}`, { waitUntil: "load", timeout: 90000 });
+        if (p !== "/nope-404" && res && res.status() >= 400) report.errors.push(`${name} ${p} answered ${res.status()}`);
+        await page.waitForTimeout(2500); // the page's own reveal
+        // Reveal-on-scroll sections: bring everything into view once, then back to the top.
+        await page.evaluate(async () => {
+            for (let y = 0; y < document.body.scrollHeight; y += innerHeight * 0.8) {
+                window.scrollTo(0, y);
+                await new Promise((r) => setTimeout(r, 120));
+            }
+            window.scrollTo(0, 0);
+        });
+        await page.waitForTimeout(800);
+        await page.screenshot({ path: path.join(OUT, `${name}-page${p.replace(/\//g, "-")}.jpg`), type: "jpeg", quality: 70, fullPage: true });
+    }
+    await ctx.close();
+}
+
 // Links: every href on the pages, once each.
 const pages = ["/", "/about", "/work/oss-scout", "/work/doomscroller"];
 const hrefs = new Set();
