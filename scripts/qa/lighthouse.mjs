@@ -38,12 +38,36 @@ async function once(url, form) {
         // Behind the login, Lighthouse would happily score Vercel's sign-in page instead.
         const reached = new URL(lhr.finalDisplayedUrl).host === host && lhr.audits["http-status-code"]?.score === 1;
         if (!reached) throw new Error(`didn't reach the page (ended at ${new URL(lhr.finalDisplayedUrl).host})`);
-        return { lhr, report: scrub(result.report) };
+        return { lhr, report: scrub(result.report), trace: result.artifacts?.Trace };
     } finally {
         await chrome.kill();
     }
 }
 
+/**
+ * What the simulated LCP is built from, out of the run's own trace: every LCP candidate the
+ * browser recorded, and every task over 50 ms on the page's main thread (times from the
+ * navigation's start, unthrottled, as observed).
+ */
+function readTrace(trace, lhr) {
+    const ev = trace.traceEvents || [];
+    const nav = ev.find((e) => e.name === "navigationStart" && e.args?.data?.isLoadingMainFrame && e.args?.data?.documentLoaderURL?.startsWith("http"));
+    if (!nav) return ["(no navigationStart in the trace)"];
+    const t0 = nav.ts;
+    const ms = (ts) => Math.round((ts - t0) / 1000);
+    const lcps = ev.filter((e) => e.name === "largestContentfulPaint::Candidate" && e.pid === nav.pid);
+    const mainTid = ev.find((e) => e.ph === "M" && e.name === "thread_name" && e.pid === nav.pid && e.args?.name === "CrRendererMain")?.tid;
+    const tasks = ev.filter((e) => e.pid === nav.pid && e.tid === mainTid && e.name === "RunTask" && e.dur > 50000 && e.ts >= t0);
+    const lcpAt = lhr.audits.metrics?.details?.items?.[0]?.observedLargestContentfulPaint;
+    const out = [`#### Trace (home, mobile): observed LCP ${lcpAt} ms`, "", "| ms | What |", "|---|---|"];
+    const rows = [
+        ...lcps.map((e) => [ms(e.ts), `LCP candidate #${e.args?.data?.candidateIndex} ${e.args?.data?.type} size ${e.args?.data?.size} node ${e.args?.data?.nodeId}`]),
+        ...tasks.slice(0, 40).map((e) => [ms(e.ts), `task ${Math.round(e.dur / 1000)} ms`]),
+    ].sort((a, b) => a[0] - b[0]);
+    return [...out, ...rows.map(([t, w]) => `| ${t} | ${w} |`), ""];
+}
+
+const traceNotes = [];
 const rows = [];
 for (const p of PAGES) {
     for (const form of ["mobile", "desktop"]) {
@@ -51,7 +75,8 @@ for (const p of PAGES) {
             const runs = [];
             for (let i = 0; i < RUNS(p); i++) runs.push(await once(`${BASE}${p}`, form));
             runs.sort((a, b) => (a.lhr.categories.performance?.score ?? 0) - (b.lhr.categories.performance?.score ?? 0));
-            const { lhr, report } = runs[Math.floor(runs.length / 2)];
+            const { lhr, report, trace } = runs[Math.floor(runs.length / 2)];
+            if (p === "/" && form === "mobile" && trace) traceNotes.push(...readTrace(trace, lhr));
             const c = lhr.categories;
             const a = lhr.audits;
             const name = `lighthouse${p === "/" ? "-home" : p.replace(/\//g, "-")}-${form}.html`;
@@ -73,6 +98,7 @@ const table = [
     "|---|---|---|---|---|---|---|---|---|---|",
     ...rows,
     "",
+    ...traceNotes,
 ].join("\n");
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, scrub(table));
 console.log(scrub(table));
