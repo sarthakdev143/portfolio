@@ -68,6 +68,7 @@ for (const p of PAGES) {
 const table = [
     `## Lighthouse · ${BASE}`,
     "",
+    ...(BYPASS ? ["(A preview: Vercel marks previews noindex, so SEO reads lower here than on production.)", ""] : []),
     "| Page | As | Perf | A11y | Best pr. | SEO | FCP | LCP | TBT | CLS |",
     "|---|---|---|---|---|---|---|---|---|---|",
     ...rows,

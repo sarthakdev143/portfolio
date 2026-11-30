@@ -59,10 +59,23 @@ export function boot(el: HTMLElement): Load | null {
             broken = true;
         });
     v.muted = true;
-    v.preload = "auto";
-    v.load();
+    // The film downloads once the page itself has loaded (its scripts, fonts and first
+    // frame), not beside them: it isn't needed until the world is built, seconds later, and
+    // on a slow connection its megabyte would hold back everything the first paint waits on.
+    const bootAt = performance.now();
+    let born = Infinity; // when the film's download began
+    const start = () => {
+        if (born !== Infinity || S.state) return;
+        born = performance.now();
+        v.preload = "auto";
+        v.load();
+    };
+    if (document.readyState === "complete") start();
+    else {
+        window.addEventListener("load", start, { once: true });
+        window.setTimeout(start, 3000); // a page whose load never comes doesn't keep the film waiting
+    }
 
-    const born = performance.now();
     let t0 = 0;
     let last = 0;
     let noSource = 0;
@@ -99,7 +112,7 @@ export function boot(el: HTMLElement): Load | null {
         // The world is built while the loader shows (Stage stamps its progress on <html>), so
         // the film then plays with nothing heavy beside it. 20 s at most: then on regardless.
         const wr = d.getAttribute("data-v2-world");
-        const world = d.hasAttribute("data-v2-ready") || now - born > 20000 ? 1 : Math.min(0.99, parseFloat(wr || "0") || 0);
+        const world = d.hasAttribute("data-v2-ready") || now - bootAt > 20000 ? 1 : Math.min(0.99, parseFloat(wr || "0") || 0);
         const goal = Math.min(ease(Math.min(1, (now - t0) / 1600)), broken ? 1 : loaded(), world);
         shown += (goal - shown) * (1 - Math.exp(-dt * 8));
         if (goal >= 1 && shown > 0.996) shown = 1;

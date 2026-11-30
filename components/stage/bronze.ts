@@ -27,6 +27,7 @@
 // roughen the cuts, draw the verdigris into them and polish the edges.
 import * as THREE from "three";
 import { createWaterUniforms, injectAt, injectWaterFog, withDefaults, type WaterColor, type WaterUniforms } from "./water";
+import { TRIDENT_FILES } from "./trident-files";
 
 /** The trident in the film's units (Blender units, glTF Y-up). */
 export const TRIDENT_REFERENCE = {
@@ -681,9 +682,9 @@ export type TridentDetail = {
  * three reads them). The WebP copies are for browsers without AVIF.
  */
 export const TRIDENT_DETAIL: Readonly<TridentDetail> = {
-    url: "/ocean/trident-detail.glb",
-    normalMap: ["/ocean/trident-normal.avif", "/ocean/trident-normal.webp"],
-    masks: ["/ocean/trident-masks.avif", "/ocean/trident-masks.webp"],
+    url: TRIDENT_FILES.url,
+    normalMap: [...TRIDENT_FILES.normalMap],
+    masks: [...TRIDENT_FILES.masks],
 };
 
 /** The plain trident: the same mesh without usable UVs, shaded by the bronze alone. */

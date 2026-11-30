@@ -11,6 +11,7 @@ import { useEffect, useRef } from "react";
 import { getLenis } from "@/lib/lenis";
 import type { SceneApi } from "./scene";
 import { HOLDS } from "./poses";
+import { TRIDENT_FILES } from "@/components/stage/trident-files";
 
 const SETTLE_IDLE = 160; // ms without input before the scroll settles
 // One gesture moves one beat; the next can start only once the move has played and the
@@ -456,6 +457,20 @@ export default function Stage() {
             });
         };
 
+        // The trident's files (~780 KB) start downloading as soon as the page has loaded,
+        // beside the scene's code, rather than once that code has arrived and run (seconds
+        // later on a slow phone); not before, where they'd hold back the first paint. Its
+        // loaders then read them from the HTTP cache, or join these requests in flight.
+        const prefetch = () => {
+            if (disposed) return;
+            for (const u of [TRIDENT_FILES.url, TRIDENT_FILES.normalMap[0], TRIDENT_FILES.masks[0]])
+                void fetch(u, { priority: "low" } as RequestInit)
+                    .then((r) => r.arrayBuffer())
+                    .catch(() => {});
+        };
+        if (document.readyState === "complete") prefetch();
+        else window.addEventListener("load", prefetch, { once: true });
+
         // The world is built straight away, under the loader (which counts its progress and
         // starts the film only once it's ready), so nothing heavy runs while the film plays.
         void import("./scene")
@@ -511,6 +526,7 @@ export default function Stage() {
             hit.removeEventListener("blur", onLeaveHit);
             window.removeEventListener("pointerdown", onWater);
             window.removeEventListener("v2:job-select", onJob);
+            window.removeEventListener("load", prefetch);
             delete root.dataset.v2;
             delete root.dataset.v2Cue;
             scene?.dispose();
