@@ -148,7 +148,8 @@ export const CASE_STUDIES: CaseStudy[] = [
     {
         // Facts from the unkneel repo (main, 2026-11-29): shared/constants.js (12 players, 60 Hz,
         // 300 ms lag compensation, the five modes), shared/maps/index.js (three selectable maps),
-        // shared/weapons.js (eight guns), server/downs.js (Rise), README.md (hosting, no sign-up);
+        // shared/weapons.js (eight guns), server/downs.js (Rise), README.md (hosting; accounts:
+        // guests by default, Google sign-in, 2026-11-30);
         // 2,700+ tests from its CI run on main.
         slug: "unkneel",
         name: "Unkneel",
@@ -179,12 +180,19 @@ export const CASE_STUDIES: CaseStudy[] = [
                 ],
             },
             {
+                heading: "A guest first, Google if you like",
+                paragraphs: [
+                    "Everyone plays as a guest, and all of the game is free. The browser keeps a signed guest token and the server keeps that guest's XP and stats.",
+                    "Sign in with Google and your progress follows you to any device (the guest's progress moves into the account once), and you can equip the camos, cards and titles you unlock.",
+                ],
+            },
+            {
                 heading: "Host it yourself",
                 list: {
                     items: [
                         "One command builds the game and starts the server",
                         "Runs on a home PC through a tunnel, on a small VPS or in Docker",
-                        "No sign-up: the server keeps each guest's progress",
+                        "Accounts and progress in SQLite, built into Node",
                         "2,700+ automated tests",
                     ],
                 },
