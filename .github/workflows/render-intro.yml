@@ -28,7 +28,7 @@ jobs:
       mode: ${{ steps.p.outputs.mode }}
       partial: ${{ steps.p.outputs.partial }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: scripts/blender
       - id: p
@@ -49,10 +49,10 @@ jobs:
       matrix:
         part: ${{ fromJSON(needs.plan.outputs.parts) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Libraries Blender needs, even headless
         run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 libegl1 > /dev/null
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: blender
           key: blender-4.2.3-linux-x64
@@ -75,7 +75,7 @@ jobs:
             look=$(jq -c "(.look // {}) + ((.variants // [{}])[${{ matrix.part }}])" $cfg)
             ./blender/blender -b -P scripts/blender/intro.py -- --stills "$stills" --res $res --samples $samples --look "$look" --out frames
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: frames-${{ matrix.part }}
           path: frames
@@ -86,10 +86,10 @@ jobs:
     if: needs.plan.outputs.mode == 'full' && needs.plan.outputs.partial != 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: scripts/blender
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: frames-*
           merge-multiple: true
@@ -103,7 +103,7 @@ jobs:
           ffmpeg -hide_banner -loglevel error -framerate $fps -i frames/f%04d.png -c:v libx264 -preset slow -crf 22 -pix_fmt yuv420p -movflags +faststart intro.mp4
           ffmpeg -hide_banner -loglevel error -i frames/f0001.png -q:v 4 intro-poster.jpg
           ls -la intro.*
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: intro-video
           path: |

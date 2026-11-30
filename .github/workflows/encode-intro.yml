@@ -22,14 +22,14 @@ jobs:
   encode:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: frames-*
           merge-multiple: true
           path: frames
           run-id: ${{ env.BASE }}
           github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: frames-*
           merge-multiple: true
@@ -49,7 +49,7 @@ jobs:
           ffmpeg -hide_banner -loglevel error -framerate $FPS -i frames/f%04d.png -c:v libx264 -preset slow -crf 21 -pix_fmt yuv420p -movflags +faststart intro.mp4
           ffmpeg -hide_banner -loglevel error -i frames/f0001.png -q:v 4 intro-poster.jpg
           ls -la intro.*
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: intro-video
           path: |

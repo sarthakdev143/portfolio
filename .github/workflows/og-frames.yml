@@ -28,8 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Tools
@@ -38,7 +38,7 @@ jobs:
           cd "$RUNNER_TEMP/qa" && npm init -y >/dev/null && npm i --no-audit --no-fund playwright-core@1 sharp@0
       - name: Capture each beat
         run: cd "$RUNNER_TEMP/qa" && BASE_URL="${{ inputs.url }}" COVERS="${{ inputs.covers }}" OUT="$GITHUB_WORKSPACE/public/og" WORK_DIR="$GITHUB_WORKSPACE/public/work" node frames.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: og-frames
           path: |
