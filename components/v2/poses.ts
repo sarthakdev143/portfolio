@@ -10,6 +10,7 @@
 // by a travel, split per beat (HOLDS, measured from the page by Stage).
 // World units are the trident model's own (19.55 tall); the water's surface is y = 0.
 import * as THREE from "three";
+import { HOLDS } from "./holds";
 import { ARENA, bell, clamp01 as unit, clock, ease as rise, easeIn, HEAL, NAMES, REEL, STRIKE, CAREER } from "./beats/timing";
 
 export const BEAT_COUNT = 8;
@@ -40,8 +41,8 @@ export type Pose = {
     rays: number;
 };
 
-/** Each beat's hold as a fraction of its section (set by Stage from the page). */
-export const HOLDS: number[] = [0.3, 0.5, 0.55, 0.5, 0.5, 0.5, 0.5, 0.45];
+/** Each beat's hold as a fraction of its section (set by Stage from the page; holds.ts). */
+export { HOLDS };
 
 /** How long each beat's change plays by itself once you arrive (seconds). The tablet's
  *  gold now waits for the trident's bow and its seal is held, so it has more time, to run

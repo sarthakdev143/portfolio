@@ -10,7 +10,7 @@
 import { useEffect, useRef } from "react";
 import { getLenis } from "@/lib/lenis";
 import type { SceneApi } from "./scene";
-import { HOLDS } from "./poses";
+import { HOLDS } from "./holds";
 import { TRIDENT_FILES } from "@/components/stage/trident-files";
 
 const SETTLE_IDLE = 160; // ms without input before the scroll settles

@@ -147,7 +147,10 @@ for (const h of hrefs) {
     }
     report.links.checked++;
     // LinkedIn answers bots with 999, or 429 when they ask again: neither is a broken link.
-    if ((status < 200 || status >= 400) && !((status === 999 || status === 429) && h.includes("linkedin.com"))) report.links.broken.push({ href: h, status });
+    // Unkneel's game server runs on my PC: while it's off its address answers 503 ("is
+    // restarting"), which the site itself shows as "Server offline". Not broken either.
+    const expected = ((status === 999 || status === 429) && h.includes("linkedin.com")) || (status === 503 && new URL(h).host === "unkneel.pages.dev");
+    if ((status < 200 || status >= 400) && !expected) report.links.broken.push({ href: h, status });
 }
 
 // Never let the bypass secret into the artifact or the summary (both public on this repo).
