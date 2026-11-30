@@ -5,7 +5,7 @@
 # (Actions → QA → Run workflow).
 # Preview deploys are checked too, before they reach master (they sit behind Vercel's
 # login: QA passes it with the automation bypass secret, as a cookie on the preview's own
-# domain; Lighthouse runs on production only).
+# domain; Lighthouse too, so a change's cost shows before it ships).
 # The runners have no GPU (WebGL is software), so judge looks here, not frame times.
 name: QA
 
@@ -33,7 +33,7 @@ jobs:
       github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' ||
       github.event.deployment_status.state == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       # A preview: its own URL. Production: the public domain (the deployment's own URL is
       # behind the login too).
@@ -59,7 +59,7 @@ jobs:
         if: always()
         run: cd "$RUNNER_TEMP/qa" && node boot.mjs
       - name: Lighthouse
-        if: always() && env.PROD == 'true'
+        if: always() && (env.PROD == 'true' || env.VERCEL_BYPASS != '')
         run: cd "$RUNNER_TEMP/qa" && CHROME_PATH="$(which google-chrome)" node lighthouse.mjs
       - uses: actions/upload-artifact@v4
         if: always()
