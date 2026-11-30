@@ -19,6 +19,7 @@ import { Arrow } from "@/components/v2/ui/Arrow";
 import DiveLine from "@/components/v2/ui/DiveLine";
 import Jobs from "@/components/v2/ui/Jobs";
 import Passage from "@/components/v2/ui/Passage";
+import { ServerStatus } from "@/components/v2/ui/ServerStatus";
 import { PageLink } from "@/components/v2/ui/PageLink";
 import { Prefetch } from "@/components/v2/ui/Prefetch";
 import { COVERS, COVER_SIZES } from "@/components/v2/ui/covers";
@@ -136,6 +137,7 @@ export default function Home() {
                             <PageLink className="v2-mono v2-link v2-go" href="/work/unkneel">
                                 <span className="v2-u">Case study</span> <Arrow d="e" />
                             </PageLink>
+                            <ServerStatus />
                         </p>
                     </div>
                 </section>

@@ -18,6 +18,7 @@ import { Arrow } from "@/components/v2/ui/Arrow";
 import CaseEnter from "@/components/v2/CaseEnter";
 import Passage from "@/components/v2/ui/Passage";
 import { PageLink } from "@/components/v2/ui/PageLink";
+import { ServerStatus } from "@/components/v2/ui/ServerStatus";
 import { Prefetch } from "@/components/v2/ui/Prefetch";
 import { COVERS, COVER_SIZES } from "@/components/v2/ui/covers";
 import { ARRIVE_BOOT } from "@/components/v2/ui/crossing";
@@ -134,6 +135,7 @@ export default async function CaseStudyPage({ params }: Props) {
                                             {l.label} ↗
                                         </a>
                                     ))}
+                                    {c.slug === "unkneel" && <ServerStatus />}
                                 </p>
                             )}
                             <dl className="v2-case-facts v2-case-reveal">

@@ -8,6 +8,7 @@ import { ABOUT, FEATURED, JOBS, MERGED, MORE_WORK, SKILLS } from "@/lib/dive";
 import { SITE_CONFIG } from "@/lib/config";
 import { PageLink } from "@/components/v2/ui/PageLink";
 import { Prefetch } from "@/components/v2/ui/Prefetch";
+import { ServerStatus } from "@/components/v2/ui/ServerStatus";
 import "../home.css";
 import "./about.css";
 
@@ -82,6 +83,7 @@ export default function About() {
                                             </a>
                                         );
                                     })}
+                                    {f.id === "unkneel" && <ServerStatus />}
                                 </p>
                                 <p className="v2-mono v2-about-tech">{f.tech.join(" · ")}</p>
                             </li>

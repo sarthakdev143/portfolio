@@ -2087,3 +2087,47 @@ html[data-v2-load] .v2-load-rule {
   color: var(--gold);
   transition: none;
 }
+
+/* ── Unkneel's server, beside "Play it" (ui/ServerStatus.tsx) ── */
+
+.v2-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  color: var(--ink-dim);
+}
+
+.v2-live i {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.5;
+}
+
+.v2-live[data-up] {
+  color: #8fe3c8; /* sea green, brighter than --ink-dim: ≥ 4.5:1 wherever that is */
+}
+
+.v2-live[data-up] i {
+  opacity: 1;
+  animation: v2-live-ping 2.4s var(--out) infinite;
+}
+
+@keyframes v2-live-ping {
+  0% {
+    box-shadow: 0 0 0 0 rgb(143 227 200 / 0.55);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 7px rgb(143 227 200 / 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v2-live[data-up] i {
+    animation: none;
+  }
+}
