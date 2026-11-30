@@ -42,3 +42,28 @@ PR a plainer title, a quote or the case study's line, add it to `EXTRA` in `lib/
   on a real machine.
 - **Blender** renders (`render-intro.yml`, `render-plates.yml`) and the **merged PRs and
   résumé** (`update-merged.yml`) also run there.
+
+## Previews are checked too
+
+QA also runs on every preview deploy. Previews sit behind Vercel's login, so QA passes it
+with Vercel's automation bypass: the secret is in Vercel (Project → Settings → Deployment
+Protection → Protection Bypass for Automation) and in this repo's Actions secrets as
+`VERCEL_AUTOMATION_BYPASS_SECRET`. QA sends it only to the preview's own domain and scrubs
+it from its report. To rotate it, generate a new one in Vercel and update the repo secret.
+
+QA's page also shows a **boot profile**: each step of building the world and every long
+task until the dive is live. The runner has no GPU, so GPU steps (the environment light,
+shader compiles, first draws) read 5-10x slower than on a real machine; compare CPU steps.
+
+## Preview cards and covers
+
+The link-preview cards (`lib/og.tsx`) are frames of the live dive with every word hidden,
+`public/og/beat-<k>.jpg`, captured on GitHub. After the dive's look changes, run
+**Actions → Preview frames → Run workflow**; to also render a case study's full-screen
+cover, give "covers" as beat:slug pairs (e.g. `4:unkneel`). It commits to the branch it ran
+on.
+
+## When Doomscroller launches
+
+`lib/dive.ts` → `DOOMSCROLLER.status`: change `"waitlist"` to `"live"`. Every "Join the
+waitlist" on the site (the beat, About, the case study) becomes "Try it".
