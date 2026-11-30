@@ -198,13 +198,22 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
         // the film plays).
         const parts: THREE.Object3D[] = [...objects.map((o) => o.obj.group), ...fx, ...kids.filter((c) => !(fx as THREE.Object3D[]).includes(c) && !objects.some((o) => o.obj.group === c))];
         const shown = new Map<THREE.Object3D, boolean>();
+        // Each warm draw goes to the real target (the same framebuffer and formats, so the
+        // driver has nothing left to do for it later) but scissored to one pixel: what it's
+        // for is the compile and the uploads, not filling the screen with an object nobody
+        // sees (which costs the most where there's no GPU and the drawing is in software).
+        const rt = post.target;
         const drawAlone = (part: THREE.Object3D) => {
             for (const x of kids) shown.set(x, x.visible);
             for (const x of kids) x.visible = x === part || x === part.parent;
             part.visible = true;
-            renderer.setRenderTarget(post.target);
+            rt.scissor.set(0, 0, 1, 1);
+            rt.scissorTest = true;
+            renderer.setRenderTarget(rt);
             renderer.render(scene, camera);
             renderer.setRenderTarget(null);
+            rt.scissorTest = false;
+            rt.scissor.set(0, 0, rt.width, rt.height);
             for (const x of kids) x.visible = shown.get(x) ?? x.visible;
         };
         let next = 0;
@@ -219,19 +228,25 @@ export function createScene(canvas: HTMLCanvasElement, opts: { reduce: boolean }
             }
             for (const o of culled) o.frustumCulled = true;
             mark("warm-done");
+            mark(`programs-after-warm:${renderer.info.programs?.length ?? 0}`);
             window.setTimeout(() => markReady(), 250);
         };
         const begin = () => {
             mark("compiled");
+            mark(`programs-compiled:${renderer.info.programs?.length ?? 0}`);
             step();
         };
+        // Compile for where the world is drawn: the post pipeline's target. three keys each
+        // program on its target's output (the screen is sRGB, the target linear), so compiled
+        // with no target set it built variants nothing draws with, and every warm draw then
+        // compiled the real ones on the main thread.
+        renderer.setRenderTarget(post.target);
         const compiling = renderer.compileAsync?.(scene, camera);
+        if (!compiling) renderer.compile(scene, camera);
+        renderer.setRenderTarget(null);
         mark("compile-called");
         if (compiling) compiling.then(begin, begin);
-        else {
-            renderer.compile(scene, camera);
-            begin();
-        }
+        else begin();
     }).catch(() => markReady());
 
     const pose: Pose = poseAt(0);

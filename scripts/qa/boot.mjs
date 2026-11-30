@@ -77,7 +77,7 @@ const timeline = [
     ...first.lcp.map(([t, size, where, text]) => [t, `**LCP candidate** ${where} (${size} px²) "${text}"`]),
     ...first.ev.map(([t, who, attr, val]) => [t, `${who} ${attr} = ${val}`]),
 ].sort((a, b) => a[0] - b[0]);
-const rows = steps.filter(([, ms]) => ms >= 20).map(([l, ms]) => `| ${l} | ${ms} ms |`);
+const rows = steps.filter(([l, ms]) => ms >= 20 || l.startsWith("programs")).map(([l, ms]) => `| ${l} | ${ms} ms |`);
 const summary = [
     "## Boot profile (home page, no GPU)",
     "",
