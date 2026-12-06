@@ -33,14 +33,8 @@ const orgsDir = path.join(root, "public", "orgs");
 const headers = { Accept: "application/vnd.github+json", "User-Agent": "portfolio-merged-prs", "X-GitHub-Api-Version": "2022-11-28" };
 if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
 
-async function api(url) {
-    const res = await fetch(url.startsWith("http") ? url : `https://api.github.com/${url}`, { headers });
-    if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
-    return res.json();
-}
-
-/** The same, but a missing resource is an answer, not a failure: a PR deleted upstream or
- *  a repository gone private must not abort the run. */
+/** Fetches JSON. A missing resource is an answer, not a failure: a PR deleted upstream
+ *  or a repository gone private must not abort the run. */
 async function apiIfThere(url) {
     const res = await fetch(url.startsWith("http") ? url : `https://api.github.com/${url}`, { headers });
     if (res.status === 404) return null;
