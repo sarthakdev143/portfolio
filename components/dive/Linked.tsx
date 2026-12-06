@@ -122,7 +122,7 @@ export function Bottles({ prs }: { prs: MergedPR[] }) {
                                 Merged by {p.mergedBy}, a maintainer, on {p.merged}
                             </p>
                             <a className="dv-link" href={p.href} target="_blank" rel="noopener noreferrer">
-                                See the pull request ↗
+                                See the merged commit ↗
                             </a>
                         </div>
                     )}
