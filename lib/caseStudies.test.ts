@@ -114,7 +114,7 @@ describe("case study JSON-LD", () => {
         expect(about("oss-scout")).toEqual({
             "@type": "SoftwareSourceCode",
             name: "OSS-Scout",
-            codeRepository: "https://github.com/sarthakdev143-lite/oss-scout",
+            codeRepository: "https://github.com/sarthakdev143/oss-scout",
         });
     });
 });

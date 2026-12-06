@@ -103,7 +103,7 @@ export default function Home() {
                             <PageLink className="v2-mono v2-link v2-go" href="/work/oss-scout">
                                 <span className="v2-u">Case study</span> <Arrow d="e" />
                             </PageLink>
-                            <a className="v2-mono v2-link v2-go" href="https://github.com/sarthakdev143-lite/oss-scout" target="_blank" rel="noopener noreferrer">
+                            <a className="v2-mono v2-link v2-go" href="https://github.com/sarthakdev143/oss-scout" target="_blank" rel="noopener noreferrer">
                                 <span className="v2-u">Source</span> <Arrow d="ne" />
                             </a>
                         </p>
@@ -120,7 +120,7 @@ export default function Home() {
                             <PageLink className="v2-mono v2-link v2-go" href="/work/doomscroller">
                                 <span className="v2-u">Case study</span> <Arrow d="e" />
                             </PageLink>
-                            <a className="v2-mono v2-link v2-go" href="https://github.com/sarthakdev143-lite/doomscroller" target="_blank" rel="noopener noreferrer">
+                            <a className="v2-mono v2-link v2-go" href="https://github.com/sarthakdev143/doomscroller" target="_blank" rel="noopener noreferrer">
                                 <span className="v2-u">Source</span> <Arrow d="ne" />
                             </a>
                         </p>

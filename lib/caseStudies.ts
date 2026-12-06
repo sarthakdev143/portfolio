@@ -201,7 +201,7 @@ export const CASE_STUDIES: CaseStudy[] = [
         stack: ["JavaScript", "three.js", "WebGL 2", "Node.js", "WebSockets", "SQLite", "Vite"],
         links: [
             { href: "https://unkneel.pages.dev", label: "Play it" },
-            { href: "https://github.com/sarthakdev143-lite/unkneel", label: "Read the source" },
+            { href: "https://github.com/sarthakdev143/unkneel", label: "Read the source" },
         ],
         card: { line1: "UNKNEEL: A SHOOTER", line2: "you join by link.", proof: "Up to 12 players. A 60 Hz server. No install." },
     },

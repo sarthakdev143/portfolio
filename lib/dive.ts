@@ -67,7 +67,7 @@ export const FEATURED: Featured[] = [
         proof: [`${MERGED_COUNT} PRs merged`, "Apache · OWASP · Kornia", `${MERGED_STARS} across merged repos`],
         links: [
             { label: "Case study", href: "/work/oss-scout" },
-            { label: "Source", href: "https://github.com/sarthakdev143-lite/oss-scout" },
+            { label: "Source", href: "https://github.com/sarthakdev143/oss-scout" },
         ],
         tech: ["TypeScript", "Bun", "opencode", "Docker", "GitHub Actions"],
     },
@@ -81,7 +81,7 @@ export const FEATURED: Featured[] = [
         links: [
             { label: DOOMSCROLLER_CTA, href: DOOMSCROLLER.site },
             { label: "Case study", href: "/work/doomscroller" },
-            { label: "Source", href: "https://github.com/sarthakdev143-lite/doomscroller" },
+            { label: "Source", href: "https://github.com/sarthakdev143/doomscroller" },
         ],
         tech: ["Python", "FastAPI", "FFmpeg", "Deepgram", "Cloudflare", "YouTube APIs"],
     },
@@ -104,13 +104,13 @@ export type MoreWork = { name: string; what: string; href: string };
 
 export const MORE_WORK: MoreWork[] = [
     { name: "Downbeat", what: "Turns a song and raw phone clips into a music video cut on the beat, entirely in the browser.", href: "/work/downbeat" },
-    { name: "Toolwarden", what: "A firewall for AI assistants: it blocks a tool that quietly changes its instructions or reaches for your passwords and keys.", href: "https://github.com/sarthakdev143-lite/toolwarden" },
-    { name: "Wingman", what: "A real-time interview assistant: it hears the question from your speakers and starts answering in under a second.", href: "https://github.com/sarthakdev143-lite/wingman" },
-    { name: "Shadow", what: "A 2.2-million-parameter language model, designed and trained from scratch in PyTorch.", href: "https://github.com/sarthakdev143-lite/shadow-poem-generator" },
-    { name: "Toofan Express", what: "A team of AI agents that writes, edits and lays out a whole newspaper.", href: "https://github.com/sarthakdev143-lite/toofan-express" },
-    { name: "SeekCode", what: "Turns an ordinary chat model into a coding agent that plans, edits, tests and commits.", href: "https://github.com/sarthakdev143-lite/seekcode" },
-    { name: "Sentinel C2", what: "A Windows red-team research implant for authorised security testing.", href: "https://github.com/sarthakdev143-lite/sentinel" },
-    { name: "PDF encryption research", what: "About 7,000 probes across six PDF engines found three bugs, including one in ReportLab's encryption.", href: "https://github.com/sarthakdev143-lite/pdf-encryption-research" },
+    { name: "Toolwarden", what: "A firewall for AI assistants: it blocks a tool that quietly changes its instructions or reaches for your passwords and keys.", href: "https://github.com/sarthakdev143/toolwarden" },
+    { name: "Wingman", what: "A real-time interview assistant: it hears the question from your speakers and starts answering in under a second.", href: "https://github.com/sarthakdev143/wingman" },
+    { name: "Shadow", what: "A 2.2-million-parameter language model, designed and trained from scratch in PyTorch.", href: "https://github.com/sarthakdev143/shadow-poem-generator" },
+    { name: "Toofan Express", what: "A team of AI agents that writes, edits and lays out a whole newspaper.", href: "https://github.com/sarthakdev143/toofan-express" },
+    { name: "SeekCode", what: "Turns an ordinary chat model into a coding agent that plans, edits, tests and commits.", href: "https://github.com/sarthakdev143/seekcode" },
+    { name: "Sentinel C2", what: "A Windows red-team research implant for authorised security testing.", href: "https://github.com/sarthakdev143/sentinel" },
+    { name: "PDF encryption research", what: "About 7,000 probes across six PDF engines found three bugs, including one in ReportLab's encryption.", href: "https://github.com/sarthakdev143/pdf-encryption-research" },
 ];
 
 export type Job = { role: string; company: string; period: string; line: string };

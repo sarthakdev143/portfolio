@@ -181,7 +181,7 @@ Chapters, with the default order per role:
 - **Downbeat:** its README and `docs/eval.md`. Its song and clips are in `public/sample/` of the hackathon repo, and the song is Sarthak's own track.
 - **OSS-Scout:** PRs at OWASP (cve-lite-cli, merged), Wagtail, Rocket.Chat, djangoproject.com, ReportLab and OWASP-Hunting, each carrying the disclosure line.
 - **Doomscroller:** its README (1,166 tests).
-- **PDF research:** the README and `findings/LOG.md` of `sarthakdev143-lite/pdf-encryption-research`.
+- **PDF research:** the README and `findings/LOG.md` of `sarthakdev143/pdf-encryption-research`.
 
 ## Setup Sarthak must do (one time)
 

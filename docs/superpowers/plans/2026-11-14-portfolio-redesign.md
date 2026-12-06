@@ -149,7 +149,7 @@ test("birth stores year and month only", () => expect(Object.keys(BIRTH).sort())
 - [ ] **Step 3:** Run `npx vitest run lib`. Expected: FAIL (modules or fields missing).
 - [ ] **Step 4:** Implement `lib/roles.ts` and `lib/age.ts`. In `lib/config.ts`:
   - Add `BIRTH`, and `slug`/`tier` on every project.
-  - Add a `YT AUTOMATION FACTORY` entry (link `https://github.com/sarthakdev143-lite/ultimate-youtube-automation`, copy from the resume) and a `PDF ENCRYPTION RESEARCH` entry. Its link is `https://github.com/sarthakdev143-lite/pdf-encryption-research`. Its copy is: about 7,000 probes across 6 engines; 3 bugs; headline "medium-severity (self-assessed) ReportLab AES-256 bug: correct password fails in MuPDF, pypdf and pdfminer; fix PR open". It must not be called a confidentiality vulnerability.
+  - Add a `YT AUTOMATION FACTORY` entry (link `https://github.com/sarthakdev143/ultimate-youtube-automation`, copy from the resume) and a `PDF ENCRYPTION RESEARCH` entry. Its link is `https://github.com/sarthakdev143/pdf-encryption-research`. Its copy is: about 7,000 probes across 6 engines; 3 bugs; headline "medium-severity (self-assessed) ReportLab AES-256 bug: correct password fails in MuPDF, pypdf and pdfminer; fix PR open". It must not be called a confidentiality vulnerability.
   - Give both a `diagram` in the existing `ProjectSchematic` shapes.
 - [ ] **Step 5:** Run `npx vitest run lib`. Expected: PASS.
 - [ ] **Step 6:** Commit with `feat: roles, age and content tiers with unit tests`.

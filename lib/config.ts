@@ -14,7 +14,7 @@ export const SITE_CONFIG = {
     email: "imsarthak@proton.me",
     location: "Indore, M.P., India",
     socials: {
-        github: "https://github.com/sarthakdev143-lite",
+        github: "https://github.com/sarthakdev143",
         // LinkedIn's canonical form, so search engines match it to the profile exactly.
         linkedin: "https://www.linkedin.com/in/sarthak-parulekar",
     },
@@ -164,7 +164,7 @@ export const PROJECTS: Project[] = [
         hook: "An AI video SaaS that turns long videos into YouTube Shorts, Instagram Reels and TikToks, cut on the sentence, captioned and ready to post.",
         desc: "AI finds the moments worth posting in a podcast, interview or stream, cuts each on the sentence, tightens the pauses, burns in word-by-word captions and keeps the speaker in frame; every Short comes with its title, description, hashtags, thumbnail and suggested posting times, and paid plans add a REST API and an MCP server. It began as the pipeline running two YouTube channels (100k+ views), with a growth loop A/B-testing what to post.",
         tech: ["Python", "FastAPI", "APScheduler", "FFmpeg", "Deepgram", "YouTube APIs", "SQLite", "PWA"],
-        link: "https://github.com/sarthakdev143-lite/doomscroller",
+        link: "https://github.com/sarthakdev143/doomscroller",
         diagram: {
             kind: "loop",
             caption: "multi-channel · learns from analytics",
@@ -186,7 +186,7 @@ export const PROJECTS: Project[] = [
         hook: "Finds open-source issues worth fixing, writes a failing test and the fix in a sandbox, opens the PR, and keeps re-proving the fix.",
         desc: "It screens repos for maintainer activity, merge rate and AI policy, picks unclaimed issues, then writes a failing test and a minimal fix inside a Docker sandbox. A verification gate and a separate critic model must both pass it. By default every PR waits for my approval; on autopilot it runs daily on GitHub Actions, and a nightly audit re-runs each claim — the fix must pass and reverting it must fail — closing any PR that doesn't reproduce. Its PRs have gone to OWASP, Wagtail, Rocket.Chat and djangoproject.com, and the first is merged at OWASP.",
         tech: ["TypeScript", "Bun", "opencode", "Docker", "GitHub API", "GitHub Actions"],
-        link: "https://github.com/sarthakdev143-lite/oss-scout",
+        link: "https://github.com/sarthakdev143/oss-scout",
         diagram: {
             kind: "pipeline",
             caption: "failing test first · claims re-verified",
@@ -210,7 +210,7 @@ export const PROJECTS: Project[] = [
         desc: "A real-time AI assistant for interviews. It listens through your own system audio (WASAPI loopback); a voice-activity gate wakes Whisper, Whisper feeds the model, and the answer streams into a floating overlay, about 800 ms to first token.",
         tech: ["Electron", "React 18", "TypeScript", "Python", "Flask", "SQLite", "Groq Whisper", "WASAPI"],
         // The live repo (interview-hacker is archived and points here).
-        link: "https://github.com/sarthakdev143-lite/wingman",
+        link: "https://github.com/sarthakdev143/wingman",
         diagram: {
             kind: "pipeline",
             caption: "~800 ms to first token",
@@ -232,7 +232,7 @@ export const PROJECTS: Project[] = [
         hook: "A 2.2M-parameter language model, architected and trained from scratch — no HuggingFace anywhere.",
         desc: "2.2 million parameters, all hand-written. Multi-head self-attention, causal masking, pre-norm blocks and tied embeddings — built in raw PyTorch with no HuggingFace anywhere, then trained on a 3.7M-character corpus on nothing but a CPU.",
         tech: ["Python", "PyTorch", "Transformer", "CPU-trained"],
-        link: "https://github.com/sarthakdev143-lite/shadow-poem-generator",
+        link: "https://github.com/sarthakdev143/shadow-poem-generator",
         diagram: {
             kind: "stack",
             caption: "2.2M params · from scratch",
@@ -253,7 +253,7 @@ export const PROJECTS: Project[] = [
         hook: "A crew of AI agents runs an entire newspaper end to end, and reflows the page live as stories change.",
         desc: "A crew of AI agents runs an entire newspaper on its own — one gathers the news, one writes it, one edits, and a constraint solver lays out the page. A finished edition falls out the other end and reflows live as stories change.",
         tech: ["Python", "FastAPI", "CrewAI", "Next.js", "PostgreSQL", "OR-Tools"],
-        link: "https://github.com/sarthakdev143-lite/toofan-express",
+        link: "https://github.com/sarthakdev143/toofan-express",
         diagram: {
             kind: "fanout",
             caption: "multi-agent · live reflow",
@@ -276,7 +276,7 @@ export const PROJECTS: Project[] = [
         hook: "Turns an ordinary chat model into a coding agent that parses the repo, plans, refactors, tests and commits.",
         desc: "It turns an ordinary chat model into a coding agent that actually touches the repo. It parses the tree, walks the dependency graph, plans a change, renames safely, runs the tests, and commits — driving a web UI as its zero-cost backend.",
         tech: ["Node.js", "TypeScript", "Playwright", "tree-sitter", "Redis"],
-        link: "https://github.com/sarthakdev143-lite/seekcode",
+        link: "https://github.com/sarthakdev143/seekcode",
         diagram: {
             kind: "graph",
             caption: "AST → plan → commit",
@@ -299,7 +299,7 @@ export const PROJECTS: Project[] = [
         hook: "A research-grade Windows red-team implant, built for authorised testing, that phones home over an encrypted channel.",
         desc: "A red-team implant for authorised testing that treats the OS as its subject. It resolves WinHTTP at runtime, XORs its own strings at compile time, wraps every session in AES-256-GCM with HMAC, and phones home over a channel that needs no server of its own.",
         tech: ["Nim", "WinHTTP", "AES-256-GCM", "HMAC-SHA256", "Win32"],
-        link: "https://github.com/sarthakdev143-lite/sentinel",
+        link: "https://github.com/sarthakdev143/sentinel",
         diagram: {
             kind: "secure",
             caption: "AES-256-GCM · HMAC-SHA256",
@@ -317,7 +317,7 @@ export const PROJECTS: Project[] = [
         hook: "About 7,000 probes across six PDF engines, three bugs found. The headline is a medium-severity (self-assessed) ReportLab AES-256 bug: the correct password fails in MuPDF, pypdf and pdfminer. Fix PR open upstream.",
         desc: "A harness running about 7,000 no-password, authentication and fuzzing probes across 6 PDF engines (pdf.js, PDFium, MuPDF, qpdf, pypdf, pdfminer). It found 3 bugs. The headline is a medium-severity (self-assessed) ReportLab AES-256 bug: it writes non-conforming /UE, /OE and /Perms entries, so the correct password fails in MuPDF, pypdf and pdfminer. A fix PR is open upstream.",
         tech: ["Python", "pdf.js", "PDFium", "MuPDF", "qpdf", "fuzzing"],
-        link: "https://github.com/sarthakdev143-lite/pdf-encryption-research",
+        link: "https://github.com/sarthakdev143/pdf-encryption-research",
         diagram: {
             kind: "fanout",
             caption: "~7,000 probes · 6 engines · 3 bugs",
