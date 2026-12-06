@@ -8,9 +8,9 @@ import { track } from "@/lib/track";
 /* ── OSS-Scout: run the agent on one of its real, merged contributions ─────────────── */
 
 const RUNS = [
-    { repo: "kornia/kornia", issue: "#6662 · histogram bandwidth wrong with explicit centers", diff: "+123 −13 in 3 files", pr: "#6809", href: "https://github.com/kornia/kornia/pull/6809", by: "ducha-aiki" },
-    { repo: "career-ops-hq/career-ops", issue: "#7581 · audit checks companies against the wrong filter", diff: "+181 −16 in 3 files", pr: "#7607", href: "https://github.com/career-ops-hq/career-ops/pull/7607", by: "santifer" },
-    { repo: "TabularisDB/tabularis", issue: "#1570 · Windows ARM64 plugins download the wrong build", diff: "+26 −3 in 2 files", pr: "#1597", href: "https://github.com/TabularisDB/tabularis/pull/1597", by: "debba" },
+    { repo: "kornia/kornia", issue: "#6662 · histogram bandwidth wrong with explicit centers", diff: "+123 −13 in 3 files", pr: "#6809", href: "https://github.com/kornia/kornia/commit/9ac462ebfd85b7fd597e8d4701f319a883cf5d43", by: "ducha-aiki" },
+    { repo: "career-ops-hq/career-ops", issue: "#7581 · audit checks companies against the wrong filter", diff: "+181 −16 in 3 files", pr: "#7607", href: "https://github.com/career-ops-hq/career-ops/commit/460301095b89c483399b4513a61d5ceab03b2e66", by: "santifer" },
+    { repo: "TabularisDB/tabularis", issue: "#1570 · Windows ARM64 plugins download the wrong build", diff: "+26 −3 in 2 files", pr: "#1597", href: "https://github.com/TabularisDB/tabularis/commit/c27a64d89b4512acc437ccf3f1109b907cdabba6", by: "debba" },
 ];
 
 export function ScoutToy() {
@@ -58,7 +58,7 @@ export function ScoutToy() {
                 </button>
                 {done && (
                     <a className="dv-link" href={r.href} target="_blank" rel="noopener noreferrer">
-                        See the real PR ↗
+                        See the merged commit ↗
                     </a>
                 )}
             </div>

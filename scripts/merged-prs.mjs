@@ -42,6 +42,28 @@ async function apiIfThere(url) {
     return res.json();
 }
 
+/** The link a merged PR should point at. GitHub takes a pull request down when the
+ *  account that opened it is flagged for spam, but the commit it merged stays in the
+ *  upstream repository, so the link falls back to that commit: the code is still there,
+ *  still upstream, still provably merged. */
+async function linkFor(full, number, pr) {
+    if (pr) return pr.html_url;
+    const q = encodeURIComponent(`repo:${full} "(#${number})"`);
+    let found;
+    try {
+        found = await apiIfThere(`search/commits?q=${q}&per_page=5`);
+    } catch (e) {
+        console.warn(`no commit link for ${full}#${number}: ${e.message}`);
+        return null;
+    }
+    // A squash merge ends the message with "(#12)"; a merge commit says "Merge pull
+    // request #12 from ...". Both are the same PR, so both count.
+    const mentions = new RegExp(`(^|[^\\d])#${number}(?!\\d)`);
+    const hit = found?.items?.find((c) => mentions.test(c.commit?.message ?? ""));
+    if (!hit) console.warn(`no commit mentions ${full}#${number}`);
+    return hit ? hit.html_url : null;
+}
+
 /** Stars to the precision the site shows (85,511 → 85,500), so the file only changes
  *  (and the site only redeploys) when a shown number would. */
 const rounded = (n) => (n >= 1000 ? Math.round(n / 100) * 100 : n);
@@ -83,7 +105,9 @@ for (const p of previous) {
     if (!r) { entries.set(key(p), p); continue; } // unreadable now: keep what the site has
     if (r.private || r.stargazers_count < MIN_STARS) continue;
     if (isOwn(r.owner.login)) continue;
-    entries.set(key(p), { ...p, stars: rounded(r.stargazers_count) });
+    const pr = await apiIfThere(`repos/${p.repo}/pulls/${p.number}`);
+    const href = (await linkFor(p.repo, p.number, pr)) ?? p.href;
+    entries.set(key(p), { ...p, href, stars: rounded(r.stargazers_count) });
 }
 
 for (const item of found) {

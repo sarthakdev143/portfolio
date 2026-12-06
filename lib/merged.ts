@@ -39,37 +39,39 @@ type Fetched = {
  *  anything else shows its owner's login. */
 const ORG: Record<string, string> = orgNames;
 
-/** Per PR, by its URL: a plain title, the maintainer's words, the case study's line. */
+/** Per PR, by its repo and number: a plain title, the maintainer's words, the case
+ *  study's line. Keyed by the PR itself rather than by its link, so this copy survives the
+ *  link changing (a pull request taken down with its account leaves its commit behind). */
 const EXTRA: Record<string, { title?: string; quote?: { text: string; by: string }; caseLine?: string }> = {
-    "https://github.com/career-ops-hq/career-ops/pull/7607": {
+    "career-ops-hq/career-ops#7607": {
         title: "Fix the filter audit so each company is checked against its own title filter",
         caseLine: "career-ops: each company's rows checked against its own title filter",
     },
-    "https://github.com/kornia/kornia/pull/6809": {
+    "kornia/kornia#6809": {
         title: "Fix the default histogram bandwidth when explicit centers are given",
         quote: { text: "Thanks, both points are addressed.", by: "ducha-aiki, approving the PR" },
         caseLine: "Kornia: the default histogram bandwidth with explicit centers",
     },
-    "https://github.com/TabularisDB/tabularis/pull/1597": {
+    "TabularisDB/tabularis#1597": {
         title: "Resolve native Windows ARM64 plugin downloads",
         quote: { text: "That's a nice touch for something none of us can easily run natively.", by: "debba, maintainer" },
         caseLine: "Tabularis: the right plugin builds for Windows ARM64",
     },
-    "https://github.com/neomjs/neo/pull/22569": {
+    "neomjs/neo#22569": {
         title: "Make calendar week numbers follow the local day and each row's own ISO week",
         caseLine: "Neo.mjs: calendar week numbers that follow the local day",
     },
-    "https://github.com/apache/amoro/pull/4507": {
+    "apache/amoro#4507": {
         title: "Preserve projection and watermark when a Flink log source is copied",
         quote: { text: "LGTM", by: "czy006, maintainer" },
         caseLine: "Apache Amoro: projection and watermark kept when a Flink log source is copied",
     },
-    "https://github.com/OWASP/cve-lite-cli/pull/1534": {
+    "OWASP/cve-lite-cli#1534": {
         title: "Reject a flag-like value passed to --ca-cert",
         quote: { text: "Checked it on the built CLI and every bad input exits with the error. Approved.", by: "sonukapoor, maintainer" },
         caseLine: "OWASP cve-lite-cli: a flag-like value rejected for --ca-cert",
     },
-    "https://github.com/OWASP/OWASP-Hunting/pull/98": {
+    "OWASP/OWASP-Hunting#98": {
         title: "Index payloads that start with #",
         quote: { text: "LGTM", by: "0x5t4l1n, maintainer" },
         caseLine: "OWASP-Hunting: payloads that start with # indexed",
@@ -94,7 +96,7 @@ export function starCount(n: number): string {
 const orgOf = (owner: string) => ORG[owner] ?? owner;
 
 export const MERGED: MergedPR[] = (fetched as Fetched[]).map((f) => {
-    const x = EXTRA[f.href] ?? {};
+    const x = EXTRA[`${f.repo}#${f.number}`] ?? {};
     const org = orgOf(f.owner);
     const title = x.title ?? plainTitle(f.title);
     return {
