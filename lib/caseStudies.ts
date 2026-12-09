@@ -105,19 +105,25 @@ export const CASE_STUDIES: CaseStudy[] = [
             { label: "What", value: "An AI video SaaS: Shorts, Reels and TikToks from long videos" },
             { label: "Status", value: DOOMSCROLLER.status === "live" ? "Live" : "Waitlist open" },
             { label: "Began as", value: "The pipeline behind my 2 channels, 100k+ views" },
-            { label: "Tests", value: "1,700+" },
+            { label: "Tests", value: "4,000+" },
         ],
         sections: [
             {
                 heading: "From a long video to a Short",
                 paragraphs: [
-                    "AI picks the moments worth posting and cuts each on the sentence; the pauses get tightened and word-level captions are burned in, with English and Hindi videos both supported. It keeps the speaker in frame for a vertical screen.",
+                    "AI picks the moments worth posting and cuts each on the sentence; the pauses get tightened and word-level captions are burned in. Captions land in 45 languages, translated when the video is not in the target one. It keeps the speaker in frame for a vertical screen.",
+                ],
+            },
+            {
+                heading: "Stories that draw themselves",
+                paragraphs: [
+                    "The newest mode writes a story and then draws it: the story writer narrates it, the storyboard breaks each phrase into shots, and a 2.5D renderer draws them with a multiplane camera, depth of field, rack focus and captions that sit under the faces. A vision critic then scores three frames per shot against the storyboard, so a shot that does not read gets rewritten instead of shipped.",
                 ],
             },
             {
                 heading: "Ready to post, by a person or a program",
                 paragraphs: [
-                    "Every Short comes with its title, description, hashtags, thumbnail and suggested times to post. Paid plans add a REST API and an MCP server, so Claude, Cursor and other assistants can send it work too.",
+                    "Every Short comes with its title, description, hashtags, thumbnail and suggested times to post. Paid plans add a REST API and a 5-tool MCP server, so Claude, Cursor and other assistants can send it work too.",
                 ],
             },
             {
@@ -132,12 +138,12 @@ export const CASE_STUDIES: CaseStudy[] = [
                     items: [
                         "Quota guards and takedown-aware pauses",
                         "An installable PWA control panel",
-                        "1,700+ automated tests",
+                        "4,000+ automated tests",
                     ],
                 },
             },
         ],
-        stack: ["Python", "FastAPI", "APScheduler", "FFmpeg", "Deepgram", "YouTube Data & Analytics APIs", "SQLite"],
+        stack: ["Python", "FastAPI", "APScheduler", "FFmpeg", "Deepgram", "Sarvam (Hindi STT)", "YouTube Data & Analytics APIs", "SQLite"],
         links: [
             { href: DOOMSCROLLER.site, label: DOOMSCROLLER_CTA },
             { href: project("doomscroller").link, label: "Read the source" },

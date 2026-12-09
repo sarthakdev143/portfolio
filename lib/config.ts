@@ -162,7 +162,7 @@ export const PROJECTS: Project[] = [
         title: "DOOMSCROLLER",
         tagline: "LONG VIDEOS INTO SHORTS, WITH AI",
         hook: "An AI video SaaS that turns long videos into YouTube Shorts, Instagram Reels and TikToks, cut on the sentence, captioned and ready to post.",
-        desc: "AI finds the moments worth posting in a podcast, interview or stream, cuts each on the sentence, tightens the pauses, burns in word-by-word captions and keeps the speaker in frame; every Short comes with its title, description, hashtags, thumbnail and suggested posting times, and paid plans add a REST API and an MCP server. It began as the pipeline running two YouTube channels (100k+ views), with a growth loop A/B-testing what to post.",
+        desc: "AI finds the moments worth posting in a podcast, interview or stream, cuts each on the sentence, tightens the pauses, burns in word-by-word captions (45 languages) and keeps the speaker in frame; every Short comes with its title, description, hashtags, thumbnail and suggested posting times, and paid plans add a REST API and a 5-tool MCP server. It began as the pipeline running two YouTube channels (100k+ views), with a growth loop A/B-testing what to post.",
         tech: ["Python", "FastAPI", "APScheduler", "FFmpeg", "Deepgram", "YouTube APIs", "SQLite", "PWA"],
         link: "https://github.com/sarthakdev143/doomscroller",
         diagram: {
